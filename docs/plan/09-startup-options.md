@@ -242,8 +242,8 @@ request) never reads as "Custom".
   "from other games" and can be switched on through Custom.
 - **Feature module `p4.lineage` (descendants at creation, `ancestry.md` section 13):** in I, II and III it
   is listed under "from other games", off in every preset. IV always has it (`BuiltIntoHome`), so it is no switch there.
-- Placeholder modules (shown "NOT BUILT"): III's `p3.body-part-injury`, `p3.bows`, `p3.party-ranks` and `p3.aim` for the
-  other games. III's own combat is the built module `p3.combat-actions`.
+- III's combat parts for I and II (`17-cross-game-modules.md`): `p3.party-ranks`, `p3.body-part-injury`, `p3.aim` and
+  `p3.bows`, off in every preset. III's own combat is the module `p3.combat-actions`. No module is a placeholder now.
   Native combat modules (`CrossGame = false`) are required: restore retains them even with an empty stored module list,
   and `WithModule` cannot switch them off. Optional modules still follow the saved list.
 - **Every-game option (P3 QoL, user, from D3-003):** `guild-limit` is one descriptor with `EveryGame` set

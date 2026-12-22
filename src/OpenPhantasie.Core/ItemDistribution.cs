@@ -124,7 +124,7 @@ public sealed class ItemDistribution
         {
             var gold = SalePrice(id);
             _party.AddGold(gold); // D-048: over 65,000 is lost
-            if (id < TownState.StockSlotCount)
+            if (_town.Stocks(id))
                 _town.SetStock(id, Math.Min(MaxStock, _town.GetStock(id) + 1));
             message = GameText.F("core.distribute.x_sold_for_x_gp", name, gold);
         }
@@ -158,17 +158,16 @@ public sealed class ItemDistribution
     {
         ArgumentNullException.ThrowIfNull(party);
         gear ??= GearRules.PhantasieI;
-        var points = itemId is >= 1 and <= 100 ? gear.Points(itemId) : 0;
+        var points = ItemRules.IsEquipment(itemId) ? gear.Points(itemId) : 0;
         var kind = itemId switch
         {
             < 21 => GameText.S("core.item.kind_shield"),
             < 41 => GameText.S("core.item.kind_armor"),
             < 101 => GameText.S("core.item.kind_weapon"),
+            _ when ItemRules.IsBow(itemId) => GameText.S("core.item.kind_bow"),
             _ => " ",
         };
-        if (itemId >= 101)
-            points = 0;
-        var users = itemId is >= 1 and <= 100
+        var users = ItemRules.IsEquipment(itemId)
             ? string.Concat(party.Members.Select((m, i) => gear.CanUse(m, itemId) ? (char)('1' + i) : ' '))
             : "";
         return $"{(name.Length > 10 ? name[..10] : name),-10}:{points,3} {kind} {users}".TrimEnd();

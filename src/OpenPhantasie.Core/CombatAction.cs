@@ -108,6 +108,28 @@ public static class CombatAction
         return false;
     }
 
+    /// <summary>
+    /// First packed value of a bow shot in Phantasie I / II (<see cref="P3BowsModule"/>): <c>BowBase + rank index</c>, clear of
+    /// the toss block (5000–5009) and III's own actions (6000–6072).
+    /// </summary>
+    public const int BowBase = 5100;
+
+    /// <summary>Fire Bow at <paramref name="rankIndex"/> (0-based).</summary>
+    public static int FireBow(int rankIndex)
+    {
+        if (rankIndex is < 0 or > MaxTossRank) throw new ArgumentOutOfRangeException(nameof(rankIndex));
+        return BowBase + rankIndex;
+    }
+
+    /// <summary>True for a packed I / II bow shot, with its 0-based rank.</summary>
+    public static bool TryDecodeFireBow(int packed, out int rankIndex)
+    {
+        rankIndex = packed - BowBase;
+        if (rankIndex is >= 0 and <= MaxTossRank) return true;
+        rankIndex = 0;
+        return false;
+    }
+
     public static bool IsParry(int packed) => packed == Parry;
 
     public static bool IsMelee(int packed) =>
@@ -337,6 +359,7 @@ public static class CombatGear
         ch.WornShield = Best(ItemRules.IsShield);
         ch.WornArmor = Best(ItemRules.IsArmor);
         ch.WornWeapon = Best(ItemRules.IsWeapon);
+        ch.WornBow = Best(ItemRules.IsBow); // p3.bows; no other game's item has such an id
         ApplyWornItemPoints(ch);
     }
 }

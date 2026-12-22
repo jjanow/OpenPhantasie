@@ -519,7 +519,8 @@ public static class TownMenus
     /// <summary>
     /// Guild Training for one member. <paramref name="rules"/> = the game's <see cref="RulesProfile.Training"/> (null =
     /// Phantasie I's); <paramref name="costHiddenWhileShort"/> = the original's box that shows no cost while XP is short
-    /// (<c>p2.training-cost</c> = <c>st</c>, D2-013; the manual's D-050 shows it); <paramref name="toss"/> = grow TOSS.
+    /// (<c>p2.training-cost</c> = <c>st</c>, D2-013; the manual's D-050 shows it); <paramref name="toss"/> = grow TOSS;
+    /// <paramref name="fireBow"/> = grow Fire Bow (<c>p3.bows</c>).
     /// </summary>
     public static TownTransactionResult Train(
         Party party,
@@ -530,7 +531,7 @@ public static class TownMenus
         bool dosHitDice = false,
         TrainingRules? rules = null,
         bool costHiddenWhileShort = false,
-        TossRockRules? toss = null)
+        TossRockRules? toss = null, bool fireBow = false)
     {
         ArgumentNullException.ThrowIfNull(party);
         ArgumentNullException.ThrowIfNull(member);
@@ -552,7 +553,7 @@ public static class TownMenus
         if (!party.Spend(cost, TreasuryEntryKind.Training))
             return Fail(GameText.S("core.guild.train_cant_afford")); // [D✓] s41 DOSBox; nothing taken
 
-        LevelUp.Apply(member, member.Level, tables, rng, dosHitDice, rules, toss); // [C] OV1 0x1484 → 0x9ee
+        LevelUp.Apply(member, member.Level, tables, rng, dosHitDice, rules, toss, fireBow); // [C] OV1 0x1484 → 0x9ee
         return Ok(GameText.S("core.guild.you_are_trained"), goldDelta: -cost);
     }
 
@@ -665,6 +666,8 @@ public static class TownMenus
             var cur = ItemRules.CombatGate(ch.WornWeapon).Points;
             if (points >= cur) ch.WornWeapon = itemId;
         }
+        else if (ItemRules.IsBow(itemId) && points >= ItemRules.CombatGate(ch.WornBow).Points)
+            ch.WornBow = itemId;
         CombatGear.ApplyWornItemPoints(ch);
     }
 

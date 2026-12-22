@@ -8,8 +8,8 @@ namespace OpenPhantasie.Core;
 /// </summary>
 public sealed partial class GameSession
 {
-    /// <summary>The worn-item slots of this game (<see cref="RulesProfile.Equipment"/>).</summary>
-    public EquipmentLayout Equipment => Rules.Equipment;
+    /// <summary>The worn-item slots of this game (<see cref="RulesProfile.Equipment"/>), with a bow slot under <c>p3.bows</c>.</summary>
+    public EquipmentLayout Equipment => _equipment;
 
     /// <summary>
     /// <see cref="InventoryRefusal.None"/> when the moves can be used now: the save's stash rule allows this
@@ -146,7 +146,7 @@ public sealed partial class GameSession
     {
         var gold = SellPriceOf(id);
         var town = RequireTownState();
-        if (id < TownState.StockSlotCount)
+        if (town.Stocks(id))
             town.SetStock(id, Math.Min(ItemDistribution.MaxStock, town.GetStock(id) + 1));
         Party.AddGold(gold); // D-048: over the cap is lost (the Distribute SELL row says the price too)
         Note(GameText.F("core.distribute.x_sold_for_x_gp", _items.Get(id)?.Name ?? $"#{id}", gold));

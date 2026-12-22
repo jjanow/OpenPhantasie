@@ -68,7 +68,7 @@ they differ.
 | D3-077 | Apple-only III import: lines the Apple prints in its own words (Mystic, Greetings, SHARES FOR, the ending speech, combat / dungeon lines) shown as the remaster's fallback wording, or as the Apple's text like II's Apple import (D2-050) | DECIDED (user s215): the Apple's own text, like II; the fallbacks stay for lines the Apple lacks and for a [cr] v1.0 copy · built s216 (128 ids) |
 | D3-078 | C64 III's starter party, v1.0: its six's age clocks (6635 .. 8165, 255 .. 314 years on the C64's own sheet) do not fit the C64's creation formula (v1.2's do); under the manual's lifespans (D3-041) CHUMLEY, TRACKER, FINGERS and BONES die of old age at the first town entry with the party | DECIDED (user s218): v1.0's six get Guild New's start age; v1.2's stored ages kept · built |
 | D3-079 | C64-only III import, defaults applied without a decision (s218): the Apple's tables outrank the C64's; a played copy's town stock imported as played; the C64's dungeon descriptions matched to the dungeons by meaning; overworld place / inn / terrain names DOS's (mixed case) beside the C64's upper-case town, item and spell names | DECIDED (user s218): as built |
-| D3-080 | Options › Distribute loses a carried Wand of Nikademus (DOS and Amiga; the manual is silent); a wand brought over by a transfer | PENDING (user): keep the transferred-wand exception? · built: the wand is lost, a transferred one stays |
+| D3-080 | Options › Distribute loses a carried Wand of Nikademus (DOS and Amiga; the manual is silent); a wand brought over by a transfer | DECIDED (user, 2026-12-22): a carried wand is lost, one brought over by a transfer stays · built |
 
 ---
 
@@ -1152,7 +1152,7 @@ they differ.
 - **Code:** the pooling (DOS ovl2 `0x302..0x45a`, Amiga `0xbc7c`(2)) empties the found list first, then pools every carried
   item except id 180, the Wand of Nikademus, which is gone `[C]` static (`logic-specs/town.md` section 4). In play the found
   list is already empty in a town: the entry hand-out gives everything out or sells it.
-- **Decision:** PENDING (user, s231): should a wand that came over by a transfer stay an exception?
+- **Decision (user, 2026-12-22):** yes, a wand that came over by a transfer survives Distribute.
 - **Remaster:** a carried wand is lost, except as many as transferred characters brought (`TransferredWand`). What the
   player stored through the remaster's SACK row (the originals have none) is pooled with the rest, never destroyed.
 - **Side effects:** a second wand found in III is lost at the next Distribute, as in the originals.

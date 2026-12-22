@@ -88,6 +88,12 @@ public sealed class SessionSnapshot
     /// carries it). Null when the save has none (an empty treasury).
     /// </summary>
     public TreasurySnapshot? Treasury { get; set; }
+
+    /// <summary><see cref="GameSession.TakenBowFinds"/>; top level only, shared by every party. Empty without <c>p3.bows</c>.</summary>
+    public int[] TakenBowFinds { get; set; } = Array.Empty<int>();
+
+    /// <summary>A copy sharing every part (an export swaps some of them).</summary>
+    public SessionSnapshot ShallowCopy() => (SessionSnapshot)MemberwiseClone();
 }
 
 /// <summary>A save's rules (<see cref="GameOptions"/>) as plain ids: the preset, option id → value, enabled module ids.</summary>

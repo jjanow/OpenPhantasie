@@ -159,6 +159,9 @@ public enum DamageSource
 
     /// <summary>A step onto molten lava (Phantasie II, outside combat; <see cref="Lava"/>).</summary>
     Lava,
+
+    /// <summary>A party member's bow shot on a monster in Phantasie I / II (<see cref="P3BowsModule"/>; III's own is <see cref="PartyMelee"/>).</summary>
+    PartyBow,
 }
 
 /// <summary>
@@ -283,11 +286,16 @@ public static class FeatureModuleRegistry
         "III PDF 7, 9, 14-15; reverse-engineering/dos/phantasie3/logic-specs/body-areas.md; docs/plan/17-cross-game-modules.md",
         BuiltIntoHome: true, OnlyIn: SharedRoundLoop);
 
-    /// <summary>Placeholder: III's bows ("8) Fire", Fire Bow skill). Not decoded.</summary>
+    /// <summary>
+    /// III's bows for I and II (<see cref="P3BowsModule"/>): twenty bows in their own worn slot, the Fire Bow skill and order,
+    /// bows in the Armories and among the finds. II's Toss Rock stays beside it. III itself has them in
+    /// <see cref="P3CombatActions"/>.
+    /// </summary>
     public static readonly FeatureModuleDescriptor Bows = new(
-        "p3.bows", GameId.P3, Implemented: false,
-        "Bow slot, Fire Bow skill, Fire order; replaces II's rocks (not decoded)",
-        "09-trilogy-matrix.md §2; III PDF 4, 8");
+        "p3.bows", GameId.P3, Implemented: true,
+        "Bow slot, Fire Bow skill and order (any rank, one shot), bows in Armories and treasure",
+        "III PDF 4, 8, 11; reverse-engineering/dos/phantasie3/logic-specs/bows.md; docs/plan/17-cross-game-modules.md",
+        BuiltIntoHome: true, OnlyIn: SharedRoundLoop);
 
     /// <summary>
     /// III's Aim for I and II (<see cref="P3AimModule"/>): one blow with III's Aim row for the hit location. Only the location
@@ -325,7 +333,7 @@ public static class FeatureModuleRegistry
         All.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.Ordinal));
 
     /// <summary>A fresh instance of a built module; throws for a placeholder or an unknown id.</summary>
-    public static IFeatureModule Create(string id, InjuryTables? injury = null)
+    public static IFeatureModule Create(string id, InjuryTables? injury = null, BowTables? bows = null)
     {
         var descriptor = Find(id) ?? throw new ArgumentException($"Unknown feature module '{id}'.", nameof(id));
         if (!descriptor.Implemented)
@@ -338,6 +346,7 @@ public static class FeatureModuleRegistry
             "p3.party-ranks" => new P3PartyRanksModule(),
             "p3.body-part-injury" => new P3BodyInjuryModule(injury),
             "p3.aim" => new P3AimModule(),
+            "p3.bows" => new P3BowsModule(bows),
             "p4.lineage" => new LineageModule(),
             _ => throw new NotSupportedException($"Feature module '{id}' has no implementation."),
         };
@@ -385,7 +394,8 @@ public sealed class FeatureModuleSet
     /// A game's own placeholders are left out (see <see cref="MissingDefaults"/>).
     /// </summary>
     public static FeatureModuleSet ForGame(
-        GameId game, IEnumerable<string>? enable = null, IEnumerable<string>? disable = null, InjuryTables? injury = null)
+        GameId game, IEnumerable<string>? enable = null, IEnumerable<string>? disable = null, InjuryTables? injury = null,
+        BowTables? bows = null)
     {
         var on = new HashSet<string>(StringComparer.Ordinal);
         foreach (var d in FeatureModuleRegistry.All)
@@ -407,7 +417,7 @@ public sealed class FeatureModuleSet
         on.RemoveWhere(id => FeatureModuleRegistry.Find(id)?.Needs is { } needs && !on.Contains(needs));
         var modules = FeatureModuleRegistry.All
             .Where(d => on.Contains(d.Id))
-            .Select(d => FeatureModuleRegistry.Create(d.Id, injury))
+            .Select(d => FeatureModuleRegistry.Create(d.Id, injury, bows))
             .ToArray();
         return new FeatureModuleSet(game, modules);
     }
@@ -432,6 +442,9 @@ public sealed class FeatureModuleSet
     /// TOSS only when this is set (II by default, any other game that switches the module on).
     /// </summary>
     public TossRockRules? TossRock => Modules.OfType<P2RockThrowingModule>().FirstOrDefault()?.Rules;
+
+    /// <summary>III's bows in I / II while that module is on (<see cref="P3BowsModule"/>), else null: every bow rule asks here.</summary>
+    public P3BowsModule? Bows => Modules.OfType<P3BowsModule>().FirstOrDefault();
 
     /// <summary>Pack a menu order through the module that owns it.</summary>
     public int Choose(in CombatOrderRequest request, IRandomSource rng)

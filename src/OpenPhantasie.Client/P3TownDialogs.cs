@@ -169,7 +169,7 @@ public sealed class TradeDialog : IModalDialog, IAmigaWindowDialog
         return lines;
     }
 
-    private static string ItemName(GameDataRepository data, int id) => data.Items.FirstOrDefault(i => i.Id == id)?.Name ?? $"#{id}";
+    private static string ItemName(GameDataRepository data, int id) => data.FindItem(id)?.Name ?? $"#{id}";
 
     private static string Worn(Character c, int id) =>
         id == c.WornWeapon || id == c.WornArmor || id == c.WornShield || id == c.WornBow ? " *" : "";

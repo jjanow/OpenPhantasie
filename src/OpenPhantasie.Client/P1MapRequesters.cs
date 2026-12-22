@@ -213,6 +213,9 @@ public static class P1MapRequesters
         return new RequesterScene(s.Palette, ops, hits);
     }
 
+    /// <summary>The height of a row a module adds to a view.</summary>
+    private const int ExtraRowStep = 9;
+
     /// <summary>The sheet's views the pack draws, by the remaster's page index (1 equipment, 2 skills, 3 potions).</summary>
     public static string? PageName(int page) => page switch { 1 => "equipment", 2 => "skills", 3 => "potions", _ => null };
 
@@ -233,13 +236,21 @@ public static class P1MapRequesters
             2 => SkillRows(member),
             _ => PotionRows(member),
         };
+        // T5 p3.bows: the worn bow and the Fire Bow skill are a row more than the Amiga's. The page grows by it: the row goes
+        // under the last one and EXIT moves down, unless EXIT is beside the rows.
         var ops = new List<RequesterOp>();
-        Frame(ops, p.Box, p.FillPen, p.Borders);
-        for (var i = 0; i < rows.Count && i < p.Rows.Count; i++)
+        var last = p.Rows[^1];
+        var extra = page is 1 or 2 ? Math.Max(0, rows.Count - p.Rows.Count) : 0;
+        var grow = extra * ExtraRowStep;
+        Frame(ops, p.Box with { H = p.Box.H + grow }, p.FillPen, p.Borders, 0, grow);
+        for (var i = 0; i < rows.Count && i < p.Rows.Count + extra; i++)
+        {
+            var at = i < p.Rows.Count ? p.Rows[i] : last with { X = p.Rows[0].X, Y = last.Y + ExtraRowStep * (i - p.Rows.Count + 1) };
             if (rows[i].Length > 0)
-                Text(ops, p.Box, (p.Rows[i].X, p.Rows[i].Y), p.Rows[i].Pen, rows[i]);
+                Text(ops, p.Box, (at.X, at.Y), at.Pen, rows[i]);
+        }
         var g = p.Exit;
-        var box = new Box(p.Box.X + g.Rect.X, p.Box.Y + g.Rect.Y, g.Rect.W, g.Rect.H);
+        var box = new Box(p.Box.X + g.Rect.X, p.Box.Y + g.Rect.Y + (g.Rect.Y > last.Y ? grow : 0), g.Rect.W, g.Rect.H);
         Button(ops, box, g.FacePen, g.BorderPen, UiText.S(g.Label), g.TextX, g.TextY, g.TextPen);
         return new RequesterScene(s.Palette, ops, [new RequesterHit(box, Keys.Escape, 0)]);
     }
@@ -330,12 +341,14 @@ public static class P1MapRequesters
     public static IReadOnlyList<string> SkillRows(Character m)
     {
         var k = m.Skills;
+        IReadOnlyList<string> bow = m.FireBow > 0 ? [UiText.F("p1field.sheet.fire_bow", m.FireBow)] : []; // T5 p3.bows
         return
         [
             UiText.F("p1field.sheet.attack", k.Attack), UiText.F("p1field.sheet.parry", k.Parry),
             UiText.F("p1field.sheet.swim", k.Swim), UiText.F("p1field.sheet.listen", k.Listen),
             UiText.F("p1field.sheet.spot_trap", k.SpotTrap), UiText.F("p1field.sheet.disarm_trap", k.DisarmTrap),
             UiText.F("p1field.sheet.find_item", k.FindItem), UiText.F("p1field.sheet.pick_lock", k.PickLock),
+            .. bow,
         ];
     }
 

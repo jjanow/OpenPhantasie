@@ -37,13 +37,15 @@ public sealed class P3BodyInjuryModule(InjuryTables? tables = null) : IDamageMod
     public bool AfterHpLoss(DamageHit hit, int hpBefore, List<string> log)
     {
         ArgumentNullException.ThrowIfNull(hit);
-        if (hit.Encounter is not { } enc || hit.Source is not (DamageSource.PartyMelee or DamageSource.MonsterMelee))
+        if (hit.Encounter is not { } enc || hit.Source is not (DamageSource.PartyMelee or DamageSource.MonsterMelee
+            or DamageSource.PartyBow))
             return false;
         if (hit.Monster is { } monster)
         {
             var body = monster.Body ??= new P3BodyAreas();
             var own = Tables.Monsters.GetValueOrDefault(enc.Modules.Game);
             var row = own?.Tall.Contains(enc.FirstMonsterId) == true ? P3LocationRow.Tall // the first group's id, as III
+                : hit.Source == DamageSource.PartyBow ? P3LocationRow.Bow
                 : hit.Aimed ? P3LocationRow.Aim : P3LocationRow.Melee;
             Report(body.TakeHit(hpBefore, hit.Amount, Tables.HitLocations, row, hit.Rng), monster.Name,
                 own?.Limbless.Contains(monster.Id) == true, log);
@@ -111,6 +113,10 @@ public sealed class P3BodyInjuryModule(InjuryTables? tables = null) : IDamageMod
             chance -= P3Combat.DownAttackerPenalty * unit;
         return P3Combat.TargetChance(chance, Awake(P3Fight.StatusOf(target)), encounter.Rules, unit);
     }
+
+    /// <summary>A chance against <paramref name="target"/>'s body: doubled while it is Out or Down; unchanged without a body.</summary>
+    public static int TargetChance(int chance, Monster target, GameOptions rules) =>
+        P3Combat.TargetChance(chance, Awake(StatusOf(target)), rules);
 
     /// <summary>A sleeping target keeps I's / II's rule (no bonus): sleep is not part of the injury rules.</summary>
     private static P3Status Awake(P3Status status) => status == P3Status.Asleep ? P3Status.Okay : status;

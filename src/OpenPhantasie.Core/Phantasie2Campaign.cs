@@ -321,6 +321,7 @@ public sealed class Phantasie2Campaign : ICampaign
         {
             case DungeonScriptEnd.OfferItem:
                 access.AddPendingTreasure(result.ItemId!.Value);
+                session.OfferBowBeside(result.ItemId!.Value, result.Resume!.Feature); // T5 p3.bows
                 access.PendingStoppedEvent = result.Resume;
                 break;
             case DungeonScriptEnd.Fight:

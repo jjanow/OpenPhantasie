@@ -720,7 +720,7 @@ one into a platform difference (not a conflict).
   `p4.spell-wording`.
 - **Side effects:** the manual's Fear also makes an event fight's monsters (Lord Castlebaum, Kor, Arathamus) run. In the
   original they never flee, and a fight won because all monsters left (end 102) does not set the event's story flag
-  (`logic-specs/combat.md` section 16.7). PENDING (s231): should Fear leave event fights' monsters in place? Built: they run.
+  (`logic-specs/combat.md` section 16.7). **Decided (user, 2026-12-22):** the manual's Fear works on them too: they run (built).
 - **Spec:** `logic-specs/combat.md` sections 9, 12 item 12.
 
 

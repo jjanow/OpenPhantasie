@@ -285,15 +285,15 @@ public class MainMenuAndOptionsTests
     }
 
     [Fact]
-    public void GameTab_ListsOtherGamesModules_PlaceholdersFixed()
+    public void GameTab_ListsOtherGamesModules_AsSwitches()
     {
         var o = Options(new ClientSettings());
         o.Open();
         o.HandleKeys([Keys.Right, Keys.Up]); // tab I, then Up wraps to the last row (the list is longer than the screen)
         Assert.Contains(o.Lines(), l => l.Text.Contains("FROM OTHER GAMES") && l.Style == MenuLineStyle.Header);
         var bows = o.Lines().Single(l => l.Text.Contains("BOWS (III)"));
-        Assert.EndsWith("NOT BUILT", bows.Text);
-        Assert.Equal(MenuLineStyle.Dim, bows.Style);
+        Assert.EndsWith("OFF", bows.Text);
+        Assert.NotEqual(MenuLineStyle.Dim, bows.Style);
         var rock = o.Lines().Single(l => l.Text.Contains("TOSS ROCK (II)")); // built (s79): a switch, off in I's presets
         Assert.DoesNotContain("NOT BUILT", rock.Text);
         Assert.NotEqual(MenuLineStyle.Dim, rock.Style);

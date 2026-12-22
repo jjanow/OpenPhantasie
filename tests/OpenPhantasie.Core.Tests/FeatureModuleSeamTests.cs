@@ -104,7 +104,7 @@ public class FeatureModuleSeamTests
     }
 
     [Fact]
-    public void OtherGames_GetTheirDefaults_AndListUnbuiltOnes()
+    public void OtherGames_GetTheirDefaults()
     {
         var p2 = FeatureModuleSet.ForGame(GameId.P2);
         Assert.True(p2.IsEnabled("p1.combat-orders")); // II keeps I's orders (CB pp.9-10)
@@ -120,16 +120,13 @@ public class FeatureModuleSeamTests
                 CombatChoice.Parry, CombatChoice.Aim, CombatChoice.Cast, CombatChoice.ChangeRank],
             p3.CombatChoices);
         Assert.Throws<NotSupportedException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.combat-actions"]));
-        Assert.Equal(
-            ["p3.bows"],
-            FeatureModuleSet.MissingDefaults(GameId.P3).Select(d => d.Id));
+        Assert.Empty(FeatureModuleSet.MissingDefaults(GameId.P3));
     }
 
     [Fact]
-    public void Placeholders_CannotBeEnabled()
+    public void UnknownAndForeignModules_CannotBeEnabled()
     {
-        Assert.Throws<NotSupportedException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.bows"]));
-        Assert.Throws<NotSupportedException>(() => FeatureModuleRegistry.Create("p3.bows"));
+        Assert.Throws<NotSupportedException>(() => FeatureModuleSet.ForGame(GameId.P3, enable: ["p3.bows"])); // its own combat has them
         Assert.Throws<ArgumentException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p9.nothing"]));
         Assert.Throws<ArgumentException>(() => FeatureModuleRegistry.Create("p9.nothing"));
     }

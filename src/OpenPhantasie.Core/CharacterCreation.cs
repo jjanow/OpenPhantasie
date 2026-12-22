@@ -86,6 +86,7 @@ public sealed class CharacterCreationTables
                     : LifespanFactorsByRace,
             SharedAging = SharedAging,
             Injury = Injury,
+            Bows = Bows,
             SharedAgingGame = shared ? sharedAging : null,
         };
     }
@@ -101,6 +102,12 @@ public sealed class CharacterCreationTables
     /// shared aging model is; null when the data has none.
     /// </summary>
     public InjuryTables? Injury { get; init; }
+
+    /// <summary>
+    /// The data of the cross-game module <c>p3.bows</c> (<c>GameData/shared/bows.json</c>), carried here as
+    /// <see cref="Injury"/> is; null when the data has none.
+    /// </summary>
+    public BowTables? Bows { get; init; }
 
     /// <summary>
     /// The game whose characters these tables make under QoL <c>shared-aging</c>: <see cref="CharacterCreation.LifespanFor"/>
@@ -146,6 +153,9 @@ public sealed class CharacterCreationRequest
 
     /// <summary>Grow the TOSS skill at creation (<c>level_up(0)</c>; set while the Toss Rock module is on).</summary>
     public TossRockRules? TossRock { get; init; }
+
+    /// <summary>Set the Fire Bow skill at creation (<see cref="P3BowsModule.Grow"/>; while <c>p3.bows</c> is on).</summary>
+    public bool FireBow { get; init; }
 
     /// <summary>
     /// T5 lineage (<see cref="LineageRules"/>, <c>ancestry.md</c> section 13): the five abilities (STR, INT, DEX, CON, CHA)
@@ -238,7 +248,8 @@ public static class CharacterCreation
         };
 
         // [C] OV1 0x9ee with L = 0: MP ceiling, skills, HP max, level 1, level-1 spells flagged 2.
-        LevelUp.Apply(character, 0, tables, rng, request.DosHitDice, rules.Training, request.TossRock);
+        LevelUp.Apply(character, 0, tables, rng, request.DosHitDice, rules.Training, request.TossRock,
+            request.FireBow);
         character.HpCur = character.HpMax;
         character.MagicMax = character.MagicCur = (3 * character.MpCeiling) >> 2; // OV1 0x0e66
         ApplyStartingSpell(character.SpellsKnown, request.Class);

@@ -171,7 +171,7 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel, IList
 
     private static IReadOnlyList<(int Slot, int ItemId, bool Worn)> WithWorn(Character ch) =>
         [.. ch.InventoryItemIds.Select((id, i) => (i, id, false)).Where(r => r.id != 0),
-         .. new[] { ch.WornWeapon, ch.WornArmor, ch.WornShield }.Where(id => id > 0).Select(id => (-1, id, true))];
+         .. new[] { ch.WornWeapon, ch.WornArmor, ch.WornShield, ch.WornBow }.Where(id => id > 0).Select(id => (-1, id, true))];
 
     public string? Open(GameSession session)
     {
@@ -367,7 +367,7 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel, IList
         }
     }
 
-    private string ItemName(int id) => _data.Items.FirstOrDefault(i => i.Id == id)?.Name ?? $"#{id}";
+    private string ItemName(int id) => _data.FindItem(id)?.Name ?? $"#{id}";
 
     /// <summary>
     /// SCROLL n's text (OV1 <c>0x45ba</c>: <c>scrolls.dtx</c> entry n − 121, its 20 lines). A game with an item → records

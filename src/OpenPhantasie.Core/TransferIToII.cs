@@ -129,6 +129,8 @@ public static class TransferIToII
         c.WornWeapon = StarterWeapon;
         c.InventoryItemIds.Clear();
         c.InventoryItemIds.AddRange(StarterItems); // Score (@70) stays: it carries the wand (D2-001)
+        if (ItemRules.IsBow(from.WornBow)) // T5 p3.bows: the worn bow comes along (a target save without bows drops it)
+            c.InventoryItemIds.Add(from.WornBow);
         c.WeaponDamageB = (c.WeaponDamageB & ~0xFF) | StarterWeaponPoints;
         c.ShieldSoak = (c.ShieldSoak & ~0xFF) | StarterShieldSoak;
         c.ArmorSoak = (c.ArmorSoak & ~0xFF) | StarterArmorSoak;

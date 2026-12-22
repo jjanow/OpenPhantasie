@@ -31,7 +31,7 @@ public sealed class UsePotionDialog : IModalDialog, IPadWheel
     {
         Step.User when Users(session) is var users && pick <= users.Count => session.Party.Members[users[pick - 1]].Name,
         Step.Potion when pick <= _slots.Count && _user is { } u =>
-            data.Items.FirstOrDefault(it => it.Id == u.InventoryItemIds[_slots[pick - 1]])?.Name,
+            data.FindItem(u.InventoryItemIds[_slots[pick - 1]])?.Name,
         Step.Target when pick <= session.Party.Members.Count => session.Party.Members[pick - 1].Name,
         _ => null,
     };
@@ -72,7 +72,7 @@ public sealed class UsePotionDialog : IModalDialog, IPadWheel
     {
         Step.User => [UiText.S("potion.who_will_use_potion"), .. Users(session).Select((m, i) => $"{i + 1} {session.Party.Members[m].Name}")],
         Step.Potion => [$"{_user!.Name}:", .. _slots.Take(9).Select((s, i) =>
-            $"{i + 1} {data.Items.FirstOrDefault(it => it.Id == _user.InventoryItemIds[s])?.Name ?? "#" + _user.InventoryItemIds[s]}")],
+            $"{i + 1} {data.FindItem(_user.InventoryItemIds[s])?.Name ?? "#" + _user.InventoryItemIds[s]}")],
         Step.Target => [UiText.S("potion.on_whom"), .. session.Party.Members.Select((m, i) => UiText.F("potion.x_x_x_x_mp_x", i + 1, m.Name, m.HpCur, m.HpMax, m.MagicCur, m.MagicMax))],
         _ => [],
     };

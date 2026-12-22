@@ -489,6 +489,7 @@ public static class GuildCodec
         },
         TossRock = ch.TossRock,
         TossRockBonus = ch.TossRockBonus,
+        FireBow = ch.FireBow,
         SpellsKnown = ch.SpellsKnown.ToArray(),
         InventoryItemIds = ch.InventoryItemIds.Select(i => new ContentId(game, i)).ToList(), // 0 = NOTHING / empty slot
         Phantasie1 = new Phantasie1Dto
@@ -598,6 +599,7 @@ public static class GuildCodec
                 : new int[CharacterCreation.SpellCount],
             TossRock = d.TossRock,
             TossRockBonus = d.TossRockBonus,
+            FireBow = d.FireBow,
         };
         ch.SkillBonuses = d.SkillBonuses is { Length: CharacterSkills.RecordSlotCount }
             ? d.SkillBonuses
@@ -729,6 +731,10 @@ public static class GuildCodec
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public int TossRockBonus { get; set; }
+
+        /// <summary>T5 <c>p3.bows</c> in I / II: the Fire Bow skill (<see cref="Character.FireBow"/>); written only when not 0.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int FireBow { get; set; }
         public int[]? SpellsKnown { get; set; }
         public List<ContentId>? InventoryItemIds { get; set; }
 

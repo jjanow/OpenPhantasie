@@ -182,6 +182,7 @@ public static class SessionCodec
             OtherParties = snap.OtherParties.Length == 0 ? null : snap.OtherParties.Select(p => ToDto(p, game)).ToList(),
             Options = snap.Options is { } o ? new OptionsDto { Preset = o.Preset, BasePreset = o.BasePreset, Values = o.Values, Modules = o.Modules } : null,
             Treasury = snap.Treasury,
+            TakenBowFinds = snap.TakenBowFinds.Length == 0 ? null : snap.TakenBowFinds,
             Towns = snap.Towns.Length == 0
                 ? null
                 : snap.Towns.Select(t => new TownDto
@@ -191,6 +192,7 @@ public static class SessionCodec
                     Name = t.Name,
                     PriceIndex = t.PriceIndex,
                     Stock = t.Stock.ToArray(),
+                    BowStock = t.BowStock?.ToArray(),
                     RestockItems = t.RestockItems.ToIds(game),
                     DosRecord = t.DosRecord,
                 }).ToList(),
@@ -336,11 +338,13 @@ public static class SessionCodec
                 }
                 : null,
             Treasury = dto.Treasury,
+            TakenBowFinds = dto.TakenBowFinds ?? [],
             Towns = dto.Towns?
                 .Where(t => t.Stock is { Length: TownState.StockSlotCount })
                 .Select(t => new TownState(t.Id, t.Index, t.Name ?? "", t.PriceIndex, t.Stock!)
                 {
                     DosRecord = t.DosRecord is { Length: TownsCodec.RecordSize } rec ? rec : null,
+                    BowStock = t.BowStock is { Length: BowItems.Count + 1 } bows ? bows : null,
                     RestockItems = t.RestockItems?.ToLocals(game)
                                    ?? (t.DosRecord is { Length: TownsCodec.RecordSize } r2 ? TownsCodec.ReadRestockItems(r2) : []),
                 })
@@ -494,6 +498,10 @@ public static class SessionCodec
         /// <summary>The Guild treasury (s175), top level only; absent = empty.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public TreasurySnapshot? Treasury { get; set; }
+
+        /// <summary>T5 <c>p3.bows</c>: the dungeon bows already taken (<see cref="SessionSnapshot.TakenBowFinds"/>); left out while none is.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? TakenBowFinds { get; set; }
     }
 
     private sealed class OptionsDto
@@ -515,6 +523,10 @@ public static class SessionCodec
         public string? Name { get; set; }
         public int PriceIndex { get; set; }
         public int[]? Stock { get; set; }
+
+        /// <summary>T5 <c>p3.bows</c>: the Armory's bows by points (<see cref="TownState.BowStock"/>); left out without the module.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? BowStock { get; set; }
 
         /// <summary>The town's restock list (TWNS.DAT <c>+0xb5</c>, <see cref="TownState.RestockItems"/>).</summary>
         public ContentId[]? RestockItems { get; set; }

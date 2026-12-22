@@ -190,6 +190,7 @@ public sealed class Phantasie1Campaign : ICampaign
         {
             case DungeonScriptEnd.OfferItem:
                 access.AddPendingTreasure(result.ItemId!.Value); // 0x421d: "YOU FIND %s. KEEP IT?" now
+                session.OfferBowBeside(result.ItemId!.Value, result.Resume!.Feature); // T5 p3.bows
                 access.PendingStoppedEvent = result.Resume;
                 break;
             case DungeonScriptEnd.Fight:

@@ -14,6 +14,20 @@ public sealed class TownState
     public int[] Stock { get; }
 
     /// <summary>
+    /// The Armory's bows by points (index 0 unused) in I / II with <c>p3.bows</c>; null without the module. Kept beside
+    /// <see cref="Stock"/>, whose 181 slots are the original's. <see cref="GetStock"/> and <see cref="SetStock"/> take bow ids.
+    /// </summary>
+    public int[]? BowStock { get; set; }
+
+    /// <summary>The Armory keeps a count for <paramref name="itemId"/> (a sold item goes on its shelf).</summary>
+    public bool Stocks(int itemId) => (uint)itemId < StockSlotCount || (BowStock is not null && BowItems.IsBow(itemId));
+
+    /// <summary>The item ids the Armory lists, in list order: the game's own from 1, then the bows.</summary>
+    public IEnumerable<int> ListedItemIds => Enumerable.Range(FirstListedItemId, StockSlotCount - FirstListedItemId)
+        .Concat(BowStock is null ? [] : Enumerable.Range(BowItems.IdOf(1), BowItems.Count))
+        .Where(id => GetStock(id) > 0);
+
+    /// <summary>
     /// P1.4 raw-record carry: the 291-byte TWNS.DAT record this town was imported from (null when built from
     /// <c>towns.json</c>). Bytes past the stock, price index and name are written back unchanged: 181..270 are the restock
     /// list (<see cref="RestockItems"/>, read at OV1 <c>0x95c</c>) [C]; 289..290 have no reader or writer — probably the
@@ -56,6 +70,7 @@ public sealed class TownState
         return new TownState(Id, Index, Name, PriceIndex, Stock)
         {
             DosRecord = copy.DosRecord,
+            BowStock = copy.BowStock,
             RestockItems = RestockItems.Count > 0 ? RestockItems : template.RestockItems,
             Exit = Exit ?? template.Exit,
             TransportDestinations = TransportDestinations ?? template.TransportDestinations,
@@ -70,6 +85,7 @@ public sealed class TownState
         new(Id, Index, Name, PriceIndex, Stock)
         {
             DosRecord = DosRecord is null ? null : (byte[])DosRecord.Clone(),
+            BowStock = (int[]?)BowStock?.Clone(),
             RestockItems = RestockItems,
             Exit = Exit,
             TransportDestinations = TransportDestinations,
@@ -90,10 +106,16 @@ public sealed class TownState
     }
 
     public int GetStock(int itemId) =>
-        (uint)itemId < (uint)StockSlotCount ? Stock[itemId] : 0;
+        (uint)itemId < (uint)StockSlotCount ? Stock[itemId]
+        : BowStock is not null && BowItems.IsBow(itemId) ? BowStock[BowItems.PointsOf(itemId)] : 0;
 
     public void SetStock(int itemId, int qty)
     {
+        if (BowStock is not null && BowItems.IsBow(itemId))
+        {
+            BowStock[BowItems.PointsOf(itemId)] = Math.Max(0, qty);
+            return;
+        }
         if ((uint)itemId >= (uint)StockSlotCount)
             throw new ArgumentOutOfRangeException(nameof(itemId));
         Stock[itemId] = Math.Max(0, qty);

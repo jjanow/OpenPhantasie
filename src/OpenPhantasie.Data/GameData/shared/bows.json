@@ -1,0 +1,38 @@
+{
+  "_note": "III's bows as an option in I and II (p3.bows, docs/plan/17-cross-game-modules.md section 5). Item id = 200 + points.",
+  "_bows": "points and requirement (STR + DEX) are III's (a test pins them to phantasie3/items.json); the names are the remaster's own; value_factor is that of I's / II's first plain weapon with the same points, from 16 points on its first magic one.",
+  "bows": [
+    { "points": 1, "name": "TWIG BOW", "requirement": 0, "value_factor": 1 },
+    { "points": 2, "name": "ASH BOW", "requirement": 2, "value_factor": 3 },
+    { "points": 3, "name": "ELM BOW", "requirement": 4, "value_factor": 6 },
+    { "points": 4, "name": "HUNTER BOW", "requirement": 6, "value_factor": 9 },
+    { "points": 5, "name": "OAK BOW", "requirement": 8, "value_factor": 13 },
+    { "points": 6, "name": "HORN BOW", "requirement": 10, "value_factor": 17 },
+    { "points": 7, "name": "YEW BOW", "requirement": 12, "value_factor": 22 },
+    { "points": 8, "name": "SCOUT BOW", "requirement": 14, "value_factor": 27 },
+    { "points": 9, "name": "RANGER BOW", "requirement": 16, "value_factor": 32 },
+    { "points": 10, "name": "WAR BOW", "requirement": 18, "value_factor": 38 },
+    { "points": 11, "name": "BONE BOW", "requirement": 20, "value_factor": 44 },
+    { "points": 12, "name": "IRON BOW", "requirement": 22, "value_factor": 50 },
+    { "points": 13, "name": "STEEL BOW", "requirement": 24, "value_factor": 57 },
+    { "points": 14, "name": "GUARD BOW", "requirement": 26, "value_factor": 63 },
+    { "points": 15, "name": "KNIGHT BOW", "requirement": 28, "value_factor": 70 },
+    { "points": 16, "name": "RUNE BOW", "requirement": 30, "value_factor": 190 },
+    { "points": 17, "name": "STORM BOW", "requirement": 32, "value_factor": 200 },
+    { "points": 18, "name": "DRAGON BOW", "requirement": 34, "value_factor": 205 },
+    { "points": 19, "name": "TITAN BOW", "requirement": 36, "value_factor": 210 },
+    { "points": 20, "name": "STAR BOW", "requirement": 38, "value_factor": 220 }
+  ],
+  "_shop_max_points": "I's and II's restock lists hold weapons up to 15 points (HALBERD, SWORD +6) and none better.",
+  "shop_max_points": 15,
+  "_loot": "III's monsters.json: 37 treasure entries are weapons, 2 of them bows. The two best bows are never random loot.",
+  "loot_max_points": 18,
+  "loot_share": { "bows": 2, "of": 37 },
+  "_finds": "An extra find beside an item a dungeon script gives (op 6), once per save. event = the map byte in hex.",
+  "finds": [
+    { "game": "p1", "level": 8, "event": "f2", "beside_item": 36, "bow_points": 19 },
+    { "game": "p1", "level": 9, "event": "df", "beside_item": 178, "bow_points": 20 },
+    { "game": "p2", "level": 6, "event": "ea", "beside_item": 161, "bow_points": 19 },
+    { "game": "p2", "level": 7, "event": "e7", "beside_item": 176, "bow_points": 20 }
+  ]
+}

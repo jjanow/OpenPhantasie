@@ -93,7 +93,7 @@ public sealed partial class CombatPresenter
 
     /// <summary>The order menu by its digits (the DOS menu, I Amiga's requester 24 buttons): A unpicked keeps the order.</summary>
     private static IReadOnlyList<CombatPadPick> MenuPicks(GameSession session) =>
-        [.. MenuChoices(session).Select((c, i) => new CombatPadPick(CombatText.ChoiceLabel(c), [Keys.D1 + i]))];
+        [.. MenuChoices(session).Select((c, i) => new CombatPadPick(CombatText.ChoiceLabel(c), [CombatPresenter.OrderKey(i)]))];
 
     /// <summary>III Amiga's orders screen (s118): the member boxes and Fight!, then the picked member's buttons.</summary>
     private CombatPadStep AmigaPadStep(GameSession session, string id)

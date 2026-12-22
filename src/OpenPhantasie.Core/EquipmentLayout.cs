@@ -31,6 +31,10 @@ public sealed class EquipmentLayout : IEquatable<EquipmentLayout>
         new EquipmentSlot(WornItems.Weapon, 41, 100),
     ]);
 
+    /// <summary>This layout with the bow slot of <c>p3.bows</c> after its own (<see cref="BowItems"/>).</summary>
+    public EquipmentLayout WithBows() => new([
+        .. Slots, new EquipmentSlot(WornItems.Bow, BowItems.IdOf(1), BowItems.IdOf(BowItems.Count))]);
+
     /// <summary>The slot that takes <paramref name="itemId"/>, or null for an item that isn't worn.</summary>
     public EquipmentSlot? SlotFor(int itemId) => Slots.FirstOrDefault(s => s.Takes(itemId));
 

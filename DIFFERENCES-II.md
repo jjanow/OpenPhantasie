@@ -59,6 +59,7 @@ parity/transfer-live.md`: the converted roster matches the decoded byte table by
 | D2-050 | Apple II vs ST: text (names, scroll and message wording, menus); the Apple has no spell names | DECIDED |
 | D2-051 | Guild elementals: the manual's "will only serve a party of six adventurers" vs the ST's Add with any party size (SUMMON still needs six) | DECIDED (user s173: SUMMON's six-member gate is enough; the ST's Add stays as II's `game`) |
 | D2-057 | A two-button alert (Guild move question, printout questions): the ST answers with Return (the first button) or the mouse only; the remaster also takes Esc, the right button and pad B as the second button | For review (s231) · built |
+| D2-058 | Continue: the ST loses a loaded elemental, the remaster's save keeps it | DECIDED (user, 2026-12-22): kept · built |
 | D-033 | I's decision for II: who a monster's single-target spell hits. The manual names no rule; the ST uses I DOS's list and word | As I (D-033): `manual` by default, option `p2.monster-spell-target` = `st` · built (s231) |
 | D2-052 | Apple II new game: the manual's "just as if you had bought a new game" vs the Apple's BACKUP, which keeps the lifted fog (and leaves the dungeon saves) | DECIDED (user s209): manual; importer restores the start fog (a) · built |
 | D2-053 | Apple II v1.0: a dungeon gold event (ops 7–10) can run the winning ending or re-run the event (`X` reused) against the manual's quest; v2.1 and the ST don't | **DECIDED** (user s212): the manual's quest (the ST / v2.1 behaviour Core plays); nothing built |
@@ -811,3 +812,10 @@ With the ST or an Apple copy also imported (any order), their tables win over th
   Two joins are the remaster's `[~]`: the Filmon closing's 22 C64 lines in the ST's 21 (lines 5–7 reflowed: "FOR THE" /
   "ULTIMATE BATTLE BETWEEN GOOD AND EVIL."), and the Mystic's rank 5 as `YOU ARE HEROES OF FERRONRAH` (the C64 prints
   `OF ` and a name from elsewhere in `TOWN2`, not traced).
+
+## D2-058 — Continue and a loaded elemental
+
+- **Manual:** silent.
+- **Code:** the ST's save does not bring a loaded elemental back on Continue (`logic-specs/towns.md` section 10).
+- **Decision (user, 2026-12-22):** the remaster keeps it.
+- **Remaster:** the session snapshot restores `Party.Elemental`.

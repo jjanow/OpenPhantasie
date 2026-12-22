@@ -29,9 +29,10 @@ public static class TreasureDrop
     /// The campaign's no-treasure rule for a dungeon fight by first monster (<see cref="ICampaign.WithholdsDungeonTreasure"/>);
     /// null = Phantasie I's (the BLACK LORD).
     /// </param>
+    /// <param name="bows">III's bows in I / II (<see cref="P3BowsModule.Loot"/>); null = the module is off, no extra draw.</param>
     public static IReadOnlyList<int> Roll(
         CombatEncounter encounter, int? dungeonLevelId, int itemCount, IRandomSource rng, List<string> log,
-        Func<int, int?, bool>? mayDrop = null, Func<int, bool>? withholds = null)
+        Func<int, int?, bool>? mayDrop = null, Func<int, bool>? withholds = null, P3BowsModule? bows = null)
     {
         ArgumentNullException.ThrowIfNull(encounter);
         ArgumentNullException.ThrowIfNull(rng);
@@ -71,7 +72,7 @@ public static class TreasureDrop
             foreach (var id in new[] { idA, idB })
             {
                 if (Drop(id, shift: true, dungeonLevelId, itemCount, rng, mayDrop, guardUnshifted: dos) is { } v)
-                    offers.Add(v);
+                    offers.Add(bows?.Loot(v, rng) ?? v);
             }
         }
         return offers;

@@ -123,6 +123,7 @@ public sealed partial class GameSession
             if (converted[i] is { } c)
             {
                 c.InParty = false;
+                AdmitBowOf(c);
                 // QoL shared-aging (13-aging-normalised.md): age, lifespan and "has aged" come over unchanged (the
                 // converters copy them); only a character with no lifespan gets the shared band of its living race.
                 if (Options.SharedAging && c.Lifespan <= 0)
@@ -130,6 +131,7 @@ public sealed partial class GameSession
             }
             Roster.Slots[i] = converted[i];
         }
+        SetBowSkills();
         Party.Members.Clear();
         Party.Elemental = null;
         Party.GoldCarried = 0;

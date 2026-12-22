@@ -130,7 +130,7 @@ RE plan and status: `03c-phantasie3-re.md`. Formats: `reverse-engineering/dos/ph
   III → IV Guild join `p4.transfer-join`, I / II into IV's Hall `p4.transfer-games`, lineage at creation in I–III
   `p4.lineage` (base races only). Every transfer row is settled (s231, `ancestry.md` sections 14–15).
 - **Cross-game modules:** built: `p2.rock-throwing`, `p4.lineage`, and for I and II III's `p3.party-ranks`,
-  `p3.body-part-injury` and `p3.aim` (`17-cross-game-modules.md`). Not built: III's bows for the other games. Monster data for them (decided): injury gives every monster the six areas (III:
+  `p3.body-part-injury`, `p3.aim` and `p3.bows` (`17-cross-game-modules.md`). Monster data for them (decided): injury gives every monster the six areas (III:
   "every character and monster"); height from III's records for monsters III shares by name, else the closest III
   monster, else normal. Rock throwing needs only a Toss Rock skill for I characters, set as II's transfer does (GUILD
   field 42 `[~]`).

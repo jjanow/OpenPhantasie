@@ -253,7 +253,7 @@ FIRE / WATER / EARTH).
   **Remaster:** the same for II (`rules.json` `elementals.stays_loaded`, `Aging.ApplyTownEntry`).
 - **Continue loses the elemental (s231) `[C]` static:** `0xbf5a` (called once, at the program's start, `0xecfa`) copies a Guild record into record 6 only when its in-party word @218 is set. Nothing sets that word for
   rows 22–24 (Add `0xd4a0..0xd4b4` only copies the record; the copy-back covers characters only), and it is 0 in the shipped `TWNS.INT` and in the played `GUILD.DAT`. So after quitting and "Continue" the elemental must be added again.
-  **Remaster differs:** a save keeps it (the snapshot's restore). Open, the user's call. To match: for II, loading a save made in a town or the Guild clears `Party.Elemental` (field and dungeon
+  **Remaster differs:** a save keeps it (the snapshot's restore). Kept by decision (user, 2026-12-22; `DIFFERENCES-II.md` D2-058). To match the ST: for II, loading a save made in a town or the Guild clears `Party.Elemental` (field and dungeon
   saves have no ST counterpart).
 - **Defeat keeps the elemental (s231) `[C]` static:** `0x12680` cuts the last index 6 → 5, so a summoned elemental gets no fate, and nothing clears record 6 (`0xc14a` compacts records 0–5 only). It is still loaded in the town or at the
   temple afterwards, with the HP it had; the next fight's build sets its status to 1 (`0xa7ba`). **Remaster:** the same for II

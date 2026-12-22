@@ -206,6 +206,13 @@ public sealed partial class GameDataRepository
         Towns.FirstOrDefault(t => t.Id == townId)
         ?? throw new KeyNotFoundException($"Town id {townId} not found.");
 
+    /// <summary>
+    /// The item <paramref name="id"/> for display, or null: the game's own rows, then III's bows (<c>p3.bows</c>,
+    /// <see cref="SharedBowsLoader.Items"/>), which only a game with that module ever holds. <see cref="Items"/> stays the game's.
+    /// </summary>
+    public ItemDefinition? FindItem(int id) =>
+        Items.FirstOrDefault(i => i.Id == id) ?? SharedBowsLoader.Items.GetValueOrDefault(id);
+
     public IItemCatalog CreateItemCatalog() => new ItemCatalog(Items, ItemDescriptions);
 
     /// <summary>U)SE ITEM texts by item id (<c>item-descriptions.json</c>, D-061); empty when the file is absent.</summary>

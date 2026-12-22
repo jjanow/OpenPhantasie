@@ -153,7 +153,8 @@ public sealed class InventoryScreen
         _names.Clear();
         _values.Clear();
         _points.Clear();
-        foreach (var item in data.Items)
+        foreach (var item in session.Equipment.Find(WornItems.Bow) is not null && data.Game != GameId.P3
+                     ? data.Items.Concat(SharedBowsLoader.Items.Values) : data.Items)
         {
             _names.TryAdd(item.Id, item.Name);
             _values.TryAdd(item.Id, item.ValueFactor);

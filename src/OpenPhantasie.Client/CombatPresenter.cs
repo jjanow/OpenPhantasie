@@ -1436,6 +1436,8 @@ public sealed partial class CombatPresenter
             >= Keys.NumPad0 and <= Keys.NumPad9 => key - Keys.NumPad0,
             _ => -1,
         };
+        if (digit == 0 && _step == OrderStep.Menu)
+            digit = 10; // the tenth order (CombatPresenter.OrderKey)
         var ch = session.Party.Members[_orderMember];
         if (_step == OrderStep.Rank && AsksDosRankMenu(session))
         {
@@ -1925,6 +1927,9 @@ public sealed partial class CombatPresenter
     public static IReadOnlyList<CombatChoice> MenuChoices(GameSession session) =>
         (session.Combat?.Modules ?? session.FeatureModules).CombatChoices;
 
+    /// <summary>The key of the 0-based order <paramref name="index"/>: 1…9, then 0 for a tenth (II with every combat module).</summary>
+    public static Keys OrderKey(int index) => Keys.D0 + (index + 1) % 10;
+
     /// <summary>
     /// The order list's key help, naming as many orders as <see cref="MenuChoices"/> offers (I 6; II 9 with its modules);
     /// <paramref name="first"/>: on the first member's menu, where Esc opens the game menu (<see cref="OnFirstDosOrderMenu"/>).
@@ -2012,6 +2017,8 @@ public sealed partial class CombatPresenter
             _orderMember = -1;
             return true;
         }
+        if (digit == 0 && _step == OrderStep.Menu)
+            digit = 10;
         var pressed = key;
         if (_step == OrderStep.Menu && P1OrderKeys.FirstOrDefault(o => o.Key == pressed) is { Key: not Keys.None } picked)
         {
@@ -2019,7 +2026,7 @@ public sealed partial class CombatPresenter
             if (index < 0)
                 return true;
             digit = 1 + index;
-            key = Keys.D1 + index;
+            key = CombatPresenter.OrderKey(index);
         }
         if (!P1SpellLists)
             return false; // no Cast requesters in the pack: requester 26 takes the typed number (the shared code)

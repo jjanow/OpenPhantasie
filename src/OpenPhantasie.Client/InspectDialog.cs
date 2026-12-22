@@ -344,13 +344,13 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
         {
             lines.Add(UiText.S("inspect.equipment"));
             var row = "";
-            // III's sheet lists the bow too (manual "the weapon, armor, shield, bow"); I / II have no bow slot (WornBow 0).
+            // III's sheet lists the bow too (manual "the weapon, armor, shield, bow"); I / II only with p3.bows.
             int[] worn = ch.WornBow != 0
                 ? [ch.WornWeapon, ch.WornArmor, ch.WornShield, ch.WornBow]
                 : [ch.WornWeapon, ch.WornArmor, ch.WornShield];
             foreach (var id in worn)
             {
-                var cell = $"{data.Items.FirstOrDefault(i => i.Id == id)?.Name ?? $"#{id}"} ({Points(id, data)})";
+                var cell = $"{data.FindItem(id)?.Name ?? $"#{id}"} ({Points(id, data)})";
                 if (row.Length > 0 && PixelFont.Measure(row + "  " + cell) > SheetWidth * PixelFont.Advance)
                 {
                     lines.Add(row);
@@ -381,7 +381,8 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
     /// Equipment (COM <c>0x2c65</c>): weapon <c>@86</c>, armor <c>@84</c>, shield <c>@82</c>, each <c>"%-13.12sPTS:%-2u"</c> with the
     /// points of <c>0x3053</c> (= <see cref="ItemRules.CombatGate"/>; a game with a point table, III, prints its table's).
     /// III adds a fourth row for a worn bow, as its sheet lists it (manual "the weapon, armor, shield, bow"); III's own
-    /// window was not read, so the row's place and format are I's `[~]` (s206). I / II have no bow slot (WornBow 0).
+    /// window was not read, so the row's place and format are I's `[~]` (s206). I / II have one only with
+    /// <c>p3.bows</c>.
     /// </summary>
     public static IReadOnlyList<string> EquipmentLines(Character ch, GameDataRepository data) =>
         ch.WornBow != 0
@@ -390,7 +391,7 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
 
     private static string EquipLine(int id, GameDataRepository data)
     {
-        var name = data.Items.FirstOrDefault(i => i.Id == id)?.Name ?? $"#{id}";
+        var name = data.FindItem(id)?.Name ?? $"#{id}";
         if (name.Length > 12)
             name = name[..12];
         return UiText.F("inspect.x_pts_x", name, Points(id, data));
@@ -401,11 +402,11 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
     /// I's formulas), else <see cref="ItemRules.CombatGate"/>.
     /// </summary>
     internal static int Points(int id, GameDataRepository data) =>
-        id <= 0 ? 0 : data.Items.FirstOrDefault(i => i.Id == id)?.Points ?? ItemRules.CombatGate(id).Points;
+        id <= 0 ? 0 : data.FindItem(id)?.Points ?? ItemRules.CombatGate(id).Points;
 
     /// <summary>
     /// Skills (COM <c>0x2b7e</c>), the COM label order: attack, parry, spot trap, disarm trap, pick lock, find item, swim,
-    /// listen (<c>"attack%7u"</c> …), two per row.
+    /// listen (<c>"attack%7u"</c> …), two per row. With <c>p3.bows</c> in I / II the Fire Bow skill follows.
     /// </summary>
     public static IReadOnlyList<string> SkillLines(Character ch)
     {
@@ -415,7 +416,10 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
             UiText.F("inspect.attack_x", k.Attack), UiText.F("inspect.parry_x", k.Parry), UiText.F("inspect.spot_trap_x", k.SpotTrap), UiText.F("inspect.disarm_trap_x", k.DisarmTrap),
             UiText.F("inspect.pick_lock_x", k.PickLock), UiText.F("inspect.find_item_x", k.FindItem), UiText.F("inspect.swim_x", k.Swim), UiText.F("inspect.listen_x", k.Listen),
         ];
-        return Enumerable.Range(0, cells.Length / 2).Select(i => $"{cells[2 * i],-19}{cells[2 * i + 1]}").ToList();
+        var rows = Enumerable.Range(0, cells.Length / 2).Select(i => $"{cells[2 * i],-19}{cells[2 * i + 1]}").ToList();
+        if (ch.FireBow > 0)
+            rows.Add(UiText.F("inspect.fire_bow_x", ch.FireBow));
+        return rows;
     }
 
     /// <summary>

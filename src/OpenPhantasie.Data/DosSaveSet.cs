@@ -284,6 +284,27 @@ public static class DosSaveConverter
     }
 
     /// <summary>
+    /// T5 <c>p3.bows</c>: a DOS save has no bows and no Fire Bow skill, so they are left out (on copies) and the player is
+    /// told. The snapshot itself without the module.
+    /// </summary>
+    private static SessionSnapshot WithoutBows(SessionSnapshot snap, List<DosSaveWarning> warnings)
+    {
+        if (snap.Options?.Modules.Contains(FeatureModuleRegistry.Bows.Id, StringComparer.Ordinal) != true)
+            return snap;
+        var copy = snap.ShallowCopy();
+        copy.RosterSlots = snap.RosterSlots.Select(c => c?.Clone()).ToArray();
+        var bows = copy.RosterSlots.OfType<Character>().Sum(BowItems.Strip) + snap.Sack.ItemIds.Count(BowItems.IsBow);
+        copy.Sack = new LootSackSnapshot
+        {
+            Experience = snap.Sack.Experience, Gold = snap.Sack.Gold,
+            ItemIds = snap.Sack.ItemIds.Select(id => BowItems.IsBow(id) ? 0 : id).ToArray(),
+            TownExitItemIds = snap.Sack.TownExitItemIds?.Select(id => BowItems.IsBow(id) ? 0 : id).ToArray(),
+        };
+        warnings.Add(new(DosSaveWarningKind.Note, "*", GameText.F("core.dossave.x_bows_left_out", bows)));
+        return copy;
+    }
+
+    /// <summary>
     /// Build the five DOS files from a snapshot. Blockers (nothing written): not in a town (manual: "S)AVE GAME is always
     /// accomplished in a town"), more than 60 sack items, or fight XP/gold / carried gold with no living member to take
     /// it. DOS splits the XP/gold pool and the carried purse into the members' <c>@266</c> / bank <c>@262</c> before
@@ -298,6 +319,7 @@ public static class DosSaveConverter
     {
         ArgumentNullException.ThrowIfNull(snap);
         var warnings = new List<DosSaveWarning>();
+        snap = WithoutBows(snap, warnings);
 
         if (snap.Mode != GameMode.Town || snap.CurrentTownId is null)
             warnings.Add(new(DosSaveWarningKind.Blocker, "*",

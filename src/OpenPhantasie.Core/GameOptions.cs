@@ -722,10 +722,10 @@ public sealed class GameOptions
         && Modules.SequenceEqual(DefaultModules(Game));
 
     /// <summary>The feature module set these rules switch on.</summary>
-    public FeatureModuleSet CreateModules(InjuryTables? injury = null)
+    public FeatureModuleSet CreateModules(InjuryTables? injury = null, BowTables? bows = null)
     {
         var defaults = DefaultModules(Game);
-        return FeatureModuleSet.ForGame(Game, Modules, defaults.Except(Modules), injury);
+        return FeatureModuleSet.ForGame(Game, Modules, defaults.Except(Modules), injury, bows);
     }
 
     /// <summary>D-032 (<see cref="RuleOptionRegistry.ElementalPrep"/>); I's rule, the manual's value elsewhere.</summary>

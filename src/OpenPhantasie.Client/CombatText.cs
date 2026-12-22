@@ -138,6 +138,10 @@ public static class CombatText
         if (CombatAction.TryDecodeToss(previousPacked, out var tossRank))
             return new RepeatOrder(CombatChoice.Toss, Math.Clamp(tossRank, 0, Math.Max(0, livingRanks - 1)), -1, 0);
 
+        // T5 p3.bows: a shot repeats at its rank in the same way.
+        if (CombatAction.TryDecodeFireBow(previousPacked, out var bowRank))
+            return new RepeatOrder(CombatChoice.FireBow, Math.Clamp(bowRank, 0, Math.Max(0, livingRanks - 1)), -1, 0);
+
         if (CombatAction.IsCastOrSpecial(previousPacked))
         {
             // III's Fireflash at rank 2 (D3-075 dos) repeats at rank 2 while two ranks live.
@@ -188,7 +192,7 @@ public static class CombatText
     /// Keeps the "digit WORD" shape the mouse reads (<see cref="PanelMouse.Hotkeys"/>).
     /// </summary>
     public static string OrderMenu(IReadOnlyList<CombatChoice> choices) =>
-        string.Join(" ", choices.Select((c, i) => $"{i + 1} {ChoiceLabel(c)}"));
+        string.Join(" ", choices.Select((c, i) => $"{(i + 1) % 10} {ChoiceLabel(c)}"));
 
     /// <summary>
     /// A menu order's name. An order no table names yet (a module from another game) shows "ORDER n".
@@ -235,6 +239,20 @@ public static class CombatText
 
     /// <summary>Combat-only (C/A, C/P) or everywhere (E) spell; any spell under D-063 <c>dos</c> (<see cref="SpellCaster.IsCombatCastable"/>).</summary>
     public static bool IsCombatCastable(int spellIndex, GameOptions? rules = null) => SpellCaster.IsCombatCastable(spellIndex, rules);
+
+    /// <summary>
+    /// T5: an order longer than <paramref name="letters"/> (other games' modules: FIRE BOW at a rank, a party rank behind it)
+    /// in short form: " AT RANK 3" as " R3", then "(Front)" as "(F)". An order that fits is left as it is.
+    /// </summary>
+    public static string FitOrder(string order, int letters)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        for (var rank = CombatAction.MaxTossRank + 1; rank > 0 && order.Length > letters; rank--)
+            order = order.Replace(UiText.F("combattext.at_rank_x", rank), UiText.F("combattext.at_r_x", rank), StringComparison.Ordinal);
+        if (order.Length > letters && order.LastIndexOf('(') is >= 0 and var open && order.EndsWith(')') && order.Length - open > 3)
+            order = order[..(open + 2)] + ")";
+        return order;
+    }
 
     private static string RankSuffix(int rankIndex) => rankIndex > 0 ? UiText.F("combattext.at_rank_x", rankIndex + 1) : ""; // [D✓] s65
 }

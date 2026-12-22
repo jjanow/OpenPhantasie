@@ -143,6 +143,12 @@ public class Character
     public int TossRockBonus { get; set; }
 
     /// <summary>
+    /// III's Fire Bow skill in I and II (<see cref="P3BowsModule"/>; III's own is <c>P3.FireBow</c>): set at creation and
+    /// grown at each level while <c>p3.bows</c> is on. 0 = none yet (<see cref="P3BowsModule.SkillOf"/>).
+    /// </summary>
+    public int FireBow { get; set; }
+
+    /// <summary>
     /// Defense rating [C] (s19): combat prep writes it into the record (OV2 <c>0x32f7</c>,
     /// <see cref="CombatMath.ComputeDefenseRating"/>); monster melee to-hit reads it (OV2 <c>0xe68</c>).
     /// Town aging also scales it ×4/5 and zeroes it with the six stats (OV1 <c>0x1954</c>).
@@ -175,8 +181,8 @@ public class Character
     public int WornWeapon { get; set; }
 
     /// <summary>
-    /// Phantasie III's bow slot (record <c>+0x86</c>, item ids 41–60; 0 = none) [C] (09 T4). Always 0 in I and II, whose
-    /// rules have no bow slot.
+    /// Phantasie III's bow slot (record <c>+0x86</c>, item ids 41–60; 0 = none) [C] (09 T4). In I and II only with
+    /// <c>p3.bows</c> (ids 201–220, <see cref="BowItems"/>), else 0.
     /// </summary>
     public int WornBow { get; set; }
 
@@ -218,7 +224,7 @@ public class Character
     public int HealingPotions => InventoryItemIds.Count(id => id is >= 101 and <= 110);
     public int MagicPotions => InventoryItemIds.Count(id => id is >= 111 and <= 120);
     public int ScrollCount => InventoryItemIds.Count(id => id is >= 121 and <= 140);
-    public int Treasures => InventoryItemIds.Count(id => id >= 151);
+    public int Treasures => InventoryItemIds.Count(id => id >= 151 && !ItemRules.IsBow(id));
 
     /// <summary>
     /// Roster ordinal / occupied marker. [C] Set at creation to the 1-based creation order (fixtures: 1..6); nonzero =
@@ -272,6 +278,7 @@ public class Character
             SkillBonuses = (int[])SkillBonuses.Clone(),
             TossRock = TossRock,
             TossRockBonus = TossRockBonus,
+            FireBow = FireBow,
             Word12 = Word12,
             Lifespan = Lifespan,
             CurrentTown = CurrentTown,

@@ -2527,7 +2527,8 @@ public static partial class UiOverlays
         foreach (var ch in session.Party.Members)
         {
             rows.Add((UiText.F("ui.x_hp_x_x", ch.Name, ch.HpCur, ch.HpMax), 14, 10, Color.White, -1, ch, -1));
-            rows.Add((UiText.F("ui.eq_w_x_a_x_s", ch.WornWeapon, ch.WornArmor, ch.WornShield), 18, 10, DimText, -1, ch, -1));
+            rows.Add((UiText.F("ui.eq_w_x_a_x_s", ch.WornWeapon, ch.WornArmor, ch.WornShield)
+                + (session.Equipment.Find(WornItems.Bow) is null || session.Game == GameId.P3 ? "" : UiText.F("ui.eq_b_x", ch.WornBow)), 18, 10, DimText, -1, ch, -1));
             foreach (var (id, name) in ch.InventoryItemIds
                          .Where(id => id != 0) // empty slot (s58)
                          .Select(id => (id, name: ItemName(data, id)))
@@ -2761,11 +2762,10 @@ public static partial class UiOverlays
         var list = new List<(int, string, int, int)>();
         if (town is null) return list;
 
-        for (var id = TownState.FirstListedItemId; id < town.Stock.Length; id++)
+        foreach (var id in town.ListedItemIds)
         {
-            var qty = town.Stock[id];
-            if (qty <= 0) continue;
-            var item = data.Items.FirstOrDefault(i => i.Id == id);
+            var qty = town.GetStock(id);
+            var item = data.FindItem(id);
             if (item is null) continue;
             var price = TownMenus.ListBuyPrice(
                 new ItemCatalogEntry { Id = id, Name = item.Name, ValueFactor = item.ValueFactor, Value = item.Value },
@@ -2778,7 +2778,7 @@ public static partial class UiOverlays
 
     private static string ItemName(GameDataRepository data, int id)
     {
-        var item = data.Items.FirstOrDefault(i => i.Id == id);
+        var item = data.FindItem(id);
         return item?.Name ?? $"#{id}";
     }
 

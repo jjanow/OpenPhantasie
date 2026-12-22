@@ -51,6 +51,7 @@ public static class CreationTablesLoader
             RaceAttributeModifiers = MapRaceAttrMods(dto.RaceAttributeModifiers?.ByRace),
             Dos = MapDosTables(dto.DosTables),
             SharedAging = SharedAgingLoader.Shipped, // QoL shared-aging (13-aging-normalised.md)
+            Bows = SharedBowsLoader.Shipped, // T5 p3.bows
             Injury = SharedInjuryLoader.Shipped, // T5 p3.body-part-injury (17-cross-game-modules.md)
         };
     }

@@ -14,11 +14,12 @@ public static class LevelUp
     /// <paramref name="dosHitDice"/> = the original's dice count (<c>p1.hit-dice</c> D-007, <c>p2.hit-dice</c> D2-013).
     /// <paramref name="rules"/> = the game's level-up deltas (<see cref="TrainingRules.SpellMarks"/>,
     /// <see cref="TrainingRules.HpTie"/>); null = Phantasie I's. <paramref name="toss"/> = grow the TOSS skill first
-    /// (<see cref="TossRockRules.Grow"/>; set while the Toss Rock module is on).
+    /// (<see cref="TossRockRules.Grow"/>; set while the Toss Rock module is on). <paramref name="fireBow"/> = grow the Fire Bow
+    /// skill at the new level (<see cref="P3BowsModule.Grow"/>; while <c>p3.bows</c> is on; draws nothing).
     /// </remarks>
     public static void Apply(
         Character m, int fromLevel, CharacterCreationTables tables, IDosRandomSource rng, bool dosHitDice = false,
-        TrainingRules? rules = null, TossRockRules? toss = null)
+        TrainingRules? rules = null, TossRockRules? toss = null, bool fireBow = false)
     {
         ArgumentNullException.ThrowIfNull(m);
         ArgumentNullException.ThrowIfNull(tables);
@@ -53,6 +54,8 @@ public static class LevelUp
         }
 
         m.Level = fromLevel + 1;
+        if (fireBow)
+            P3BowsModule.Grow(m);
 
         var spellLevels = tables.SpellLevelsByClass[cls];
         for (var s = 0; s < spellLevels.Count && s < m.SpellsKnown.Length; s++)

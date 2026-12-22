@@ -61,9 +61,10 @@ public static class P1TownWindows
     {
         ArgumentNullException.ThrowIfNull(party);
         ArgumentNullException.ThrowIfNull(gear);
-        if (id is < 1 or > 100)
+        if (!ItemRules.IsEquipment(id))
             return name;
-        var kind = GameText.S(id < 21 ? "core.item.kind_shield" : id < 41 ? "core.item.kind_armor" : "core.item.kind_weapon");
+        var kind = GameText.S(id < 21 ? "core.item.kind_shield" : id < 41 ? "core.item.kind_armor"
+            : ItemRules.IsBow(id) ? "core.item.kind_bow" : "core.item.kind_weapon");
         var users = string.Concat(party.Members.Select((m, i) => gear.CanUse(m, id) ? (char)('1' + i) : ' '));
         var tail = $":{gear.Points(id),3} {kind} {users}";
         return $"{name,-9}{tail,13}".TrimEnd();

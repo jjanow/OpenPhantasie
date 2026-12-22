@@ -20,7 +20,9 @@ public sealed partial class GameSession
     private readonly OverworldTraversal _overworld;
     private readonly DungeonTraversal _dungeons;
     private readonly ICombatResolver _combat;
-    private readonly IItemCatalog _items;
+    private readonly IItemCatalog _gameItems;
+    private IItemCatalog _items; // _gameItems, with the bows under p3.bows
+    private EquipmentLayout _equipment = null!; // set with the modules
 
     internal IItemCatalog Items => _items;
     private readonly Func<int, TownState> _townFactory;
@@ -120,6 +122,8 @@ public sealed partial class GameSession
         _pendingTreasure.RemoveAt(0);
         _pendingFinders.RemoveAt(0);
         var kept = keep && StoreTreasure(id);
+        if (kept)
+            NoteBowKept(id);
         // An event script that stopped at this offer (op 6) runs its later ops now (s58: DOS asks mid-script).
         if (_pendingTreasure.Count == 0 && PendingStoppedEvent is not null && Dungeon is not null)
             Campaign.ResumeDungeonScript(this);
@@ -203,6 +207,7 @@ public sealed partial class GameSession
             town = _townFactory(townId);
             _towns[townId] = town;
         }
+        FeatureModules.Bows?.OpenStock(town);
         return town;
     }
 
@@ -251,7 +256,8 @@ public sealed partial class GameSession
             var defaults = Campaign.DefaultFeatureModules;
             _featureModules = value.Modules.SequenceEqual(defaults.Modules.Select(m => m.Descriptor.Id))
                 ? defaults
-                : value.CreateModules(_creation.Injury);
+                : value.CreateModules(_creation.Injury, _creation.Bows);
+            BindBows();
             if (Party is not null) // the constructor builds the party before it sets the options
                 Party.Modules = _featureModules;
             Campaign.ApplyRules(this, value); // T4: a game's own limits (III: found items, roster)
@@ -276,6 +282,7 @@ public sealed partial class GameSession
                     $"These feature modules start from {value.Game.Prefix()}, but this session is {Game.Prefix()}.",
                     nameof(value));
             _featureModules = value;
+            BindBows();
             Party.Modules = value; // out-of-combat damage (traps, scripts, swimming) runs the same hooks
         }
     }
@@ -320,7 +327,7 @@ public sealed partial class GameSession
     {
         _overworld = overworld ?? throw new ArgumentNullException(nameof(overworld));
         _dungeons = dungeons ?? throw new ArgumentNullException(nameof(dungeons));
-        _items = items ?? throw new ArgumentNullException(nameof(items));
+        _items = _gameItems = items ?? throw new ArgumentNullException(nameof(items));
         _townFactory = townFactory ?? throw new ArgumentNullException(nameof(townFactory));
         _monsterRecord = monsterRecord ?? throw new ArgumentNullException(nameof(monsterRecord));
         _creation = creation ?? throw new ArgumentNullException(nameof(creation));
@@ -561,6 +568,8 @@ public sealed partial class GameSession
         Party.Members.Clear();
         Party.Elemental = null;
         _otherParties.Clear(); // D-069: a new game has no parked parties
+        _takenBowFinds.Clear();
+        SetBowSkills();
         var startTown = Campaign.StartTownId; // I: 1 = Pelnor
         CurrentTownId = startTown;
         SeedStarterGuild();
@@ -638,6 +647,7 @@ public sealed partial class GameSession
                 ExistingRaces = Roster.Occupied.Select(c => c.Race).ToList(),
                 DosHitDice = Options.OriginalHitDice,
                 TossRock = FeatureModules.TossRock,
+                FireBow = FeatureModules.Bows is not null,
                 Abilities = abilities,
             },
             CreationTables,
@@ -935,6 +945,7 @@ public sealed partial class GameSession
         // D-054: the manual's restock unless the save plays DOS's (p1.armory-restock); both draw the same numbers.
         if (Campaign.ArmoryRestocks)
             ArmoryRestock.Apply(CurrentTown, TownExitAverageLevel, _rng, dosRule: Options.DosArmoryRestock);
+        FeatureModules.Bows?.Restock(CurrentTown, TownExitAverageLevel, _rng); // T5 p3.bows; with it off no number is drawn
         Campaign.OnTownArrival(this, CurrentTown);
         Campaign.OnTownEntered(this, townId);
         // D3-071 (manual, user s142): III pays out on entry (Amiga 0x7964 → 0xbc7c(1); DOS root 0xa911 → ovl2 0x0000(1),
@@ -1460,7 +1471,8 @@ public sealed partial class GameSession
         NoteResult(Campaign.Train(this, member)
             ?? TownMenus.Train(Party, member, RequireTownState(), CreationTables, _rng,
                 dosHitDice: Options.OriginalHitDice, rules: Rules.Training,
-                costHiddenWhileShort: Options.TrainingCostHidden, toss: FeatureModules.TossRock));
+                costHiddenWhileShort: Options.TrainingCostHidden, toss: FeatureModules.TossRock,
+                fireBow: FeatureModules.Bows is not null));
 
     /// <summary>XP <paramref name="member"/> still needs before training, by this game's rules (0 = may train).</summary>
     public long TrainingXpShortfall(Character member) =>
@@ -2159,7 +2171,8 @@ public sealed partial class GameSession
         var log = new List<string>();
         var dungeonLevel = CombatReturnMode == GameMode.Dungeon ? Dungeon?.LevelId : null;
         var offers = Campaign.RollTreasure(this, enc, log) ?? TreasureDrop.Roll(
-            enc, dungeonLevel, _items.Count, _rng, log, Campaign.MayDropItem, Campaign.WithholdsDungeonTreasure)
+            enc, dungeonLevel, _items.Count, _rng, log, Campaign.MayDropItem, Campaign.WithholdsDungeonTreasure,
+            FeatureModules.Bows)
             .Select(id => new TreasureOffer(id, null)).ToList();
         foreach (var line in log)
             Note(line);
@@ -2473,6 +2486,7 @@ public sealed partial class GameSession
             OtherParties = _otherParties.ToArray(),
             Options = GameOptionsSnapshot.From(Options),
             Treasury = Treasury.ToSnapshot(), // s175: top level only
+            TakenBowFinds = [.. _takenBowFinds.Order()],
         };
     }
 
@@ -2524,6 +2538,9 @@ public sealed partial class GameSession
         var count = Math.Min(snap.RosterSlots.Length, Roster.Slots.Length);
         for (var i = 0; i < count; i++)
             Roster.Slots[i] = snap.RosterSlots[i]?.Clone();
+        SetBowSkills();
+        _takenBowFinds.Clear();
+        _takenBowFinds.UnionWith(snap.TakenBowFinds);
 
         Party.GoldCarried = snap.PartyGold;
         Treasury = Treasury.From(snap.Treasury); // s175: top level only, shared by every party

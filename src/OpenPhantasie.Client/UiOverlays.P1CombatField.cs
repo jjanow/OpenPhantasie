@@ -476,6 +476,9 @@ public static partial class UiOverlays
         PixelFont.Draw(batch, pixel, r.X + textDx, r.Y + textDy, text, ink);
     }
 
+    /// <summary>The letters of an order that fit requester 21 after the name, HP and MP ("THRUST AT RANK 3").</summary>
+    public const int P1OrderLetters = 16;
+
     /// <summary>
     /// One row of requester 21 (h71 <c>+0x2b2</c> + <c>+0x446</c>): <c>"%-10.9sHP:%-4.3dMP:%-3d "</c> and the order (the
     /// Amiga's text shows no leading zeros for <c>%-4.3d</c>, s128 shot).
@@ -509,7 +512,7 @@ public static partial class UiOverlays
             var order = layout.SpellList is not null && data is not null
                         && CombatAction.TryDecodeCast(presenter.PackedOrder(index), out var spell, out _)
                 ? P1SpellName(spell, data) : presenter.OrderLabelFor(session, index);
-            var text = P1OrderRow(session.Party.Members[index], order);
+            var text = P1OrderRow(session.Party.Members[index], CombatText.FitOrder(order, P1OrderLetters));
             PixelFont.Draw(batch, pixel, o.RowX, y, text, pens[o.RowPen]);
             if (!listUp)
                 Hits?.Add(new HitRegion(rowBox) { Click = [Keys.D1 + k] });
@@ -536,7 +539,7 @@ public static partial class UiOverlays
                 var label = UiText.S($"p1field.order.{choices[b].ToString().ToLowerInvariant()}");
                 DrawP1Button(batch, pixel, o.ChoiceButtons[b], pens[o.FightFillPen], pens[o.FightBorderPen], label, 2, 2,
                     pens[o.FightTextPen]);
-                Hits?.Add(new HitRegion(ToRect(o.ChoiceButtons[b])) { Click = [Keys.D1 + b] });
+                Hits?.Add(new HitRegion(ToRect(o.ChoiceButtons[b])) { Click = [CombatPresenter.OrderKey(b)] });
             }
             DrawP1ExtraOrders(batch, pixel, o, pens, choices);
             return;
@@ -595,7 +598,7 @@ public static partial class UiOverlays
         {
             DrawP1Button(batch, pixel, buttons[k], pens[o.FightFillPen], pens[o.FightBorderPen],
                 CombatText.ChoiceLabel(choices[own + k]), 2, 2, pens[o.FightTextPen]);
-            Hits?.Add(new HitRegion(ToRect(buttons[k])) { Click = [Keys.D1 + own + k] });
+            Hits?.Add(new HitRegion(ToRect(buttons[k])) { Click = [CombatPresenter.OrderKey(own + k)] });
         }
     }
 

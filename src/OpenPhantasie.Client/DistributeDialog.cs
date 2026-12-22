@@ -44,7 +44,7 @@ public sealed class DistributeDialog : IModalDialog
 
     internal static string ClassName(Character m) => (uint)m.Class < ClassNames.Length ? ClassNames[(int)m.Class] : "?";
 
-    internal static string ItemName(GameDataRepository data, int id) => data.Items.FirstOrDefault(it => it.Id == id)?.Name ?? $"#{id}";
+    internal static string ItemName(GameDataRepository data, int id) => data.FindItem(id)?.Name ?? $"#{id}";
 
     public bool IsOpen { get; private set; }
 
@@ -89,7 +89,7 @@ public sealed class DistributeDialog : IModalDialog
         lines.Add(_note.Length > 0 ? _note : "---------------------------------");
         // Every item still to hand out (s99): the panel scrolls when the list runs past the screen.
         var pool = session.ItemDistribution?.Remaining ?? [];
-        string Name(int id) => data.Items.FirstOrDefault(it => it.Id == id)?.Name ?? $"#{id}";
+        string Name(int id) => data.FindItem(id)?.Name ?? $"#{id}";
         if (session.Campaign.HandOutUsableRows) // III (s208): DOS ovl2 0x061f's "Distributing: Pts: Usable?" rows
         {
             var gear = session.Gear;
@@ -141,7 +141,7 @@ public sealed class DistributeDialog : IModalDialog
             var ink = k == 0 ? Ink.Yellow : Ink.Red;
             var runs = new List<Run>
             {
-                new(2, data.Items.FirstOrDefault(it => it.Id == id)?.Name ?? $"#{id}", ink),
+                new(2, data.FindItem(id)?.Name ?? $"#{id}", ink),
                 new(20, equipment ? gear.Points(id).ToString(System.Globalization.CultureInfo.InvariantCulture)
                     : GameText.S("core.p3.handout_no_points"), ink),
             };

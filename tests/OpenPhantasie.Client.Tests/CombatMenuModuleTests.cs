@@ -123,6 +123,41 @@ public class CombatMenuModuleTests
     }
 
     [OriginalDataFact]
+    public void FireBow_InII_AsksTheRank_AndRepeats_AndTheTenthOrderIsZero()
+    {
+        var (s, ui) = AtOrders(session =>
+        {
+            session.Combat!.Modules = FeatureModuleSet.ForGame(GameId.P1,
+                enable: ["p2.rock-throwing", "p3.bows", "p3.party-ranks", "p3.aim"],
+                injury: SharedInjuryLoader.Shipped, bows: SharedBowsLoader.Shipped);
+            foreach (var m in session.Party.Members)
+                m.WornBow = BowItems.IdOf(4);
+        });
+        Assert.Contains("7 TOSS 8 CHANGE RANK 9 FIRE BOW 0 AIM BLOW", ui.LastLine);
+        var member = ui.OrderMember;
+        ui.HandleKey(s, Keys.D9);
+        if (ui.AsksRank) // a second rank stands
+            ui.HandleKey(s, Keys.D1);
+        Assert.Equal(CombatAction.FireBow(0), s.Combat!.Prep[member].PackedAction);
+        Assert.Equal(new RepeatOrder(CombatChoice.FireBow, 1, -1, 0),
+            CombatText.RepeatFor(CombatAction.FireBow(2), CharacterClass.Wizard, livingRanks: 2));
+
+        member = ui.OrderMember;
+        s.Combat!.Prep[member].WeaponHitEff = 150;
+        ui.HandleKey(s, Keys.D0);
+        Assert.Equal(P3AimModule.Packed, s.Combat!.Prep[member].PackedAction);
+        Assert.Equal([Keys.D1, Keys.D9, Keys.D0], new[] { 0, 8, 9 }.Select(CombatPresenter.OrderKey));
+    }
+
+    [OriginalDataFact]
+    public void AnOrderTooLongForTheList_IsShortened()
+    {
+        Assert.Equal("THRUST AT RANK 3", CombatText.FitOrder("THRUST AT RANK 3", 16));
+        Assert.Equal("FIRE BOW R3", CombatText.FitOrder("FIRE BOW AT RANK 3", 16));
+        Assert.Equal("FIRE BOW R10 (F)", CombatText.FitOrder("FIRE BOW AT RANK 10 (Front)", 16));
+    }
+
+    [OriginalDataFact]
     public void DigitPastTheMenu_IsIgnored()
     {
         var (s, ui) = AtOrders();

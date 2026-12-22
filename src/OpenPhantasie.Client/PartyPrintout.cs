@@ -35,7 +35,7 @@ public static class PartyPrintout
                     lines.Add(data.Spells.FirstOrDefault(s => s.Id == i)?.Name ?? $"#{i}");
             lines.Add(UiText.S("printout.potions"));
             foreach (var id in m.InventoryItemIds.Where(id => id is > 100 and < 121))
-                lines.Add(data.Items.FirstOrDefault(it => it.Id == id)?.Name ?? $"#{id}");
+                lines.Add(data.FindItem(id)?.Name ?? $"#{id}");
         }
         return lines;
     }
@@ -47,7 +47,7 @@ public static class PartyPrintout
     private static List<string> StLines(Party party, GameDataRepository data)
     {
         const string blank = " ";
-        string Item(int id) => data.Items.FirstOrDefault(it => it.Id == id)?.Name ?? (id == 0 ? "" : $"#{id}");
+        string Item(int id) => data.FindItem(id)?.Name ?? (id == 0 ? "" : $"#{id}");
         string Worn(int id)
         {
             var name = Item(id);
@@ -77,6 +77,8 @@ public static class PartyPrintout
             lines.Add(UiText.F("p2.printout.swim", k.Swim, k.FindItem));
             lines.Add(UiText.F("p2.printout.listen", k.Listen, k.PickLock));
             lines.Add(UiText.F("p2.printout.toss", m.TossRock));
+            if (m.FireBow > 0) // T5 p3.bows
+                lines.Add(UiText.F("p2.printout.fire_bow", m.FireBow));
             lines.Add(blank);
             lines.Add(UiText.S("printout.spells"));
             var row = "";
@@ -99,6 +101,8 @@ public static class PartyPrintout
             lines.Add(UiText.F("p2.printout.weapon", Worn(m.WornWeapon), InspectDialog.Points(m.WornWeapon, data)));
             lines.Add(UiText.F("p2.printout.armor", Worn(m.WornArmor), InspectDialog.Points(m.WornArmor, data)));
             lines.Add(UiText.F("p2.printout.shield", Worn(m.WornShield), InspectDialog.Points(m.WornShield, data)));
+            if (m.WornBow > 0)
+                lines.Add(UiText.F("p2.printout.bow", Worn(m.WornBow), InspectDialog.Points(m.WornBow, data)));
         }
         return lines;
     }

@@ -645,6 +645,29 @@ public sealed class CombatResolver : ICombatResolver
     }
 
     /// <summary>
+    /// One bow shot in Phantasie I / II (<see cref="P3BowsModule"/>, III root <c>0xc03b</c>): a living monster of the rank, the
+    /// chance, then the damage with no armor taken off, as in III. A rank that is gone gets nothing, as for a blow.
+    /// </summary>
+    internal static void ResolveBowShot(CombatEncounter encounter, int i, int rankIndex, IRandomSource rng, List<string> log)
+    {
+        var ch = encounter.Party.Members[i];
+        if (rankIndex >= encounter.Ranks.Count || PickLiving(encounter.Ranks[rankIndex], rng) is not { } target)
+            return;
+        var chance = P3BodyInjuryModule.TargetChance(
+            P3BowsModule.Chance(P3BowsModule.SkillOf(ch), target.Defense), target, encounter.Rules);
+        if (!CombatMath.HitsStrict(Roll0To99(rng), chance))
+        {
+            encounter.TagLine(log, ch, null, CombatSwing.Miss);
+            log.Add(GameText.F("core.combat.x_misses", ch.Name));
+            return;
+        }
+        encounter.TagLine(log, ch, null, CombatSwing.Hit);
+        log.Add(GameText.F("core.combat.x_hits", ch.Name));
+        var damage = 1 + rng.Next(0, P3BowsModule.DamageRange(BowItems.PointsOf(ch.WornBow)));
+        ApplyMonsterDamage(encounter, target, damage, DamageSource.PartyBow, rng, log);
+    }
+
+    /// <summary>
     /// Monster melee (OV2 <c>0xd73</c>): <c>attack/82</c> swings, each aimed by slot (<c>0xdd4</c>). A special's
     /// <paramref name="rider"/> (ids 34/35) follows every hit unless that hit wiped the party (<c>0xf3a</c>).
     /// </summary>

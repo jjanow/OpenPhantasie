@@ -53,12 +53,12 @@ public class GameOptionsTests
     }
 
     [Fact]
-    public void Bad_values_and_placeholder_modules_are_refused()
+    public void Bad_values_and_modules_with_no_place_are_refused()
     {
         var o = GameOptions.ForPreset(GameId.P1, OptionPreset.Manual, TestOptions);
         Assert.Throws<ArgumentException>(() => o.With("test.a", "zz"));
         Assert.Throws<ArgumentException>(() => o.With("test.none", "a0"));
-        Assert.Throws<NotSupportedException>(() => o.WithModule(FeatureModuleRegistry.Bows.Id, true));
+        Assert.Throws<NotSupportedException>(() => o.WithModule(FeatureModuleRegistry.P3CombatActions.Id, true));
     }
 
     [Fact]
@@ -87,10 +87,10 @@ public class GameOptionsTests
     {
         var r = GameOptions.Restore(GameId.P1, "nonsense",
             new Dictionary<string, string> { ["test.a"] = "a1", ["test.b"] = "zz", ["test.gone"] = "q" },
-            ["p1.combat-orders", "p3.bows", "p3.aim", "no.such"], TestOptions);
+            ["p1.combat-orders", "p3.combat-actions", "p3.aim", "no.such"], TestOptions);
         Assert.Equal(new[] { "a1", "b0" }, Values(r));
         Assert.Equal(OptionPreset.Dos, r.Preset); // "manual" no longer fits a1 → re-matched
-        Assert.Equal(new[] { "p1.combat-orders" }, r.Modules);
+        Assert.Equal(new[] { "p1.combat-orders" }, r.Modules); // III's own combat; Aim without the injury it needs
 
         var custom = GameOptions.Restore(GameId.P1, "custom", new Dictionary<string, string>(), null, TestOptions);
         Assert.Equal(OptionPreset.Custom, custom.Preset); // a stored Custom stays Custom
