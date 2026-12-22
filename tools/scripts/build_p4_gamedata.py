@@ -975,6 +975,8 @@ def rule_tables(ct, nm, hall, spell_list):
                                                              "stats_str_int_dex_con_cha", "p1_p2_p3_results",
                                                              "descendants", "deeds_line", "alive")}
                                           for h in hall["hall"]]},
+        "transfer": {"_note": "Remaster options p4.transfer-join / p4.transfer-games (ancestry.md 8.3, 8.4): a III character joining the Guild brings join_xp_per_level x its level (DOS III's own transfer rule, D3-072); an I / II character in the Hall is of social class earlier_game_social (3 Noble, what DOS III gives every I / II arrival)",
+                     "join_xp_per_level": 100, "earlier_game_social": 3},
     }
 
 

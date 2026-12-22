@@ -183,9 +183,9 @@ public class RulesProfileTests
         var g = RulesProfileLoader.LoadPhantasie1().GuildByPlatform;
         Assert.Equal(["amiga", "apple2", "c64", "dos"], g.Platforms.Order());
         Assert.Equal(new PlatformGuildSize(22, 22), g["dos"]);
-        Assert.Equal(new PlatformGuildSize(22, null), g["amiga"]);
+        Assert.Equal(new PlatformGuildSize(22, 22), g["amiga"]);
         Assert.Equal(new PlatformGuildSize(37, 37), g["apple2"]);
-        Assert.Equal(new PlatformGuildSize(null, 21), g["c64"]);
+        Assert.Equal(new PlatformGuildSize(21, 21), g["c64"]);
     }
 
     [Fact]
@@ -199,9 +199,9 @@ public class RulesProfileTests
         Assert.Equal((37, 37), (apple.GuildSlotCount, apple.GuildMaxCharacters));
         Assert.Equal(37, new GuildRoster(apple).Slots.Length);
         var c64 = p1.ForPlatform("c64");
-        Assert.Equal((22, 21), (c64.GuildSlotCount, c64.GuildMaxCharacters));
+        Assert.Equal((21, 21), (c64.GuildSlotCount, c64.GuildMaxCharacters));
         var amiga = p1.ForPlatform("amiga");
-        Assert.Equal((22, 21), (amiga.GuildSlotCount, amiga.GuildMaxCharacters));
+        Assert.Equal((22, 22), (amiga.GuildSlotCount, amiga.GuildMaxCharacters));
         Assert.Same(p1, p1.ForPlatform("atari-st")); // unknown [?]: the remaster's numbers
     }
 

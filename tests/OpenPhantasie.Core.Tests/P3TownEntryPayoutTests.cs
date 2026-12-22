@@ -39,6 +39,31 @@ public class P3TownEntryPayoutTests
     }
 
     [OriginalDataFact]
+    public void Distribute_LosesACarriedWand_ButNotATransferredOneNorWhatTheSackHolds()
+    {
+        // town.md section 4 (ovl2 0x302..0x45a): id 180 is not pooled. The found list the originals zero is empty in a town;
+        // what the player stored through the remaster's SACK row is pooled (D3-080).
+        var s = WithParty();
+        s.EnterTown(s.CurrentTownId!.Value);
+        var (a, b) = (s.Party.Members[0], s.Party.Members[1]);
+        var carried = s.Party.Members.SelectMany(m => m.InventoryItemIds).Where(id => id != 0).OrderDescending().ToList();
+        a.InventoryItemIds.Add(180);
+        b.InventoryItemIds.Add(180);
+        s.Sack.ItemIds.AddRange([20, 180]);
+        Assert.Equal(carried.Append(20).OrderDescending(), s.BeginItemDistribution()!.Remaining);
+        Assert.Equal(0, s.Sack.ItemCount);
+
+        while (s.ItemDistribution is not null)
+            Assert.True(s.GiveDistributedItem(DistributeTarget.Sell));
+        a.P3.TransferredWand = true; // D3-001: one wand came over, whoever carries it now
+        b.InventoryItemIds.AddRange([180, 180]);
+        Assert.Equal([180], s.BeginItemDistribution()!.Remaining);
+        s.GiveDistributedItem(DistributeTarget.Sack);
+        s.Sack.ItemIds.Add(20);
+        Assert.Equal([180, 20], s.BeginItemDistribution()!.Remaining); // out of the remaster's SACK row again
+    }
+
+    [OriginalDataFact]
     public void SharesPrompts_SplitThePoolByShares_RemainderDrawnPointByPoint()
     {
         var s = WithParty();

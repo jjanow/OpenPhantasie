@@ -77,7 +77,7 @@ public class ElementalGuildOptionsTests
 
     /// <summary>II's own rules from the Atari ST (s172, PHANT.PRG static: Add 0xd442, Drop 0xd57c, Purge 0xd68a, SUMMON 0x83e2).</summary>
     private static readonly ElementalRules PhantasieIISt = new(0, BlocksAdd: false, DropKeeps: true, KeepsAlone: true,
-        DropsElemental: true, Purge: ElementalPurge.Keeps, SummonMinMembers: 6);
+        DropsElemental: true, Purge: ElementalPurge.Keeps, SummonMinMembers: 6, StaysLoaded: true);
 
     [OriginalDataFact]
     public void TheGamesOwnRules_AreTheirRulesJson()

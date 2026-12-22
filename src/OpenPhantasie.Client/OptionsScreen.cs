@@ -386,6 +386,12 @@ public sealed class OptionsScreen
             rows.Add(Described("options.mystic_skip", OnOff(g.MysticSkip), _ => Set(() => g.MysticSkip = !g.MysticSkip)));
         }
 
+        if (game is GameId.P3)
+        {
+            // The Auto save switch I, II and the DOS look keep in the town's Option list: III's Amiga street has no such row.
+            rows.Add(Described("options.auto_save", OnOff(_settings.AutoSave), _ => Set(() => _settings.AutoSave = !_settings.AutoSave)));
+        }
+
         if (game is GameId.P3 or GameId.P4)
         {
             // QoL (user s180, D3-074): the manual's town letters in every game; I and II have them already.
@@ -430,7 +436,7 @@ public sealed class OptionsScreen
                 Desc: $"option.{option.Id}.desc", Rule: option, Locked: locked);
         }
 
-        var others = FeatureModuleRegistry.All.Where(m => !m.IsDefaultIn(game) && m.CrossGame && m.HomeGame != game).ToList();
+        var others = FeatureModuleRegistry.OfferedTo(game);
         if (others.Count > 0)
         {
             rows.Add(new(UiText.S("options.from_other_games"), null, null, Header: true));

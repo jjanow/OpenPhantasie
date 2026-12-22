@@ -38,6 +38,9 @@ public enum SlotPickAction
 
     /// <summary>Start (main menu), a slot picked in I–III: a new game first, then the slot loads over it (as F9 after Play).</summary>
     StartThenLoad,
+
+    /// <summary>Source: the slot of another game a transfer reads.</summary>
+    UseSource,
 }
 
 /// <summary>How the RESET GAME row opens (<see cref="SaveSlotRouting.Reset"/>).</summary>
@@ -86,6 +89,45 @@ public static class SaveSlotRouting
     public static string? SingleSavePath(string dir, GameId game, bool switchOn) =>
         switchOn ? null : SaveSlots.SinglePath(dir, game);
 
+    /// <summary>
+    /// The saves of <paramref name="game"/> a transfer or IV's Hall can read, when there is a choice: its slots that hold a
+    /// file, two or more (SAVE SLOTS on; IV always). Empty = nothing to ask, the one file (or the single save) is read.
+    /// </summary>
+    public static IReadOnlyList<SaveSlot> SourceChoice(string dir, GameId game, bool switchOn)
+    {
+        if (!SaveSlots.Slotted(game, switchOn))
+            return [];
+        var held = SaveSlots.All(dir, game).Where(s => File.Exists(s.Path)).ToArray();
+        return held.Length > 1 ? held : [];
+    }
+
+    /// <summary>
+    /// What Guild New's lineage Hall asks first in <paramref name="game"/> (I–III): each other game, IV included, with a
+    /// <see cref="SourceChoice"/>, in game order, the newest file marked (<see cref="SaveSlots.ReadPath"/>).
+    /// </summary>
+    public static IReadOnlyList<LineageSaveChoice> LineageChoices(string dir, GameId game, Func<GameId, bool> switchOn)
+    {
+        ArgumentNullException.ThrowIfNull(switchOn);
+        var asked = new List<LineageSaveChoice>();
+        foreach (var other in new[] { GameId.P1, GameId.P2, GameId.P3, GameId.P4 }.Where(g => g != game))
+        {
+            var slots = SourceChoice(dir, other, switchOn(other));
+            if (slots.Count == 0)
+                continue;
+            string[] paths = [.. slots.Select(s => s.Path)];
+            asked.Add(new(other, [.. SaveSlots.Describe(slots).Select(SaveSlotScreen.SourceText)], paths,
+                Math.Max(0, Array.IndexOf(paths, SaveSlots.ReadPath(dir, other, switchOn(other))))));
+        }
+        return asked;
+    }
+
+    /// <summary>
+    /// A slot picked on the main menu loads over a new game (<see cref="SlotPickAction.StartThenLoad"/>): true when the load's
+    /// dialog closed without loading (Esc in D-069's question or the party list, a refused old save), so the shell goes back
+    /// to the picker instead of leaving the player in that new game.
+    /// </summary>
+    public static bool BackToMenu(bool startedForLoad, bool dialogOpen, bool loaded) => startedForLoad && !dialogOpen && !loaded;
+
     /// <summary>IV's save of slot <paramref name="slot"/> (1–3; IV always has its original's three, either way the switch is); else the one save.</summary>
     public static string P4SlotPath(string dir, int slot) =>
         slot >= 1 && slot <= SaveSlots.NumberedCount(GameId.P4)
@@ -110,6 +152,7 @@ public static class SaveSlotRouting
             { Mode: SaveSlotMode.Save, Slot: not null } => p4 ? SlotPickAction.WriteP4 : SlotPickAction.Write,
             { Mode: SaveSlotMode.Load, Slot: not null } => p4 ? SlotPickAction.LoadP4 : SlotPickAction.Load,
             { Mode: SaveSlotMode.Reset, Slot: not null } => SlotPickAction.OpenReset,
+            { Mode: SaveSlotMode.Source, Slot: not null } => SlotPickAction.UseSource,
             { Mode: SaveSlotMode.Start, Slot: null } => SlotPickAction.StartNew,
             { Mode: SaveSlotMode.Start } => p4 ? SlotPickAction.StartP4Slot : SlotPickAction.StartThenLoad,
             _ => SlotPickAction.Nothing,

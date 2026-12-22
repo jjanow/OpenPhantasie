@@ -94,18 +94,24 @@ public sealed class SessionSnapshot
 public sealed class GameOptionsSnapshot
 {
     public string Preset { get; set; } = OptionPreset.Manual.Id();
+
+    /// <summary>For a Custom set, the preset it was changed from (<see cref="GameOptions.BasePreset"/>); else null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? BasePreset { get; set; }
+
     public Dictionary<string, string> Values { get; set; } = new(StringComparer.Ordinal);
     public string[] Modules { get; set; } = Array.Empty<string>();
 
     public static GameOptionsSnapshot From(GameOptions options) => new()
     {
         Preset = options.Preset.Id(),
+        BasePreset = options.Preset == OptionPreset.Custom ? options.BasePreset.Id() : null,
         Values = new Dictionary<string, string>(options.Values, StringComparer.Ordinal),
         Modules = options.Modules.ToArray(),
     };
 
     /// <summary>Rebuild leniently (<see cref="GameOptions.Restore"/>).</summary>
-    public GameOptions ToOptions(GameId game) => GameOptions.Restore(game, Preset, Values, Modules);
+    public GameOptions ToOptions(GameId game) => GameOptions.Restore(game, Preset, Values, Modules, basePreset: BasePreset);
 }
 
 /// <summary>
@@ -193,7 +199,7 @@ public sealed class DungeonSnapshot
     public string[]? EventOptions { get; set; }
 
     /// <summary>An event script stopped at op 6's KEEP IT? (s58): the rest runs after the answer. Null = none.</summary>
-    public DungeonScriptResume? ScriptResume { get; set; }
+    public StoppedEvent? StoppedEvent { get; set; }
 
     /// <summary>III's event-text page (<see cref="GameSession.DungeonPage"/>): its rows, null = none; and whether it waits for a key.</summary>
     public string[]? PageLines { get; set; }
@@ -316,4 +322,7 @@ public sealed class CombatMonsterSnapshot
 
     /// <summary><see cref="MonsterStatusFlags"/>; SLEEP lasts across rounds (D-020), so a mid-combat save keeps it.</summary>
     public MonsterStatusFlags StatusFlags { get; set; }
+
+    /// <summary>The six body areas (<see cref="Monster.Body"/>); null without <c>p3.body-part-injury</c>.</summary>
+    public int[]? Body { get; set; }
 }

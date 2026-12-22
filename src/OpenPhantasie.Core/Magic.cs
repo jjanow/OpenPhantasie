@@ -259,9 +259,11 @@ public static class Magic
     public static bool IsPotion(int itemId) => IsHealingPotion(itemId) || IsMagicPotion(itemId);
 
     /// <summary>
-    /// Consume one inventory potion on <paramref name="target"/> (OV2 <c>FUN_0000_43e2</c>).
+    /// Consume one inventory potion on <paramref name="target"/> (OV2 <c>FUN_0000_43e2</c>). A Healing Potion also mends the
+    /// body areas of a target who has them (III root <c>0x94a5</c>, <c>body-areas.md</c> section 4; I / II with
+    /// <c>p3.body-part-injury</c>).
     /// </summary>
-    public static MagicResult UsePotion(Character owner, Character target, int inventoryIndex)
+    public static MagicResult UsePotion(Character owner, Character target, int inventoryIndex, GameOptions? rules = null)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(target);
@@ -278,6 +280,7 @@ public static class Magic
         {
             var amount = PotionHealingAmount(itemId);
             var gained = ApplyHealing(target, amount);
+            P3BodyInjuryModule.Cure(target, P3BodyAreas.PotionCurePoints(itemId - 100, rules ?? GameOptions.ManualPhantasieI), rules);
             return MagicResult.Ok(
                 GameText.F("core.magic.x_drinks_healing_x_x", target.Name, itemId - 100, gained),
                 hpRestored: gained);
@@ -296,7 +299,8 @@ public static class Magic
     /// Deduct MP for a known, affordable cast. Returns cost or -1 on failure. <paramref name="slots"/> is the game's spell
     /// layout (null: Phantasie I's 55).
     /// </summary>
-    public static int TrySpendMp(Character caster, int spellIndex, out string reason, SpellSlots? slots = null)
+    public static int TrySpendMp(Character caster, int spellIndex, out string reason, SpellSlots? slots = null,
+        bool floorsAtZero = false)
     {
         ArgumentNullException.ThrowIfNull(caster);
         if (!(slots ?? SpellSlots.PhantasieI).Contains(spellIndex))
@@ -305,7 +309,9 @@ public static class Magic
             return -1;
         }
 
-        if (caster.Status != CharacterStatus.Ok || caster.HpCur <= 0)
+        // Down (a leg Broken or Gone; III and p3.body-part-injury) casts: III's round (root 0xdaef) and its cast button
+        // outside a fight (0x8de1) stop Dead and Out only.
+        if (caster.Status is not (CharacterStatus.Ok or CharacterStatus.Down) || caster.HpCur <= 0)
         {
             reason = GameText.S("core.magic.caster_unable");
             return -1;
@@ -324,6 +330,8 @@ public static class Magic
         }
 
         var cost = MagicPointCost(spellIndex, slots);
+        if (floorsAtZero)
+            cost = Math.Min(cost, Math.Max(0, caster.MagicCur)); // II's round: ST 0x857a..0x85d2, max(0, current - cost)
         if (caster.MagicCur < cost)
         {
             reason = GameText.S("core.magic.not_enough_mp");

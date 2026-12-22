@@ -110,7 +110,7 @@ if (check)
 }
 
 var restore = new HashSet<string>(StringComparer.Ordinal);
-foreach (var d in ImportRunner.RestorableMaps(scan))
+foreach (var d in ImportRunner.RestorableMaps(scan, outDir))
 {
     var yes = restoreMaps;
     if (yes is null && !Console.IsInputRedirected)

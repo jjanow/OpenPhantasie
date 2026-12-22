@@ -38,6 +38,7 @@ try
 catch (Exception e) when (e is PlatformNotSupportedException or System.ComponentModel.Win32Exception or IOException)
 {
 }
+P4DungeonScreen.NoTownAnimation = args.Contains(P4DungeonScreen.NoTownAnimationSwitch, StringComparer.OrdinalIgnoreCase);
 _ = UiText.Table; // T1.5: the default game's text for the Client and Core until a game is started
 using var game = new Game1(testLevel, testGame, p4Map, p4Town, titlePreview, p4Ending);
 game.Run();

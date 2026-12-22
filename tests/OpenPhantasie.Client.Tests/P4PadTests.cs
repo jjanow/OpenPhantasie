@@ -269,9 +269,10 @@ public sealed class P4PadTests : IDisposable
         var s = new P4DungeonScreen(P4Preview.StartInTown(2, Code));
         s.HandleKeys([Keys.S]);
         var menu = Assert.IsAssignableFrom<IReadOnlyList<(string Label, Keys Key)>>(s.SystemChoices);
-        Assert.Equal([Keys.S, Keys.E, Keys.A, Keys.Space], menu.Select(c => c.Key));
+        Assert.Equal([Keys.D, Keys.B, Keys.S, Keys.E, Keys.A, Keys.Space], menu.Select(c => c.Key));
         Assert.Contains(s.BoxLines(), l => l.Text == ">" + menu[0].Label);
-        Press(s, Buttons.DPadDown); // End game
+        for (var i = 0; i < 3; i++)
+            Press(s, Buttons.DPadDown); // End game
         Press(s, Buttons.A);
         Assert.Equal(P4SystemPage.SelectGame, s.SystemPage);
         Assert.Equal([Keys.E, Keys.T, Keys.Space], s.SystemChoices!.Select(c => c.Key));
@@ -779,11 +780,12 @@ public sealed class P4PadTests : IDisposable
     {
         var s = new P4DungeonScreen(P4Preview.StartInTown(2, Code));
         s.HandleKeys([Keys.S]);
-        Assert.Equal(UiText.S("p4.system.choice.save"), s.SystemChoices![0].Label);
+        Assert.Equal(UiText.S("p4.system.choice.speed"), s.SystemChoices![0].Label);
         s.PadInput = true;
-        Assert.Equal([UiText.S("p4.system.choice.save.pad"), UiText.S("p4.system.choice.end.pad"),
+        Assert.Equal([UiText.S("p4.system.choice.speed.pad"), UiText.S("p4.system.choice.sound.pad"),
+            UiText.S("p4.system.choice.save.pad"), UiText.S("p4.system.choice.end.pad"),
             UiText.S("p4.system.choice.about.pad"), UiText.S("p4.system.choice.back.pad")], s.SystemChoices!.Select(c => c.Label));
-        Assert.Contains(s.BoxLines(), l => l.Text == ">" + UiText.S("p4.system.choice.save.pad"));
+        Assert.Contains(s.BoxLines(), l => l.Text == ">" + UiText.S("p4.system.choice.speed.pad"));
     }
 
     [Fact]

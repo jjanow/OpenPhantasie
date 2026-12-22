@@ -25,6 +25,7 @@ cmd=${1:?usage: client_xvfb.sh start|key|shot|frames|stop :N …}
 disp=${2:?display, e.g. :77}
 shift 2
 [[ $disp =~ ^:[0-9]+$ ]] || { echo "display must look like :77" >&2; exit 1; }
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/rig_guard.sh" || exit 1; rig_guard "$disp"
 num=${disp#:}
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 home=${CLIENT_HOME:-/tmp/phantasie-client-$num}

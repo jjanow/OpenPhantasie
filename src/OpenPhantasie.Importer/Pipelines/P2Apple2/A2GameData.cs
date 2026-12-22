@@ -32,21 +32,10 @@ internal static class A2GameData
     /// </summary>
     public static bool Write(ImportContext ctx, A2Source src, JsonObject gfxIndex)
     {
-        if (ctx.ReadImportedGameData(Game, "game.json") is JsonObject existing)
+        if (TablesGivenBy(ctx.ReadImportedGameData(Game, "game.json") as JsonObject, ctx.Profile.Id) is { } giver)
         {
-            // s218: the C64's tables (p2-c64) give way to the Apple's, as the Apple's to the ST's.
-            if ((string?)existing["platform"] is not ("apple2" or "c64"))
-            {
-                ctx.Warn("Phantasie II's game data comes from the Atari ST copy (imported as well); the Apple II copy adds " +
-                         "only its art pack (choose it under the graphics options).");
-                return false;
-            }
-            if (ctx.Profile.Id == P2Apple2Pipeline.Id && (string?)existing["profile"] == P2Apple2V21Pipeline.Id)
-            {
-                ctx.Warn("Phantasie II's game data comes from the Apple II v2.1 copy (imported as well; the same tables); " +
-                         "this copy adds only its art pack.");
-                return false;
-            }
+            ctx.Warn(giver);
+            return false;
         }
         var built = Build(ctx, src, gfxIndex, out var warnings);
         foreach (var (file, node) in built)
@@ -54,6 +43,24 @@ internal static class A2GameData
         foreach (var w in warnings)
             ctx.Warn(w);
         return true;
+    }
+
+    /// <summary>
+    /// The line for the report when the tables already imported (<paramref name="existing"/>: II's <c>game.json</c>, null =
+    /// none) stay and <paramref name="profileId"/>'s are not written; null when they are written.
+    /// </summary>
+    internal static string? TablesGivenBy(JsonObject? existing, string profileId)
+    {
+        if (existing is null)
+            return null;
+        // s218: the C64's tables (p2-c64) give way to the Apple's, as the Apple's to the ST's.
+        if ((string?)existing["platform"] is not ("apple2" or "c64"))
+            return "Phantasie II's game data comes from the Atari ST copy (imported as well); the Apple II copy adds " +
+                   "only its art pack (choose it under the graphics options).";
+        if (profileId == P2Apple2Pipeline.Id && (string?)existing["profile"] == P2Apple2V21Pipeline.Id)
+            return "Phantasie II's game data comes from the Apple II v2.1 copy (imported as well; the same tables); " +
+                   "this copy adds only its art pack.";
+        return null;
     }
 
     public static Dictionary<string, JsonObject> Build(ImportContext ctx, A2Source src, JsonObject gfxIndex, out List<string> warnings)

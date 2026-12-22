@@ -62,7 +62,7 @@ Status of the items that were open when the specs were written. Current open wor
 | `GUILD.DAT` | Adventurers' Guild roster (the closest thing to a save; see `save-file-format.md`). |
 | `SACK.DAT`, `DNG.SAV`, `DNGX.SAV` | Loot sack + dungeon/party save state. |
 | `MSTR1IBM.PAT`, `MSTR2IBM.PAT`, `PRT1IBM.PAT`, `PRT2IBM.PAT`, `PAT`, `*.IBM` | CGA graphics (2 bits/pixel). `PAT` = overworld map tiles (`map-tile-graphics.md`). |
-| `FONT` | Bitmap font. `PHM` | PC-speaker music/sound tables. |
+| `FONT` | The text font (2,032 B, `message-and-text.md` "The font"). `PHM` | PC-speaker music/sound tables. |
 
 ## Spec index
 

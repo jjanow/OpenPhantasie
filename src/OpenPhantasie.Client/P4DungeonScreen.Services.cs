@@ -280,7 +280,7 @@ public sealed partial class P4DungeonScreen
     {
         var names = Game.Services!.Names;
         yield return new(h.Name, MenuLineStyle.Header);
-        yield return new($"{P4Names.At(names.Races, h.Race)} {P4Names.At(names.Classes, h.Class)} L{h.Level}", MenuLineStyle.Normal);
+        yield return new($"{P4Names.At(names.Races, P4Hall.SheetRace(h.Race))} {P4Names.At(names.Classes, h.Class)} L{h.Level}", MenuLineStyle.Normal);
         // _dsp_hinfo: slots 0-2 name their origin from _origin, imports from the list at 0x4187a (III's origins).
         var origin = h.Slot < P4Hall.FirstImportSlot ? P4Names.At(names.Origins, h.Origin)
             : h.Origin is >= 0 and < 6 ? GameText.S(ImportOrigins[h.Origin]) : $"#{h.Origin}";
@@ -356,10 +356,11 @@ public sealed partial class P4DungeonScreen
             [.. Enumerable.Range(0, 6).Select(i => (object)(i < m.Abilities.Length ? m.Abilities[i] : 0))]), MenuLineStyle.Normal);
         yield return new(UiText.F("p4.profile.skills_x",
             string.Join(", ", m.Skills.Select((v, i) => $"{P4Names.At(names.Skills, i)} {v}"))), MenuLineStyle.Normal);
-        var eq = P4Equipment.Best(Game.Options, Game.Tables.Towns, Game.Services.Items, m);
-        foreach (var id in new[] { eq.Shield, eq.Armour, eq.Weapon, eq.Bow, eq.Thrown }.Where(i => i != 0))
+        // The worn ids of the record (_page1, +64–68), as the last _equip left them; a worn id no longer carried is not shown.
+        var worn = m.Worn.Ids.Where(i => i != 0 && m.Items.Contains(i)).ToList();
+        foreach (var id in worn)
             yield return new("* " + Game.Services.Items.Name(id), MenuLineStyle.Normal);
-        foreach (var id in m.Items.Where(i => i != 0).Except([eq.Shield, eq.Armour, eq.Weapon, eq.Bow, eq.Thrown]))
+        foreach (var id in m.Items.Where(i => i != 0).Except(worn))
             yield return new("  " + Game.Services.Items.Name(id), MenuLineStyle.Dim);
     }
 }

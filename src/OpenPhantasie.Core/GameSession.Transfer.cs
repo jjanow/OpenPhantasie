@@ -44,7 +44,7 @@ public sealed partial class GameSession
     /// I game whose roster is II's roster run through <see cref="TransferIIToI.ConvertRoster"/> (the ST's values; the manual
     /// has no II → I, so no options) under I's <c>guild-limit</c>. Runs only on a Phantasie I game just started, nobody in
     /// the party: the ST rewrites I's towns and maps from templates and deletes the sack and dungeon saves, which a new
-    /// game already is. Everyone arrives out of the party, in Pineville's Guild (<see cref="TransferIIToI.StartTown"/>).
+    /// game already is. Everyone arrives out of the party, in Pelnor's Guild (<see cref="TransferIIToI.StartTown"/>).
     /// </summary>
     /// <param name="iiRoster">Phantasie II's Guild slots (a remaster II save's top-level roster); never changed.</param>
     public CharacterTransferResult TransferFromPhantasieII(IReadOnlyList<Character?> iiRoster)

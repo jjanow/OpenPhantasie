@@ -147,14 +147,20 @@ public class TreasuryClientTests
         var s = Field("trip", 120);
         var status = UiOverlays.StatusText(s, new ClientSettings(), "OUT1 (12,34) DAY 3");
         Assert.Contains(UiOverlays.TreasuryGoldLine(s)!, status);
-        Assert.True(PixelFont.Measure(status) <= UiOverlays.StatusWidth, status);
+        Assert.StartsWith("OVERWORLD", status); // whole, also when it is wider than the band (it slides)
 
-        // A long line leaves out the mode word, then the trip part (the sidebar keeps the whole gold line); never past the band.
+        // A longer line keeps every word and slides in the band: the start, then the end, never past the band.
         s.Treasury.Add(1_234_567, TreasuryEntryKind.Sale);
         s.Party.GoldCarried = 98_765;
         var longer = UiOverlays.StatusText(s, new ClientSettings(), "OUT12 (123,45) DAY 120");
-        Assert.True(PixelFont.Measure(longer) <= UiOverlays.StatusWidth, longer);
-        Assert.Contains(UiText.F("core.treasury.gold_x", s.SpendableGold), longer);
+        Assert.StartsWith("OVERWORLD", longer);
+        Assert.Contains(UiOverlays.TreasuryGoldLine(s)!, longer);
+        Assert.EndsWith("OUT12 (123,45) DAY 120", longer);
+        Assert.True(PixelFont.Measure(longer) > UiOverlays.StatusWidth, longer);
+        var shown = Enumerable.Range(0, 400).Select(i => UiOverlays.Slide(longer, UiOverlays.StatusWidth, i * 0.1)).ToList();
+        Assert.All(shown, t => Assert.True(PixelFont.Measure(t) <= UiOverlays.StatusWidth, t));
+        Assert.Contains(shown, t => longer.StartsWith(t, StringComparison.Ordinal));
+        Assert.Contains(shown, t => longer.EndsWith(t, StringComparison.Ordinal));
     }
 
     [OriginalDataFact]
@@ -175,9 +181,11 @@ public class TreasuryClientTests
         var full = UiOverlays.TreasuryGoldLine(on)!;
         Assert.Contains("120", full);
         Assert.Equal(full, UiOverlays.TreasuryGoldFitting(on, 320));
-        // A bar's free end too narrow for the trip part: the spendable total alone (the field bars, III's town bar).
+        // A bar's free end too narrow for the trip part: the whole line slides in it (the field bars, III's town bar).
         var plain = UiText.F("core.treasury.gold_x", on.SpendableGold);
-        Assert.Equal(plain, UiOverlays.TreasuryGoldFitting(on, PixelFont.Measure(plain)));
+        var narrow = UiOverlays.TreasuryGoldFitting(on, PixelFont.Measure(plain))!;
+        Assert.Contains(narrow, full); // a window of the whole line, which slides
+        Assert.True(PixelFont.Measure(narrow) <= PixelFont.Measure(plain));
         Assert.Null(UiOverlays.TreasuryGoldFitting(on, PixelFont.Measure(plain) - 1));
         Assert.Null(UiOverlays.TreasuryGoldFitting(Field("off", 120), 320));
     }

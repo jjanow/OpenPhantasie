@@ -98,6 +98,12 @@ public class Monster
     public MonsterStatusFlags StatusFlags { get; set; }
 
     /// <summary>
+    /// The six body areas in a I / II fight with <c>p3.body-part-injury</c> (<see cref="P3BodyInjuryModule"/>), from its first
+    /// melee hit on; null otherwise. III keeps its monsters' bodies in <see cref="P3Fight"/>.
+    /// </summary>
+    public P3BodyAreas? Body { get; set; }
+
+    /// <summary>
     /// DOS monster state 2 (<c>[0x64b0 + 16·group + 2·slot]</c>): acted, or lost its turn, this round. Cleared at the
     /// round-start compaction (<c>0x33c9</c> with <c>[0x74ae]</c> = 1); set by acting, waking, a failed monster run, and
     /// and waking from SLEEP.

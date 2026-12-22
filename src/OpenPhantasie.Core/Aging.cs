@@ -34,18 +34,28 @@ public static class Aging
     /// / <see cref="DosLifespanStep"/>), as OV1 <c>0x1954</c> does.
     /// </param>
     /// <param name="ageUnits">The age-clock units this entry adds; null = I's <see cref="TravelClock.AgeUnits"/>.</param>
+    /// <param name="elementalStays">II (<see cref="ElementalRules.StaysLoaded"/>, ST <c>0xba9a</c> / <c>0xbb00</c>): the elemental stays
+    /// loaded and gets the age units and the town as the members do; its own aging is never tested, and nobody skips his.</param>
     /// <param name="ageTheDead">I / II: DEAD members age too (DOS adds to all 7 slots); III skips them (ovl3 <c>0x65a</c>).</param>
     public static IReadOnlyList<string> ApplyTownEntry(
-        Party party, int townId, int travelTime = 0, bool dosLifespans = false, int? ageUnits = null, bool ageTheDead = true)
+        Party party, int townId, int travelTime = 0, bool dosLifespans = false, int? ageUnits = null, bool ageTheDead = true,
+        bool elementalStays = false)
     {
         ArgumentNullException.ThrowIfNull(party);
         var travelAge = ageUnits ?? TravelClock.AgeUnits(travelTime);
         foreach (var m in party.Members)
             if (ageTheDead || m.Status != CharacterStatus.Dead)
                 m.AgeClock += travelAge; // @264 += (time >> 8) / 7, OV1 0x19bb
-        var skipped = party.Elemental is not null ? party.Adventurers.LastOrDefault() : null; // OV1 0x19dc
+        var skipped = party.Elemental is not null && !elementalStays ? party.Adventurers.LastOrDefault() : null; // OV1 0x19dc
+        if (elementalStays && party.Elemental is { } loaded)
+        {
+            if (!party.ElementalSummoned)
+                loaded.AgeClock += travelAge; // the ST's loops run over all seven records
+            loaded.CurrentTown = townId;
+        }
         party.DismissElemental();
-        party.Elemental = null; // [C] OV1 0x19d3: slot 7 cleared on town entry. II plays I's here: the ST's town entry is [?] (s172)
+        if (!elementalStays)
+            party.Elemental = null; // [C] OV1 0x19d3: slot 7 cleared on town entry
         var lines = new List<string>();
         foreach (var m in party.Members)
         {

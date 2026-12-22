@@ -62,7 +62,7 @@ public class TransferIIToITests
             Assert.True(W(live, o + 88) == c.Level, at + " level");
             Assert.True(W(live, o + 262) == c.GoldInBank, at + " bank");
             Assert.True((W(live, o + 266) << 16 | W(live, o + 268)) == c.Experience, at + " XP"); // no raise in mode 1
-            Assert.True(GuildCodec.TownFromDos(W(live, o + 254)) == c.CurrentTown, at + " town"); // I's @254 is 0-based
+            Assert.True(W(live, o + 254) == c.CurrentTown, at + " town"); // the ST I's @254 is 1-based (0x26f2)
             Assert.True(W(live, o + 42) == c.TossRock, at + " TOSS");
             Assert.True((W(live, o + 82), W(live, o + 84), W(live, o + 86)) == (c.WornShield, c.WornArmor, c.WornWeapon), at + " worn");
             Assert.True((W(live, o + 240), W(live, o + 242), W(live, o + 244)) == (c.WeaponDamageB, c.ShieldSoak, c.ArmorSoak), at + " points");
@@ -74,7 +74,7 @@ public class TransferIIToITests
         }
         Assert.Equal(["GLADE", "YOSHI", "FOREST", "KLEPTO", "ORCISH", "DRUM", "FATHER JO"],
             roster.Where(c => c is { RosterOrdinal: > 0 }).Select(c => c!.Name));
-        Assert.All(roster.Take(7), c => Assert.Equal(TransferIIToI.StartTown, c!.CurrentTown)); // PINEVILLE
+        Assert.All(roster.Take(7), c => Assert.Equal(TransferIIToI.StartTown, c!.CurrentTown)); // PELNOR
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class TransferIIToITests
     }
 
     [OriginalDataFact]
-    public void Transfer_IsANewIGame_TheMembersWaitInPineville_AndCanBeAddedInPelnor()
+    public void Transfer_IsANewIGame_TheMembersWaitInPelnor_AndAreAddedWithoutAQuestion()
     {
         var i = NewI();
         var result = i.TransferFromPhantasieII([IIMember("GLADE"), null, IIMember("KLEPTO")]);
@@ -152,12 +152,12 @@ public class TransferIIToITests
         Assert.Equal(60, glade.TossRock);
         Assert.Equal(TransferIIToI.StartTown, glade.CurrentTown);
 
-        // Pelnor's Guild: a member of another town asks first and ages on Add (I's own rule, OV1 0x2835).
+        // Pelnor is the new game's town (ST I 0xb272): no move question (0xc6de), as run C saw live, and no two months.
         i.OpenGuild();
-        Assert.True(i.AddNeedsMoveConfirm(glade));
+        Assert.False(i.AddNeedsMoveConfirm(glade));
         var age = glade.AgeClock;
         Assert.True(i.TryAddToParty(glade, out var err), err);
-        Assert.Equal(age + GuildHall.AddAgeCost, glade.AgeClock);
+        Assert.Equal(age, glade.AgeClock);
         Assert.Equal(1, glade.CurrentTown);
 
         // HP 0 / max 0 with status OK (the ST's result; manual silent): I's Inn takes them without fault and has nothing

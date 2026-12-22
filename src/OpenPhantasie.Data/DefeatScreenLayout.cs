@@ -184,11 +184,25 @@ public sealed record CueSounds(int? Step, int? OverworldEntry, int? BlackKnights
     /// </summary>
     public int? ScrollRead { get; init; }
 
+    /// <summary>s231: seconds the bare town shows before <see cref="ScrollRead"/>'s beep: the scroll's read from disk (h20
+    /// <c>+0xa0</c>, one FS-UAE film); 0 = none.</summary>
+    public double ScrollReadSeconds { get; init; }
+
     /// <summary>
     /// s162: the beep before the town Printout's question (I Amiga h5 <c>+0x6c4</c> → h29 <c>+0x10ba</c> → <c>+0x1f6</c>:
     /// h26 <c>+0x6e</c>, `p1field.req.prepare_printer`, asked again until <c>prt:</c> opens), or null.
     /// </summary>
     public int? Printout { get; init; }
+
+    /// <summary>
+    /// s231: a held cursor key's repeats (I Amiga: h80 <c>+0x152</c> takes every RAWKEY 0x4c–0x4f, the repeats too):
+    /// seconds from the press to the first and between two, the game disk's <c>devs/system-configuration</c>
+    /// (KeyRptDelay, KeyRptSpeed); 0 = none.
+    /// </summary>
+    public double KeyRepeatDelaySeconds { get; init; }
+
+    /// <inheritdoc cref="KeyRepeatDelaySeconds"/>
+    public double KeyRepeatSeconds { get; init; }
 
     internal static CueSounds FromDto(Dto dto, string manifestPath) => new(dto.Step, dto.OverworldEntry, dto.BlackKnights)
     {
@@ -198,6 +212,9 @@ public sealed record CueSounds(int? Step, int? OverworldEntry, int? BlackKnights
         ListTone = dto.ListTone,
         ScrollRead = dto.ScrollRead,
         Printout = dto.Printout,
+        KeyRepeatDelaySeconds = Math.Max(0, dto.KeyRepeatDelaySeconds),
+        KeyRepeatSeconds = Math.Max(0, dto.KeyRepeatSeconds),
+        ScrollReadSeconds = Math.Max(0, dto.ScrollReadSeconds),
         Cues = (dto.Cues ?? []).ToDictionary(c => c.Key, c => c.Value >= 0 ? c.Value
             : throw new InvalidDataException($"{manifestPath}: cue_sounds.cues: '{c.Key}' needs a sound number ≥ 0."), StringComparer.Ordinal),
         Alerts = dto.Alerts is { } a ? FieldSounds.AlertsFromDto(a, manifestPath, "cue_sounds.alerts") : null,
@@ -214,6 +231,9 @@ public sealed record CueSounds(int? Step, int? OverworldEntry, int? BlackKnights
         [JsonPropertyName("list_tone")] public int? ListTone { get; set; }
         [JsonPropertyName("scroll_read")] public int? ScrollRead { get; set; }
         public int? Printout { get; set; }
+        [JsonPropertyName("key_repeat_delay_seconds")] public double KeyRepeatDelaySeconds { get; set; }
+        [JsonPropertyName("scroll_read_seconds")] public double ScrollReadSeconds { get; set; }
+        [JsonPropertyName("key_repeat_seconds")] public double KeyRepeatSeconds { get; set; }
         public Dictionary<string, int>? Cues { get; set; }
         public FieldSounds.AlertsDto? Alerts { get; set; }
     }

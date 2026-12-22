@@ -48,7 +48,7 @@ public static class Phantasie2DungeonScript
 
     /// <summary>Carry on after op 6's "KEEP IT?" was answered.</summary>
     public static DungeonScriptResult Resume(DungeonState state, DungeonLevel level, Party party, IDungeonScriptHost host,
-        IRandomSource rng, DungeonScriptResume resume, EncounterRules? rules = null)
+        IRandomSource rng, DungeonScriptStop resume, EncounterRules? rules = null)
     {
         ArgumentNullException.ThrowIfNull(resume);
         return Execute(state, level, party, host, rng, rules ?? EncounterRules.PhantasieI, resume, new List<string>(), 0);
@@ -75,7 +75,7 @@ public static class Phantasie2DungeonScript
         if (r0 > 0x80)
             level.SetBufferByte(rec, DungeonScript.SpentRecord); // 0x11b1c: one-shot, spent whatever the choice
         var scriptId = level.GetBufferByte(rec + choice + 1);
-        return Execute(state, level, party, host, rng, rules, new DungeonScriptResume
+        return Execute(state, level, party, host, rng, rules, new DungeonScriptStop
         {
             Feature = feature,
             NextOp = DungeonScript.ScriptBase + 2 * scriptId,
@@ -88,7 +88,7 @@ public static class Phantasie2DungeonScript
     }
 
     private static DungeonScriptResult Execute(DungeonState state, DungeonLevel level, Party party, IDungeonScriptHost host,
-        IRandomSource rng, EncounterRules rules, DungeonScriptResume at, List<string> log, int restarts)
+        IRandomSource rng, EncounterRules rules, DungeonScriptStop at, List<string> log, int restarts)
     {
         var (cellX, cellY) = (at.CellX, at.CellY);
         var (messageId, choice, scriptId) = (at.MessageId, at.Choice, at.ScriptId);
@@ -99,7 +99,7 @@ public static class Phantasie2DungeonScript
         int Script(int s) => DungeonScript.ScriptBase + 2 * s;
 
         DungeonScriptResult Finish(DungeonScriptEnd end, int? monster = null, DungeonMoveResult? trap = null,
-            int? item = null, DungeonScriptResume? resume = null) => new()
+            int? item = null, DungeonScriptStop? resume = null) => new()
         {
             End = end, MonsterId = monster, Surprise = surprise, MessageId = messageId, Choice = choice,
             ScriptId = scriptId, TrapResult = trap, TrapKind = trap is null ? 0 : trapKind, EventX = cellX, EventY = cellY,
@@ -148,7 +148,7 @@ public static class Phantasie2DungeonScript
                     break;
 
                 case 6:
-                    return Finish(DungeonScriptEnd.OfferItem, item: a, resume: new DungeonScriptResume
+                    return Finish(DungeonScriptEnd.OfferItem, item: a, resume: new DungeonScriptStop
                     {
                         Feature = at.Feature,
                         NextOp = next,
@@ -276,7 +276,7 @@ public static class Phantasie2DungeonScript
         11 => ch.MagicCur,
         12 => ch.HpMax,
         13 => ch.HpCur,
-        18 => (int)ch.Status,
+        18 => (int)ch.BaseStatus,
         19 => ch.Phantasie1.Word26,
         >= 20 and <= 39 when (id & 1) == 0 => SkillWord(ch, (id - 20) / 2),
         >= 21 and <= 39 => ch.SkillBonuses.ElementAtOrDefault((id - 21) / 2),
@@ -316,7 +316,10 @@ public static class Phantasie2DungeonScript
             case 11: ch.MagicCur = value; break;
             case 12: ch.HpMax = value; break;
             case 13: ch.HpCur = value; break;
-            case 18: ch.Status = (CharacterStatus)Math.Clamp(value, 0, 2); break;
+            case 18:
+                ch.Status = (CharacterStatus)Math.Clamp(value, 0, 2);
+                if (ch.Status == CharacterStatus.Ok) P3BodyInjuryModule.SetAwake(ch);
+                break;
             case 19: ch.Phantasie1.Word26 = value; break;
             case 42: ch.Score = value; break;
             case >= 43 and <= 47: ch.Phantasie1.Runes[id - 43] = value; break;

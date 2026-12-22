@@ -17,8 +17,16 @@ public sealed partial class P4Battle
 
     private bool _fleeing;
 
-    /// <summary>Party spells in force this fight (<c>_csf</c>), for <c>_try_cast</c>'s "not already in force".</summary>
+    /// <summary>
+    /// Party spells in force (<c>_splfp</c>), for <c>_try_cast</c>'s "not already in force": set when the spell takes effect,
+    /// by hand or automatic, and cleared by the monsters' opposite spell (<see cref="InForce"/>, combat.md section 16.2).
+    /// </summary>
     private readonly HashSet<int> _partySpellsInForce = [];
+
+    /// <summary>The party's and the monsters' spells in force now (<c>_splfp</c>, <c>_msplf</c>).</summary>
+    public IReadOnlyCollection<int> PartySpellsInForce => _partySpellsInForce;
+
+    public IReadOnlyCollection<int> MonsterSpellsInForce => _monsterSpellsInForce;
 
     /// <summary>
     /// <c>_splft</c> merged into <c>_splfc</c>: spells another member's automatic turn already chose this round. Healing and
@@ -285,11 +293,10 @@ public sealed partial class P4Battle
     /// <summary>
     /// <c>_try_cast</c> (§9.2) by magic setting E, with the spell sets of D4-046 (<see cref="P4Combat.AutoMayCast"/>,
     /// <see cref="P4Combat.AutoAttackWalk"/>). A spell needs MP left ≥ max MP / 2 (healing and counters) or / 3 (the
-    /// random defence) (<c>_psetcast</c>). s110 <c>[C]</c>: the members are visited in party order — a dead one gets
-    /// Resurrection, an Okay one below half HP (HP &lt; HP max &gt;&gt; 1) the highest Healing not chosen this round —; monster
+    /// random defence) (<c>_psetcast</c>). s110 <c>[C]</c>: the members are visited in party order — one who
+    /// fell or left the field in this fight gets Resurrection while his last square is free to walk on, an Okay one below half HP (HP &lt; HP max &gt;&gt; 1) the highest Healing not chosen this round —; monster
     /// Slow 1 / Slow 2 in force bring Speed 1 / Speed 2 (spells 9 / 10); the chance is (30 / 50 / 80) − 5 × <c>_bturn</c>.
-    /// E = 2 never casts. Which dead member Resurrection may target (the code tests his square's walk byte) stays
-    /// <c>[~]</c>.
+    /// E = 2 never casts.
     /// </summary>
     private bool TryCast(P4BattleMember m)
     {
@@ -300,7 +307,6 @@ public sealed partial class P4Battle
         bool Cast(int s, int target = -1)
         {
             m.Order = new P4Order(P4ActionKind.Cast, target, s);
-            _partySpellsInForce.Add(s);
             _chosenThisRound.Add(s);
             return true;
         }
@@ -317,9 +323,11 @@ public sealed partial class P4Battle
         {
             foreach (var x in Members)
             {
-                if (!_fleeing && !x.Member.Alive)
+                if (!_fleeing && !x.OnField)
                 {
-                    if (x.Member.Abilities[3] != 0 && !Chosen(40) && Can(40, 2))
+                    // Not on the field, dead or not (_is_alive 0x22978), and the walk byte of his last square is set; no
+                    // Constitution test here (combat.md section 16.1).
+                    if (x.LastSquare >= 0 && WalkByte(x.LastSquare) && !Chosen(40) && Can(40, 2))
                         return Cast(40, IndexOf(x));
                     continue;
                 }

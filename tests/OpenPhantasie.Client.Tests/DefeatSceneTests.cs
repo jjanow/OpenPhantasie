@@ -66,6 +66,27 @@ public class DefeatSceneTests
     }
 
     [Fact]
+    public void Clock_TheAstralLinesHold_KeepsTheDoorShut_UntilItEndsOrAKey()
+    {
+        // 0x12d6a → 0x12a16: 3000 ms or a key, then 22 and the door (0x12d86).
+        var clock = new DefeatSceneClock();
+        clock.Observe(SessionPromptKind.PartyDefeat, 10, 3);
+        Assert.False(clock.HoldRunning);
+        Assert.Equal(new DefeatSceneFrame(90, false), clock.Observe(SessionPromptKind.DefeatOutcome, 20, 3));
+        Assert.True(clock.HoldRunning);
+        Assert.Equal(90, clock.Observe(SessionPromptKind.DefeatOutcome, 22.9, 3).DoorHeight);
+        Assert.Equal(46, clock.Observe(SessionPromptKind.DefeatOutcome, 23 + DefeatScene.DoorSeconds / 2, 3).DoorHeight);
+        Assert.False(clock.HoldRunning);
+
+        clock.Observe(SessionPromptKind.PartyDefeat, 40, 3);
+        clock.Observe(SessionPromptKind.DefeatOutcome, 50, 3);
+        clock.EndHold();
+        clock.Observe(SessionPromptKind.DefeatOutcome, 51, 3);
+        Assert.False(clock.HoldRunning);
+        Assert.Equal(46, clock.Observe(SessionPromptKind.DefeatOutcome, 51 + DefeatScene.DoorSeconds / 2, 3).DoorHeight);
+    }
+
+    [Fact]
     public void Clock_FifthDefeat_SignRightAfterTheDoor_ThenTheFaceAtOnce()
     {
         var clock = new DefeatSceneClock();

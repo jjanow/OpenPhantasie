@@ -42,8 +42,10 @@ public class P2FieldSoundTests
         // 0x92ce 0xa18c: "%s IS RESURRECTED" held Speed + 1000 ms (a key ends it), 0x17210 redraws, then 0x92d8 plays 12.
         var pack = Pack();
         var delay = pack.FieldSounds!.Delays[FieldCues.FieldResurrected];
-        Assert.Equal(ms, delay.Ms(pack.StCombatLines!.SpeedMs((int)speed)));
-        Assert.Equal(355, delay.AfterMs); // what is left once a key ends the hold
+        Assert.Equal(ms, delay.Ms(pack.StCombatLines!.SpeedMs((int)speed), "overworld"));
+        Assert.Equal(355, delay.AfterMsIn("overworld")); // what is left once a key ends the hold: the map redraw 0x55ea
+        Assert.Equal(0, delay.AfterMsIn("dungeon")); // one blit (0x5f8e)
+        Assert.Equal(ms - 355, delay.Ms(pack.StCombatLines!.SpeedMs((int)speed), "dungeon"));
         Assert.False(pack.FieldSounds.Delays.ContainsKey(FieldCues.TownPrompt)); // the others sound before their box
     }
 

@@ -15,9 +15,10 @@ public sealed class Phantasie2Campaign : ICampaign
 
     public static Phantasie2Campaign Instance { get; } = new();
 
-    private Phantasie2Campaign()
-    {
-    }
+    /// <summary>The campaign on the game data's world facts; null = the built-in ones (<see cref="WorldFacts.PhantasieII"/>).</summary>
+    public Phantasie2Campaign(WorldFacts? facts = null) => Facts = facts ?? WorldFacts.PhantasieII;
+
+    public WorldFacts Facts { get; }
 
     /// <summary>A new game, the ending and a defeat with no survivor go to town 1, PIPPACOTT (<c>towns.md</c> §3).</summary>
     public const int HomeTownId = 1;
@@ -96,7 +97,8 @@ public sealed class Phantasie2Campaign : ICampaign
         "core.p2.title_word_5", "core.p2.title_word_6", "core.p2.title_word_7", "core.p2.title_word_8", "core.p2.title_word_9",
     ];
 
-    private static string OriginName(Phantasie2Origin o) => o switch
+    /// <summary>ORIGIN's name in the string table.</summary>
+    public static string OriginName(Phantasie2Origin o) => o switch
     {
         Phantasie2Origin.Ferronrah => GameText.S("core.p2.origin_ferronrah"),
         Phantasie2Origin.Netherworld => GameText.S("core.p2.origin_netherworld"),
@@ -112,28 +114,24 @@ public sealed class Phantasie2Campaign : ICampaign
 
     // --- World facts ----------------------------------------------------------------------
 
-    public int StartTownId => HomeTownId;
-
-    private static readonly IReadOnlyList<int> AllTowns = Enumerable.Range(1, ReachableTownCount).ToArray();
+    public int StartTownId => Facts.HomeTown;
 
     /// <summary>
     /// D2-030 (user s81, manual "from one town to another"): every reachable town, across Ferronrah and the Netherworld.
     /// The ST's same-plane lists are the <c>p2.transport-list</c> = <c>st</c> option (<see cref="TownState.TransportDestinations"/>).
     /// </summary>
-    public IReadOnlyList<int> TransportTowns => AllTowns;
+    public IReadOnlyList<int> TransportTowns => Facts.TransportTowns;
 
-    public bool IsUnnamedTransportTown(int townId) => false;
-
-    private static readonly IReadOnlyDictionary<int, int> NoAliases = new Dictionary<int, int>().AsReadOnly();
+    public bool IsUnnamedTransportTown(int townId) => Facts.UnnamedTransportTowns.Contains(townId);
 
     /// <summary>II's town tiles carry their own town number (<c>towns.md</c> §3: nothing else sets the town).</summary>
-    public IReadOnlyDictionary<int, int> OverworldTownAliases => NoAliases;
+    public IReadOnlyDictionary<int, int> OverworldTownAliases => Facts.TownAliases;
 
     /// <summary>
     /// The ST shows <c>OUT.RSC</c> tree 15 " THE RIVER STYX " past region 16, else tree 17 " `core.overworld.that_is_the_ocean` "
     /// (<c>terrain.md</c> §1; texts read from the resource file s83 [C]): I's two lines.
     /// </summary>
-    public string BlockedMessage(int regionId) => regionId > LastSurfaceRegion
+    public string BlockedMessage(int regionId) => regionId > Facts.LastOceanRegion
         ? GameText.S("core.overworld.the_river_styx")
         : GameText.S("core.overworld.that_is_the_ocean");
 
@@ -142,12 +140,12 @@ public sealed class Phantasie2Campaign : ICampaign
     public IReadOnlyList<int> FallbackMonsterPool => StubMonsters;
 
     /// <summary>II has no win scroll and no level-bound drop.</summary>
-    public bool MayDropItem(int itemId, int? dungeonLevelId) => true;
+    public bool MayDropItem(int itemId, int? dungeonLevelId) => Facts.MayDrop(itemId, dungeonLevelId);
 
     /// <summary>II's combat victory has no Black Lord test (<c>endgame.md</c> §6).</summary>
-    public bool WithholdsDungeonTreasure(int firstMonsterId) => false;
+    public bool WithholdsDungeonTreasure(int firstMonsterId) => Facts.NoTreasureMonsters.Contains(firstMonsterId);
 
-    public bool IsBlackKnightSpot(int dungeonLevelId) => false;
+    public bool IsBlackKnightSpot(int dungeonLevelId) => dungeonLevelId == Facts.BlackKnightLevel;
 
     /// <summary>II's terrain has no special-site class (I's pool is II's mist, a terrain fight).</summary>
     public void OnSpecialSite(GameSession session, OverworldMoveResult result)
@@ -173,7 +171,7 @@ public sealed class Phantasie2Campaign : ICampaign
     public TownTransactionResult ConsultMystic(GameSession session)
     {
         var party = session.Party;
-        var ok = party.Members.Where(m => m.Status == CharacterStatus.Ok).ToList();
+        var ok = party.Members.Where(m => m.BaseStatus == CharacterStatus.Ok).ToList();
         var (score, rank, gelnor) = MysticScore(ok);
         foreach (var m in party.Members)
             m.P2.QuestScore = Math.Max(m.P2.QuestScore, score);
@@ -306,8 +304,8 @@ public sealed class Phantasie2Campaign : ICampaign
     public void ResumeDungeonScript(GameSession session)
     {
         var access = session.CampaignAccess;
-        var resume = access.PendingDungeonScript!;
-        access.PendingDungeonScript = null;
+        var resume = (DungeonScriptStop)access.PendingStoppedEvent!;
+        access.PendingStoppedEvent = null;
         var level = access.CurrentDungeonLevel;
         var host = new ScriptHost(session, level, resume.Choice, firstShown: true) { Resumed = true };
         AfterDungeonScript(session, Phantasie2DungeonScript.Resume(access.RequireDungeon(), level, session.Party, host,
@@ -323,7 +321,7 @@ public sealed class Phantasie2Campaign : ICampaign
         {
             case DungeonScriptEnd.OfferItem:
                 access.AddPendingTreasure(result.ItemId!.Value);
-                access.PendingDungeonScript = result.Resume;
+                access.PendingStoppedEvent = result.Resume;
                 break;
             case DungeonScriptEnd.Fight:
                 session.BeginDungeonCombat(result.MonsterId, result.Surprise);
@@ -406,7 +404,7 @@ public sealed class Phantasie2Campaign : ICampaign
     {
         var access = session.CampaignAccess;
         var members = session.Party.Members;
-        var n = members.Count(m => m.Status == CharacterStatus.Ok);
+        var n = members.Count(m => m.BaseStatus == CharacterStatus.Ok);
         var titles = new List<string>();
         var parts = new List<VictoryTitle>();
         for (var i = 0; i < n && i < members.Count; i++)
@@ -418,7 +416,7 @@ public sealed class Phantasie2Campaign : ICampaign
         }
         var speaks = GameText.S("core.p2.filmon_speaks");
         access.PendingVictoryScene = new VictoryScene(
-            [.. members.Select(m => new VictorySlot(m.Race, m.Status == CharacterStatus.Ok))],
+            [.. members.Select(m => new VictorySlot(m.Race, m.BaseStatus == CharacterStatus.Ok))],
             [speaks, .. WandLineIds.Select(GameText.S), " "]) // 0x133ba: the bottom line blanked (3 s or a key)
         {
             IntroPage = [.. FilmonIntroIds.Select(GameText.S)],
@@ -437,13 +435,13 @@ public sealed class Phantasie2Campaign : ICampaign
             if (m.Deeds?.Contains(orb) != true)
                 m.RecordDeed(orb);
         foreach (var m in members)
-            if (m.Status == CharacterStatus.Ok && session.Sack.ItemCount < Math.Min(session.Sack.Capacity, LootSack.DosSlotCount))
+            if (m.BaseStatus == CharacterStatus.Ok && session.Sack.ItemCount < Math.Min(session.Sack.Capacity, LootSack.DosSlotCount))
                 session.Sack.TryAdd(FilmonWandId);
         access.VictoryGuildWrite = session.Roster.Slots.Select(c => c?.Clone()).ToArray();
         access.LastEndgame = EndgameOutcome.Victory;
         access.ClearDungeonState();
         session.Overworld.RegionId = 1; // 0x25b92 := 1
-        session.EnterTown(HomeTownId);
+        session.EnterTown(session.Campaign.StartTownId);
     }
 
     // --- Items: amulets and the wand of Filmon (use_item 0xdfcc) ----------------------------------------
@@ -635,7 +633,7 @@ public sealed class Phantasie2Campaign : ICampaign
         // 0x12678 clears the XP pool, the found gold and the clock but not the found items 0x25eb8 (live s82: an amulet in
         // the sack survived the defeat), unlike I.
         var result = PartyDefeat.Resolve(session.Party, session.Roster, session.Sack, session.CampaignAccess.Rng,
-            keepFoundItems: true);
+            keepFoundItems: true, elementalStays: session.Rules.ElementalRulesOrDefault.StaysLoaded);
         result = new PartyDefeatResult
         {
             Fates = result.Fates, Log = result.Log, DemonsRanOut = session.PartyDefeatsThisRun == DemonSignDefeat,
@@ -648,7 +646,7 @@ public sealed class Phantasie2Campaign : ICampaign
         if (result.AnyRevived)
             session.CampaignAccess.ReturnToWilderness();
         else
-            session.EnterTown(HomeTownId);
+            session.EnterTown(Facts.HomeTown);
         return result;
     }
 }

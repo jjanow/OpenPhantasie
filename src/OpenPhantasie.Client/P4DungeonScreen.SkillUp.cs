@@ -20,58 +20,20 @@ public sealed partial class P4DungeonScreen
 
     /// <summary>
     /// The x of the now and after columns (pack pixels): the original's, moved right just enough to clear the widest skill
-    /// name (<paramref name="widestSkill"/>; English names run past x 112) with <see cref="ListColumnGap"/>, after keeping
-    /// its distance from now `[~]`.
+    /// name (<paramref name="widestSkill"/>) with <see cref="ListColumnGap"/> when that would reach into the column, after
+    /// keeping its distance from now. P4.X's own English names end at x 110 and move nothing (XEiJ s231).
     /// </summary>
     public static (int Now, int After) SkillUpColumns(SkillUpRows rows, int widestSkill)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        var now = Math.Max(rows.NowX, rows.SkillX + widestSkill + ListColumnGap);
+        var end = rows.SkillX + widestSkill;
+        var now = end <= rows.NowX ? rows.NowX : end + ListColumnGap;
         return (now, now + rows.AfterX - rows.NowX);
     }
 
     /// <summary><c>_trang</c>'s window while the Training Hall is open in town (the same gates as <see cref="CoreSkillWindow"/>).</summary>
     private P4TrainingWindow? CoreTrainingWindow => Game.LoopBuilt && Game.Battle is null && !MenuOpen && _system is null
         && Game.Place == P4Place.Town ? W.TrainingWindow : null;
-
-    /// <summary>
-    /// The header's pieces (s156): the original's header (<paramref name="original"/>, one string at <paramref name="x0"/>)
-    /// is split at its spaces into tokens whose x follow from <c>_fsize</c>'s advances (16 per full-width character, the
-    /// font's own for the rest; <paramref name="width"/>); the shown text's tokens take those places one for one, those at
-    /// or right of the now column (<paramref name="nowX"/>) moved with the columns by <paramref name="shift"/>, and never
-    /// closer than a space to the token before. A shown text with another token count stays one string at x0 `[~]`.
-    /// </summary>
-    public static List<(int X, string Text)> SkillUpHeader(string original, string shown, int x0, int nowX, int shift,
-        Func<string, int> width)
-    {
-        ArgumentNullException.ThrowIfNull(original);
-        ArgumentNullException.ThrowIfNull(shown);
-        ArgumentNullException.ThrowIfNull(width);
-        int Advance(char c) => c > 0xFF && c is not (>= '｡' and <= 'ﾟ') ? 16 : width(c.ToString());
-        var places = new List<int>();
-        var x = x0;
-        var inToken = false;
-        foreach (var c in original)
-        {
-            var space = c is ' ' or '　';
-            if (!space && !inToken)
-                places.Add(x);
-            inToken = !space;
-            x += Advance(c);
-        }
-        var tokens = shown.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length != places.Count)
-            return [(x0, shown)];
-        var result = new List<(int, string)>();
-        var end = int.MinValue;
-        for (var i = 0; i < tokens.Length; i++)
-        {
-            var at = Math.Max(places[i] + (places[i] >= nowX ? shift : 0), end == int.MinValue ? x0 : end + width(" "));
-            result.Add((at, tokens[i]));
-            end = at + width(tokens[i]);
-        }
-        return result;
-    }
 
     /// <summary>
     /// <c>_trang</c>'s lines (s156) in pack pixels relative to its window: the name, then the note's segments (at their own
@@ -245,9 +207,8 @@ public sealed partial class P4DungeonScreen
         var ink = Pal(sk.TextColour, Color.Black);
         var r = sk.Rows;
         var (nowX, afterX) = SkillUpColumns(r, window.Rows.Select(row => PackWidth(row.Skill, k)).DefaultIfEmpty(0).Max());
-        foreach (var (x, text) in SkillUpHeader(sk.Header.Text, PanelText(sk.Header.Label, sk.Header.Text), sk.Header.X,
-                     r.NowX, nowX - r.NowX, t => PackWidth(t, k)))
-            PackText(batch, pixel, At(x, sk.Header.Y), text, ink, k);
+        // One _wlocpr from x 16 (static, and seen on XEiJ with the English string poked in, s231): not split over the columns.
+        PackText(batch, pixel, At(sk.Header.X, sk.Header.Y), PanelText(sk.Header.Label, sk.Header.Text), ink, k);
         var f = sk.Frame.Rect;
         Color dark = Pal(sk.Frame.Dark, Color.DimGray), light = Pal(sk.Frame.Light, Color.White);
         for (var n = 1; n <= NoYesFrame; n++)

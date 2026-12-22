@@ -175,6 +175,17 @@ public sealed partial class CombatPresenter
     /// <summary>The II round playing line by line now, or null.</summary>
     public P2CombatLineRun? P2Run { get; private set; }
 
+    /// <summary>
+    /// Whether the remaster's combat panel has the whole canvas, so no map or status bar is drawn over it: a fight, or II's last
+    /// round playing on after Core has left the fight (<see cref="P2Run"/>), without a pack's own combat screen.
+    /// </summary>
+    public bool PanelOwnsScreen(GameMode view) =>
+        (view == GameMode.Combat || P2Run is not null)
+        && !P1FieldShown && FieldRun is null && !AmigaOrdersShown && !AmigaFieldMenuShown;
+
+    /// <summary>The panel's help on that last round: a line of its own, not the map's keys (<paramref name="modeHelp"/>).</summary>
+    public static string LastRoundHelp(string help, string modeHelp) => help == modeHelp ? "" : help;
+
     private CombatResult? _p2Round;
     private int _p2Pushed;
     private IReadOnlyList<IReadOnlyList<Monster>>? _p2RanksBefore;
@@ -883,7 +894,10 @@ public sealed partial class CombatPresenter
     }
 
     /// <summary>Current order of member <paramref name="index"/> as shown in the orders list.</summary>
-    public string OrderLabelFor(GameSession session, int index)
+    public string OrderLabelFor(GameSession session, int index) =>
+        OrderWordFor(session, index) + CombatText.PartyRankSuffix(session, session.Party.Members[index]);
+
+    private string OrderWordFor(GameSession session, int index)
     {
         var ch = session.Party.Members[index];
         var order = CombatText.RepeatFor(_lastPacked[index], ch.Class, LivingRanks(session));
@@ -1439,6 +1453,8 @@ public sealed partial class CombatPresenter
                 var asksRank = session.Combat?.Modules.AsksRank(session.Combat, _orderMember, _choice);
                 if (_choice == CombatChoice.ChangeRank)
                     _step = OrderStep.PartyRank;
+                else if (session.Combat?.Modules.ForcesParry(ch) == true)
+                    Commit(session, rank: 0); // p3.body-part-injury: a useless right arm, whatever is picked becomes PARRY
                 else if (_choice == CombatChoice.Cast && session.Game == GameId.P3
                          && P3CombatModule.CastRefusalBeforeList(ch) is { } refused)
                     RefuseBeforeList(session, refused); // DOS 0xffef / 0xffdf: no spells or no magic: message, Thrust (R1)
@@ -1481,14 +1497,14 @@ public sealed partial class CombatPresenter
                     _choice = CombatChoice.Parry;
                     Commit(session, rank: 0);
                 }
-                else if (_spellIndex is >= 0 and <= 3)
+                else if (SpellCaster.AsksMember(_spellIndex, session.Options))
                     _step = OrderStep.HealTarget;
                 else if (CastAsksRank(session))
                     _step = OrderStep.Rank; // D3-075 dos: Fireflash asks the rank (root 0xfc41), then Commit keeps the spell
                 else
                     Commit(session, rank: 0);
                 break;
-            case OrderStep.HealTarget when digit >= 1 && digit <= session.Party.Members.Count:
+            case OrderStep.HealTarget when digit >= 1 && digit <= HealTargets(session).Count:
                 if (session.Game == GameId.P3)
                     Refuse(P3CombatModule.CastRefusal(ch, _spellIndex, session.Party.Members[digit - 1], session.Options));
                 Commit(session, rank: 0, healTarget: digit - 1);
@@ -1706,7 +1722,7 @@ public sealed partial class CombatPresenter
     private void HandleAmigaListKey(GameSession session, Keys key)
     {
         var spells = _step == OrderStep.SpellNumber;
-        var rows = spells ? AmigaSpellPage(session).Count : session.Party.Members.Count;
+        var rows = spells ? AmigaSpellPage(session).Count : HealTargets(session).Count;
         switch (key)
         {
             case Keys.Back or Keys.Escape:
@@ -1743,7 +1759,7 @@ public sealed partial class CombatPresenter
                     Refuse(why);
                     Commit(session, rank: 0); // Core makes the order Thrust (R1) (root 0xff55)
                 }
-                else if (_spellIndex is >= 0 and <= 3)
+                else if (SpellCaster.AsksMember(_spellIndex, session.Options))
                 {
                     _step = OrderStep.HealTarget;
                     _amigaCursor = 0;
@@ -1812,19 +1828,32 @@ public sealed partial class CombatPresenter
     /// <summary>The heal window is up (III Amiga orders screen, a Healing spell picked).</summary>
     public bool AsksAmigaHeal => AmigaOrdersShown && _orderMember >= 0 && _step == OrderStep.HealTarget;
 
+    /// <summary>
+    /// The members the target question lists, in party order: all of them for Healing, all but the elemental (always the
+    /// last member) for III's Resurrection.
+    /// </summary>
+    public IReadOnlyList<Character> HealTargets(GameSession session) =>
+        session.Party.Members.Where(m => SpellCaster.CanPickMember(_spellIndex, session.Party, m)).ToList();
+
+    /// <summary>The target question is III's Resurrection ("Who shall it be cast upon?", string 433).</summary>
+    public bool AsksResurrectionTarget => AsksHealTarget && _spellIndex == SpellId.Resurrection;
+
     /// <summary>The cursor row in the spell window's page or the heal window.</summary>
     public int AmigaListCursor => _amigaCursor;
 
     /// <summary>A press on row <paramref name="row"/> of the spell / heal window moves the cursor there (<c>0x17a6</c>).</summary>
     public void AmigaPickRow(GameSession session, int row)
     {
-        var rows = AsksAmigaSpell ? AmigaSpellPage(session).Count : AsksAmigaHeal ? session.Party.Members.Count : 0;
+        var rows = AsksAmigaSpell ? AmigaSpellPage(session).Count : AsksAmigaHeal ? HealTargets(session).Count : 0;
         if (row >= 0 && row < rows)
             _amigaCursor = row;
     }
 
     /// <summary>"WHICH RANK?" is asked: a rank number is the next key.</summary>
     public bool AsksRank => AwaitingOrders && _step == OrderStep.Rank;
+
+    /// <summary>Change Rank asks Front / Middle / Back (keys 1–3).</summary>
+    public bool AsksPartyRank => AwaitingOrders && _step == OrderStep.PartyRank;
 
     /// <summary>"HEAL WHOM?" is asked: a member number is the next key.</summary>
     public bool AsksHealTarget => AwaitingOrders && _step == OrderStep.HealTarget;
@@ -1880,6 +1909,8 @@ public sealed partial class CombatPresenter
                 _rankLit == 0 ? ">" : " ", _rankLit == 1 ? ">" : " "),
             OrderStep.Rank => PadWording.F("combat.x_which_rank_1_x", name, LivingRanks(session)), // s193 (E30): "(D-pad, A)"
             OrderStep.SpellNumber => PadWording.F("combat.x_spell_x_enter", name, _spellDigits),
+            OrderStep.HealTarget when _spellIndex == SpellId.Resurrection =>
+                PadWording.F("p3combat.x_cast_upon_1_x", name, HealTargets(session).Count),
             OrderStep.HealTarget => PadWording.F("combat.x_heal_whom_1_x", name, session.Party.Members.Count),
             OrderStep.PartyRank => PadWording.F("combat.x_rank_front_middle_back", name),
             _ => PadWording.F("combat.x_x_orders_x_enter_keep", name, OrderLabelFor(session, _orderMember),
@@ -1893,6 +1924,22 @@ public sealed partial class CombatPresenter
     /// </summary>
     public static IReadOnlyList<CombatChoice> MenuChoices(GameSession session) =>
         (session.Combat?.Modules ?? session.FeatureModules).CombatChoices;
+
+    /// <summary>
+    /// The order list's key help, naming as many orders as <see cref="MenuChoices"/> offers (I 6; II 9 with its modules);
+    /// <paramref name="first"/>: on the first member's menu, where Esc opens the game menu (<see cref="OnFirstDosOrderMenu"/>).
+    /// </summary>
+    public static string OrdersHelp(GameSession session, bool first) =>
+        first ? PadWording.Format("game.1_6_orders_enter_keep_esc", MenuChoices(session).Count)
+            : PadWording.Format("game.1_6_orders_enter_keep_bksp", MenuChoices(session).Count);
+
+    /// <summary>
+    /// How the orders pane shares <paramref name="room"/> rows: the question's rows stay on top and the list scrolls in the
+    /// rest; when the question leaves no room for the current member's <paramref name="current"/> rows, those stay on top instead
+    /// and the question scrolls with the list. Either way the current member shows and nothing is cut off.
+    /// </summary>
+    public static (int Pinned, bool PinsCurrent) OrdersPane(int question, int current, int room) =>
+        question + Math.Max(1, current) <= room ? (question, false) : (Math.Min(current, Math.Max(0, room - 1)), true);
 
     /// <summary>Preview party #0 thrust vs rank-0 monster to-hit % (tooltip).</summary>
     public static string FormatHitTooltip(GameSession session)
@@ -1912,6 +1959,9 @@ public sealed partial class CombatPresenter
         var action = CombatAction.Thrust(0);
         var (swings, _) = CombatAction.Decode(action);
         var chance = CombatMath.PartyMeleeHitChance(prep.WeaponHitEff, swings, mon.Defense);
+        var adjusted = enc.Modules.PartyMeleeChance(enc, session.Party.Members[0], mon, chance); // ranks, injury
+        if (adjusted != chance)
+            chance = Math.Max(0, adjusted);
         var raw = CombatMath.PartyToMonsterDamage(50, prep.WeaponDamageEff, mon.Armor, action);
         var dmg = CombatMath.ApplyDamageFloor(raw);
         return UiText.F("combat.x_vs_x_hit_x_dmg", session.Party.Members[0].Name, mon.Name, chance, dmg);
@@ -2112,7 +2162,8 @@ public sealed partial class CombatPresenter
         var clock = P1ClockMs?.Invoke();
         var monsters = snapshot.Groups.SelectMany(g => g).ToList();
         P1CombatFieldRun Run(double black) => P1CombatFieldRun.Plan(layout, log, round.LineTags, snapshot.Row, monsters,
-            m => !m.IsAlive, speed, P1SoundSeconds ?? (_ => 0), round.Hits, clockMs: clock, leadBlackMs: black, opensFight: opens);
+            m => !m.IsAlive, speed, P1SoundSeconds ?? (_ => 0), round.Hits, clockMs: clock, leadBlackMs: black, opensFight: opens,
+            members: session.Party.Members);
         P1Run = Run(lead);
         _p1Replan = opens ? Run : null;
         _fieldRound = round;

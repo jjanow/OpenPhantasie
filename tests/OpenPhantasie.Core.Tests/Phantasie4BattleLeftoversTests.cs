@@ -29,6 +29,7 @@ public class Phantasie4BattleLeftoversTests
             m.Items[0] = 0x1C + 4;
             m.MoveBase = P4Creation.Stride(Manual, T.Creation, m.Race, m.Class); // +29 from creation
             m.MeleeBonus = P4TownRules.MeleeBonus(m);                           // +3B from the last town exit
+            P4Equipment.Equip(GameOptions.ForPreset(GameId.P4), T.Towns, Phantasie4World.LoadServiceData().Items, m); // the last town
             p.Members.Add(m);
         }
         return p;

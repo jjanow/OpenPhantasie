@@ -122,6 +122,17 @@ public sealed class P1DefeatScreen
         return list;
     }
 
+    /// <summary>s231: whether an event cut the <paramref name="index"/>th sound of <see cref="SoundStarts"/> short: only then
+    /// is it stopped at its end, any other plays out (as <see cref="VictoryScreen.SoundCut"/>).</summary>
+    public bool SoundCut(int index)
+    {
+        var n = 0;
+        for (var i = 0; i < _steps.Count; i++)
+            if (_steps[i].Sound is not null && n++ == index)
+                return _cuts.TryGetValue(i, out var cut) && cut < _steps[i].Seconds;
+        return false;
+    }
+
     /// <summary>A key (or the mouse button) pressed at <paramref name="t"/>: one event in I's input port.</summary>
     public void Key(double t) => Event(t);
 

@@ -141,6 +141,8 @@ public static class TransferIToII
         // I's DOS GUILD.DAT carry describes an I record from before the transfer; it is not written back through it.
         c.Phantasie1.DosRecord = null;
         c.Phantasie1.DosRecordLifespan = null;
+        P3PartyRanksModule.ResetForTransfer(c); // T5: III's ranks as an option in I / II
+        P3BodyInjuryModule.ResetForTransfer(c); // T5: III's injuries as an option in I / II
         return c;
     }
 

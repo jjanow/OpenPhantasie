@@ -242,8 +242,14 @@ YOUR GAME DISK WILL BE RESET / Press R for reset or X to exit"). Reset (`0x4885`
    left as they are.
 4. Zeroes `0x4800..0x6b2e` (SACK.DAT, DNG.SAV, DNGX.SAV), so every dungeon loads fresh.
 This matches the manual (p. 19, BACKING UP CHARACTERS, key 5): "old characters will be erased and the dungeons reset —
-just as if you had bought a new game". TWNS.DAT (town / Armory state) is not written by `0x4885`; whether `0x4a4b`'s
-write-back restores it not traced `[~]` (the remaster resets towns, following the manual).
+just as if you had bought a new game". **TWNS.DAT is restored too (s231, static) `[C]`:** `0x4a4b`
+runs only from the Utility menu's third item, on R / r. It calls `0x4ca8(1)`, which reads the game files but, in place of
+GUILD.DAT and TWNS.DAT, the shipped **TWNS.INT** (12,987 B to `0x75cd`). COM `0x1e08` points `[0x6366]` (towns) at its byte 2445 and
+`[0x63e0]` (roster) at 5937. Then `0x4885`, then `0x4e76` writes OUT*, SACK, DNG.SAV, DNGX.SAV, DNG1..10, GUILD.DAT (6204 B)
+and TWNS.DAT (3492 B) from those buffers. TWNS.INT 2445..5936 is byte-equal to the original-files TWNS.DAT, and its
+22 roster records are all zero, so the towns go back to the shipped stock and the character bodies are blank too (item 1's
+"left in place" is only `0x4885`'s part). A read or write error stops it with the error line. DOS agrees with the manual and
+with the remaster's town reset; no conflict.
 
 ## Loot sack (`SACK.DAT`) [C] (s35 DOSBox)
 

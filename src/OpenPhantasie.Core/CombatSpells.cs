@@ -243,6 +243,8 @@ public static class CombatSpells
         if (nonDead < party.Rules.ElementalRulesOrDefault.SummonMembers)
             return false; // I: six non-DEAD (D-033); III (root 0xc912): no member count, one living caster is enough
         encounter.AddSummonedMember(elemental);
+        if (encounter.Rules.Is(RuleOptionRegistry.P2MonsterSpellTarget, "st"))
+            party.DosLiving.Summoned(); // ST 0x840a..0x841e
         return true;
     }
 

@@ -141,6 +141,128 @@ public class P4DungeonScreenTests
         Assert.Equal(P4ScreenRequest.Title, t.HandleKeys([Keys.Y]));
     }
 
+    /// <summary><c>_syscon</c>'s D (<c>_timelag(0)</c>, contr 1) and B (<c>_acsound</c>, <c>_acswitch</c>).</summary>
+    [OriginalDataFact]
+    public void System_DisplaySpeedIsKeptInTheSave_AndTheSoundSwitchTurnsTheSetting()
+    {
+        var s = new P4DungeonScreen(P4Preview.StartInTown(2, GameOptions.ForPreset(GameId.P4)));
+        for (var i = 0; i < 5 && s.SystemPage is null; i++)
+            s.HandleKeys([Keys.Space, Keys.S]);
+        Assert.Equal(P4SystemPage.Menu, s.SystemPage);
+        s.HandleKeys([Keys.D]);
+        Assert.Contains(s.BoxLines(), l => l.Text.StartsWith(">", StringComparison.Ordinal) && l.Text.EndsWith("5", StringComparison.Ordinal));
+        s.HandleKeys([Keys.D, Keys.D, Keys.Space]);
+        Assert.Equal((7, 5), (s.Game.Party.MessageSpeed, s.Game.Party.CombatMessageSpeed));
+        Assert.Equal(7, P4PartySnapshot.From(s.Game.Party).ToParty().MessageSpeed);
+        s.HandleKeys([Keys.D, Keys.D, Keys.Back]);
+        Assert.Equal(7, s.Game.Party.MessageSpeed);
+        s.HandleKeys([Keys.B]);
+        Assert.Equal(P4ScreenRequest.SoundSwitch, s.HandleKeys([Keys.E]));
+        s.SoundOn = false; // the shell's part
+        Assert.Contains(s.BoxLines(), l => l.Text == "Sound effects OFF now.");
+        s.HandleKeys([Keys.Space]);
+        Assert.Equal(P4SystemPage.Sound, s.SystemPage);
+        s.HandleKeys([Keys.Space]);
+        Assert.Equal(P4SystemPage.Menu, s.SystemPage);
+    }
+
+    /// <summary>P4.X's <c>NTA</c>: <c>_town_anim</c> stops the street and four buildings, not the title, the Mystic or the endings.</summary>
+    [Theory]
+    [InlineData("p4.street.0", true)]
+    [InlineData("p4.guild", true)]
+    [InlineData("p4.inn", true)]
+    [InlineData("p4.bank", true)]
+    [InlineData("p4.shipwright", true)]
+    [InlineData("p4.mystic", false)]
+    [InlineData("p4.ending.street", false)]
+    public void Nta_StopsTheTownsAnimations(string scene, bool stopped) =>
+        Assert.Equal(stopped, P4DungeonScreen.IsTownAnimation(scene));
+
+    /// <summary><c>_ot_open</c> / <c>_oscroll</c>: each map's plane in the title, two message lines, more over the close-up's grey.</summary>
+    [OriginalDataFact]
+    public void OutdoorWindow_NamesThePlane_AndHoldsTheMessage()
+    {
+        var view = GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P4)).Find("x68000")!.OutdoorView!;
+        Assert.Equal("Material Plane -Scandor Area-", GameText.S(view.TitleOf(9)));
+        Assert.Equal("Astral Plane", GameText.S(view.TitleOf(20)));
+        Assert.Equal(["Netherworld Level 5", "Netherworld Level 6", "Netherworld Level 7", "Netherworld Level 8", "Netherworld"],
+            new[] { 17, 21, 23, 22, 16 }.Select(m => GameText.S(view.TitleOf(m))));
+        static int Width(string t) => 8 * t.Length; // 35 characters a line
+        Assert.Equal(["Grassland"], P4DungeonScreen.OutdoorMessageRows(view, ["", "Grassland"], true, Width));
+        var three = new[] { new string('a', 30), new string('b', 30), new string('c', 30) };
+        Assert.Null(P4DungeonScreen.OutdoorMessageRows(view, three, true, Width));
+        Assert.Equal(three, P4DungeonScreen.OutdoorMessageRows(view, three, false, Width));
+        Assert.Null(P4DungeonScreen.OutdoorMessageRows(view, [.. three, .. three], false, Width)); // then the text column
+    }
+
+    [OriginalDataFact]
+    public void DisplaySpeed_InAFight_IsKeptBySpace_AndLeftByBackspace()
+    {
+        var s = new P4DungeonScreen(Synthetic(true, 0x22, 0x23, 0x01, 0x00));
+        Assert.NotNull(s.Game.Battle);
+        s.HandleKeys([Keys.D]);
+        Assert.Contains(s.BoxLines(), l => l.Text == GameText.S("p4x.0x43f4c"));
+        s.HandleKeys([Keys.D]);
+        s.HandleKeys([Keys.Space]);
+        Assert.Equal(6, s.Game.Party.CombatMessageSpeed);
+        for (var i = 0; i < 7; i++) // the options' last line, by the cursor
+            s.HandleKeys([Keys.Down]);
+        s.HandleKeys([Keys.Enter]);
+        for (var i = 0; i < 5; i++) // past 10 comes 0
+            s.HandleKeys([Keys.D]);
+        s.HandleKeys([Keys.Enter]);
+        Assert.Equal(0, s.Game.Party.CombatMessageSpeed);
+        s.HandleKeys([Keys.D, Keys.D, Keys.Back]);
+        Assert.Equal(0, s.Game.Party.CombatMessageSpeed);
+        s.HandleKeys([Keys.F]);
+        Assert.NotEqual(P4BattlePrompt.Options, s.Game.Battle!.Prompt);
+    }
+
+    /// <summary>combat.md section 16.11: a fight's steps are shown in their own time; a key only shows their end.</summary>
+    [OriginalDataFact]
+    public void ARound_PlaysInItsTime_AndAKeyShowsItsEnd()
+    {
+        var s = new P4DungeonScreen(Synthetic(true, 0x22, 0x23, 0x01, 0x00))
+        {
+            Assets = new AssetCatalog(null!, GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P4)).Find("x68000")),
+        };
+        var b = s.Game.Battle!;
+        s.Tick(16);
+        s.HandleKeys([Keys.F, Keys.LeftShift]); // "... went to face the monsters...": opened 415 ms, waited 328, closed 322
+        s.Tick(16);
+        Assert.Equal(P4BattlePrompt.Order, b.Prompt);
+        Assert.True(s.RoundHolds);
+        Assert.Null(s.RoundFrame!.Message);
+        Assert.DoesNotContain(s.BoxLines(), l => l.Text.Contains(b.Current!.Member.Name, StringComparison.Ordinal));
+        s.Tick(410);
+        Assert.Single(s.RoundFrame!.Message!);
+        s.Tick(630);
+        Assert.True(s.RoundHolds);
+        s.Tick(20);
+        Assert.False(s.RoundHolds);
+
+        var first = b.Current!;
+        s.HandleKeys([Keys.Up]);
+        s.Tick(16);
+        Assert.NotNull(s.RoundFrame);
+        Assert.False(s.RoundHolds); // his own step holds nothing: the next key counts
+        s.HandleKeys([Keys.P]);
+        Assert.NotSame(first, b.Current);
+        while (b.Prompt == P4BattlePrompt.Order)
+            s.HandleKeys([Keys.P]);
+        var noted = s.Game.Party.Sounds.Sequence;
+        s.Tick(16);
+        Assert.True(s.RoundHolds);
+        var due = s.SoundsThrough(noted);
+        Assert.True(due <= noted);
+        var prompt = b.Prompt;
+        var round = b.Round;
+        s.HandleKeys([Keys.R]);
+        Assert.False(s.RoundHolds);
+        Assert.Equal((prompt, round), (b.Prompt, b.Round));
+        Assert.Equal(noted, s.SoundsThrough(noted));
+    }
+
     [OriginalDataFact]
     public void AFight_RunsOnTheBattleField_AndKeysPlayIt()
     {
@@ -186,18 +308,21 @@ public class P4DungeonScreenTests
         m.Member.Mp = 10;
         s.HandleKeys([Keys.C]);
         var heads = b.SpellPageHeads.Select(h => P4DungeonScreen.HeadText(GameText.S(h))).ToList();
-        Assert.Equal("Non-combat", heads[0]); // the original's "1 :" dropped: the column has its own digits
+        Assert.Equal("Non-combat", heads[0]); // the original's "1 :" written as the lines' own key
         Assert.Contains(s.BoxLines(), l => l.Text.EndsWith(heads[0], StringComparison.Ordinal));
-        Assert.Contains(s.BoxLines(), l => l.Text.TrimStart('>', ' ').StartsWith("7 ", StringComparison.Ordinal) && l.Text.EndsWith(heads[5],
-            StringComparison.Ordinal)); // one spell, five pages, then Quit on 7
-        s.HandleKeys([Keys.D7]); // Quit: back to the orders
+        Assert.Contains(s.BoxLines(), l => l.Text.TrimStart('>', ' ').StartsWith("6 ", StringComparison.Ordinal) && l.Text.EndsWith(heads[5],
+            StringComparison.Ordinal)); // five pages on 1-5, then Quit on 6
+        s.HandleKeys([Keys.D6]); // Quit: back to the orders
         Assert.Same(m, b.Current);
         Assert.DoesNotContain(s.BoxLines(), l => l.Text.EndsWith(heads[5], StringComparison.Ordinal));
         s.HandleKeys([Keys.C]);
-        s.HandleKeys([Keys.D6]); // head 5 = page 4
-        Assert.Contains(s.BoxLines(), l => l.Text.TrimStart('>', ' ').StartsWith("2 ", StringComparison.Ordinal)
-            && l.Text.EndsWith(heads[0], StringComparison.Ordinal)); // page 4 holds one castable spell too
-        s.HandleKeys([Keys.D1]); // *Arrow Flame 1: no target
+        s.HandleKeys([Keys.D5]); // page 4
+        Assert.Contains(s.BoxLines(), l => l.Text.TrimStart('>', ' ').StartsWith("1 ", StringComparison.Ordinal)
+            && l.Text.EndsWith(heads[0], StringComparison.Ordinal)); // the digits stay the pages'
+        s.HandleKeys([Keys.A]); // Speed 1, not known: nothing
+        s.HandleKeys([Keys.D9]);
+        Assert.True(s.FightSpellListOpen);
+        s.HandleKeys([Keys.E]); // *Arrow Flame 1, the page's fifth: no target
         Assert.Equal((P4ActionKind.Cast, 26), (m.Order.Kind, m.Order.Spell));
     }
 
@@ -222,7 +347,7 @@ public class P4DungeonScreenTests
         s.HandleKeys([Keys.C]);
         s.HandleKeys([Keys.D5]); // head 5 = page 4: the list stays open on its new page
         Assert.True(s.FightSpellListOpen);
-        s.HandleKeys([Keys.D1]); // *Arrow Flame 1: the order is given, the list closes
+        s.HandleKeys([Keys.Enter]); // the cursor's line, *Arrow Flame 1: the order is given, the list closes
         Assert.Equal((P4ActionKind.Cast, 26), (m.Order.Kind, m.Order.Spell));
         Assert.False(s.FightSpellListOpen);
     }

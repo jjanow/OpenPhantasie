@@ -6,7 +6,15 @@
   "phantasie2": {
    "core.p2.plutos_minion": "A MINION OF PLUTO!",
    "core.p2.mystic.score_x": "Score: {0,4}.",
-   "core.p2.amulet_leave": "LEAVE"
+   "core.p2.amulet_leave": "LEAVE",
+   "p2.printout.header": "{0}, LEVEL {1} {2} {3} {4}, FROM {5}",
+   "p2.printout.intelligence": "  INTELLIGENCE {0,3}    HITS      {1,3}/{2,3}",
+   "p2.printout.dexterity": "  DEXTERITY    {0,3}    MAGIC     {1,3}/{2,3}",
+   "p2.printout.charisma": "  CHARISMA     {0,3}    EXPER. {1,10}",
+   "p2.printout.items": "CARRIED:",
+   "p2.printout.weapon": "  WEAPON:  {0,-13}POINTS {1,-2}",
+   "p2.printout.armor": "  ARMOR:   {0,-13}POINTS {1,-2}",
+   "p2.printout.shield": "  SHIELD:  {0,-13}POINTS {1,-2}"
   }
  }
 }

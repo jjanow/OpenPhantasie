@@ -17,9 +17,9 @@ differences file: `DIFFERENCES.md` (I), `DIFFERENCES-II.md` / `-III.md` / `-IV.m
 numbers is set per game (decisions at the end of this file).
 
 **Rules for new code:** nothing may hardwire Phantasie I, Amiga, or English-only text. I must keep playing as it did:
-every existing test stays green and nothing DOS ✅ in `PLAN.md` changes.
+every existing test stays green and nothing DOS ✅ in the scoreboard (`docs/plan/reference.md`) changes.
 
-**Where state lives:** `PLAN.md` owns the open items (section 3, "Phase 09"). This file defines the packages and what
+**Where state lives:** `docs/plan/backlog.md` owns the open items ("Phase 09"). This file defines the packages and what
 each built, with pointers to the specs.
 
 ---
@@ -55,25 +55,30 @@ feature) and transfer rules: `09-trilogy-matrix.md`, with page citations in `09-
 
 **Verified:** 181 Xvfb screenshots pixel-identical to the pre-T1 build; saves round-trip byte-identical.
 
-**Left over** (open on `PLAN.md` as "T1 leftovers"; they wait for a need):
-- Space-padded column alignment (`en.json` `{0,8}` formats, `SkillLines` / `CounterLines` `PadRight`, `EquipLine`'s
-  12-char cut) needs pixel tab stops.
-- Fonts are drawn in layout pixels (no per-font pixel scale), and art at layout size (no per-pack placement).
-- The saved stopped-event state is still I's `DungeonScriptResume` (`PendingDungeonScript`,
-  `DungeonSnapshot.ScriptResume`), kept so saves stay byte-identical; it becomes campaign-owned when a campaign needs one.
-- I's world facts are campaign code constants, not data.
-- Elementals, autosave and rename become profile or module flags once a game needs them. (The bank fee is covered by the
-  every-game Guild treasury option, `11-guild-treasury.md`.)
+**Left over**, by point:
+- Space-padded column alignment (`en.json` `{0,8}` formats, `SkillLines` / `CounterLines` `PadRight`): exact as long as the panel
+  font is the fixed 6-px `remaster-5x7`, which every pack of all four games names. Pixel tab stops are needed only by a pack
+  that brings a panel font of another width.
+- Per-font pixel scale: `PixelFont.DrawScaled` (IV X68000 at 1/2). Per-pack art placement: the packs' own layouts and
+  `VirtualScreen.LayoutTransform`.
+- The saved stopped event (`GameSession.PendingStoppedEvent`, `DungeonSnapshot.StoppedEvent`) is the campaign's own type:
+  `DungeonScriptStop` (I, II) or `P3StoppedProgram` (III); `SessionCodec` names it by `kind`.
+- World facts (home town, transport list, town aliases, ocean / Styx, level-bound items, no-treasure monsters, Black Knight
+  level) are data: `world` in each game's `rules.json` (`WorldFacts`, handed to the campaign). Story ids of a game's own
+  scripts stay with its campaign code.
+- Profile flags: elementals are `rules.json` `elementals` (`ElementalRules`); autosave is `p2.autosave` / `p3.autosave`, rename
+  `p1.rename-party` (rule options per game). The bank fee is covered by the every-game Guild treasury option
+  (`11-guild-treasury.md`).
 
 **Guild size per platform** (`RulesProfile.GuildByPlatform`, `guild_by_platform` in rules.json; `null` = `[?]`). The
 remaster plays 22 slots / 21 max (D-002); `ForPlatform(id)` serves the `p1.guild-size` / `p2.guild-size` options and
 DOS import. Phantasie I:
 - **DOS** 22 slots / 22 max `[C]`: GUILD.DAT 22 × 282 bytes, filled to 22 in DOSBox. No DOS manual states a number (the SSI
   US manual is the Apple rulebook's 37; WizardWorks' 21 is in its C64 section).
-- **Amiga** 22 slots `[~]`: `amiga/unpacked/PHANT/guild.dat` is 25 × 282 bytes, records 0–21 plus the three elementals
-  at 22–24 (DOS takes those from TWNS.INT). Fillable max `[?]`.
+- **Amiga** 22 slots / 22 max `[C]` (s231, h5 `+0x1a0e`, h23 `+0x122`): `amiga/unpacked/PHANT/guild.dat` is 25 × 282 bytes, records 0–21 plus the three elementals
+  at 22–24 (DOS takes those from TWNS.INT). 
 - **Apple II** 37 / 37 (rulebook; the sample list numbers the elementals 38–40).
-- **C64** max 21 (C64 supplement: "A maximum of 21 … and not 37 as in the Apple version"). Slots `[?]`.
+- **C64** max 21 (C64 supplement: "A maximum of 21 … and not 37 as in the Apple version"). Slots 21 `[C]` (s231, `TOWNR`).
 - **`[?]`:** Atari 8-bit, Atari ST, Mac, MSX (no number in any readable manual).
 
 ## T2 — Inventory rework (08 P3, the user's top QoL item; built s74)
@@ -83,7 +88,7 @@ III's bow slot), rules option `p1.stash-access` (town / anywhere), Client `Inven
 keyboard, mouse, drag, gamepad) behind the presentation switch `GameSettings.InventoryScreen` (off = I's original).
 Usability per game (`ICampaign.CanUseItem`: I / II id formulas, III `P3TownEntryPayout.CanUse`, bows on
 STR + DEX). No item art: none of I / II / III's originals has item pictures (only IV's X68000, font 2, shown in IV's own
-lists). Left: the follow-ups on `PLAN.md` P3 "Inventory".
+lists). Left: the follow-ups in `docs/plan/backlog.md` P3 "Inventory".
 
 ## T3 — Phantasie II (Atari ST; playable since s81)
 
@@ -95,7 +100,7 @@ RE plan and status: `03b-phantasie2-re.md` (one file for 03b + 04b). Specs and f
 - **Art:** `GameData/phantasie2/graphics/atari-st.json` (default; ST fill patterns as `overworld.pattern.N`, D2-014),
   the ST town screen, defeat scene with the sinking door and ghost row, the ST ending. No map legend: the ST has none.
   Apple II pack `apple2.json` beside it.
-- **Left:** `PLAN.md` "T3 II left" (combat line pacing, sounds, end-of-fight boxes, ending font, all `[~]` / `[?]`).
+- **Left:** `docs/plan/backlog.md` "T3 II" (one timing).
 
 ## T4 — Phantasie III (DOS rules, Amiga art; playable since s83)
 
@@ -107,12 +112,12 @@ RE plan and status: `03c-phantasie3-re.md`. Formats: `reverse-engineering/dos/ph
   endgame and the gods' reward.
 - **Combat:** III's own module `p3.combat-actions` (`P3CombatModule`, `P3RoundResolver`, `P3Fight`): actions, ranks,
   body-part injury both ways, bows and Arrow Flame, parry, Accuracy, monster specials, treasure by Find Item.
-  Body-part injury, bows, Aim and party ranks as modules for the other games are placeholders (`Implemented: false`).
+  As modules for I and II: `17-cross-game-modules.md` (bows are still a placeholder, `Implemented: false`).
 - **Art:** `GameData/phantasie3/graphics/amiga.json`: overworld and planes, dungeon map glyphs (`tile_maps`), monsters,
   portraits, town and title pictures, scrolls, and under the AMIGA SCREENS switch the Amiga's combat field, orders
   screen, Bank / Trade / spell / heal windows and menu bar. Also `dos-cga.json` (DOS CGA, never the default;
   `03c-phantasie3-re.md`) and `apple2.json`.
-- **Left:** `PLAN.md` "T4 III leftovers", "T4 III art left" and "T4 III RE left".
+- **Left:** `docs/plan/backlog.md` "T4 III leftovers", "T4 III art left" and "T4 III RE left".
 
 ## T5 — One game, four titles
 
@@ -123,14 +128,16 @@ RE plan and status: `03c-phantasie3-re.md`. Formats: `reverse-engineering/dos/ph
 - **Party transfer** (spec `transfer.md`; IV side `ancestry.md` sections 8.2–8.4 and 13): I → II, II → I,
   I / II → III (`p3.transfer-*`), III → IV Hall of Glory, and three IV options off in every preset:
   III → IV Guild join `p4.transfer-join`, I / II into IV's Hall `p4.transfer-games`, lineage at creation in I–III
-  `p4.lineage` (base races only). Left: the `[~]` / `[?]` list on `PLAN.md` "T5 party transfer".
-- **Cross-game modules:** built: `p2.rock-throwing`, `p4.lineage`. Not built: III's body-part injury, bows, Aim and
-  party ranks for the other games. Monster data for them (decided): injury gives every monster the six areas (III:
+  `p4.lineage` (base races only). Every transfer row is settled (s231, `ancestry.md` sections 14–15).
+- **Cross-game modules:** built: `p2.rock-throwing`, `p4.lineage`, and for I and II III's `p3.party-ranks`,
+  `p3.body-part-injury` and `p3.aim` (`17-cross-game-modules.md`). Not built: III's bows for the other games. Monster data for them (decided): injury gives every monster the six areas (III:
   "every character and monster"); height from III's records for monsters III shares by name, else the closest III
   monster, else normal. Rock throwing needs only a Toss Rock skill for I characters, set as II's transfer does (GUILD
   field 42 `[~]`).
 - **Graphics option:** per game, any platform pack that is present. The CGA pack for I is opt-in and
-  draws only what it maps: per-cell overworld / dungeon and the town crop are not drawn.
+  has DOS's own art only (no monsters or portraits: DOS shows none). Its overworld and dungeon are drawn cell by cell
+  (`Game1.CellMaps.cs`, rule in `map-tile-graphics.md`), beside the party or on F2 as DOS's full screen; the town
+  street is DOS's whole picture.
 
 ## T6 — Phantasie IV: The Birth of Heroes (X68000 rules and art; playable since s106)
 
@@ -161,7 +168,7 @@ specs in its `logic-specs/`.
   figures (`_hpix`), the window-34 lists (spell list, Transportation, creation), item icons (font 2), `_ewait` / typed
   prompts / `_numin` / shipwright window / hover look, Welcome!, the title's `_disk(0)` panel, `_sklup`'s level-up
   window, the combat spell list (`_getmagic(member, 0)`), the sound effects (`VDATA`, MSM6258 ADPCM, FORMAT 6.13).
-  Left: `[~]`s only (`PLAN.md`).
+  Left: `[~]`s only (`docs/plan/backlog.md`).
 
 ---
 

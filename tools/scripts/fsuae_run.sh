@@ -14,6 +14,7 @@
 # F12+D or a breakpoint enters it; fsuae_bp_watch.py answers the stops), held open that long.
 set -euo pipefail
 work=$(realpath "$1"); disp=$2; adf=$3; shift 3
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/rig_guard.sh" || exit 1; rig_guard "$disp"
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 rom=${KICKSTART:-$repo/reverse-engineering/amiga/original-images/kickstart/kick34005.A500}
 [[ -f $rom ]] || { echo "Kickstart ROM not found: $rom" >&2; exit 1; }

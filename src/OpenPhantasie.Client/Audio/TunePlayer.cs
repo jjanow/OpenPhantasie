@@ -23,8 +23,10 @@ public sealed class TunePlayer : IDisposable
         _out = output;
     }
 
-    /// <summary>True while the tune still has sound queued or to render.</summary>
-    public bool Playing => _out is not null && (!_tune.Finished || _out.PendingBufferCount > 0);
+    /// <summary>True while the tune still has sound queued or to render; a Dosound script's ring after its end
+    /// (<see cref="TuneRenderer.ScriptLength"/>) sounds on but no longer counts, as Dosound(-1) reports it.</summary>
+    public bool Playing => _out is not null && (!_tune.Finished || _out.PendingBufferCount > 0)
+        && (_tune.ScriptLength == _tune.Length || _tune.Position - _out.PendingBufferCount * ChunkFrames < _tune.ScriptLength);
 
     public static TunePlayer? TryStart(TuneRenderer tune)
     {

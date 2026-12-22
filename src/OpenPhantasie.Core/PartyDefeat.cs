@@ -50,8 +50,9 @@ public static class PartyDefeat
     /// resurrect test only when level &gt; 2; one more for UNDEAD when that test is reached. <c>rand</c> = 0..32767.
     /// </summary>
     /// <param name="keepFoundItems">Phantasie II (ST <c>0x12678</c>): only the XP pool and the found gold are cleared.</param>
+    /// <param name="elementalStays">Phantasie II (<see cref="ElementalRules.StaysLoaded"/>): the elemental stays loaded.</param>
     public static PartyDefeatResult Resolve(Party party, GuildRoster roster, LootSack sack, IDosRandomSource rng,
-        bool keepFoundItems = false)
+        bool keepFoundItems = false, bool elementalStays = false)
     {
         ArgumentNullException.ThrowIfNull(party);
         ArgumentNullException.ThrowIfNull(roster);
@@ -66,8 +67,10 @@ public static class PartyDefeat
         };
 
         // partySize 7 -> 6, then slot 7 removed (0x1bae(0x624c)): the summoned/loaded elemental is gone.
+        // II (ST 0x12680) only cuts it off the party: record 6 stays loaded.
         party.DismissElemental();
-        party.Elemental = null;
+        if (!elementalStays)
+            party.Elemental = null;
 
         var fates = new List<(Character, DefeatFate)>();
         foreach (var m in party.Members.ToList())
@@ -126,7 +129,7 @@ public static class PartyDefeat
     /// <summary>Revive helper OV1 <c>0x16b</c>: status OK, bank <c>@262 &amp;= 0xff</c>, HP := max.</summary>
     private static void Revive(Character m)
     {
-        m.Status = CharacterStatus.Ok;
+        P3BodyInjuryModule.Raise(m);
         m.GoldInBank &= 0xff;
         m.HpCur = m.HpMax;
     }

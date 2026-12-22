@@ -449,6 +449,13 @@ public static class RuleOptionRegistry
     /// <summary>D2-043 (I's D-053 again): the end of combat shows and pools the totals (<c>manual</c>) or the ST's `core.combat.each_survivor_gets` shares (<c>st</c>).</summary>
     public static readonly RuleOptionDescriptor P2CombatShares = ManualOrSt("p2.combat-shares", "D2-043");
 
+    /// <summary>
+    /// D-033 on the ST (s231; the manual names no rule): a monster spell that hits one member picks over every living member
+    /// (<c>manual</c>) or reads the ST's living list at its word (<c>st</c>, <c>0x9310</c>, <see cref="Party.DosLiving"/>): the index
+    /// rule until the round's first monster attack, a roll of 0–100, SUMMON writing its list entry.
+    /// </summary>
+    public static readonly RuleOptionDescriptor P2MonsterSpellTarget = ManualOrSt("p2.monster-spell-target", "D-033");
+
     /// <summary>D2-040 (I's D-055 again): a path step costs 30 (<c>manual</c>) or the ST's 60, as water (<c>st</c>).</summary>
     public static readonly RuleOptionDescriptor P2PathTime = ManualOrSt("p2.path-time", "D2-040");
 
@@ -538,8 +545,8 @@ public static class RuleOptionRegistry
     /// <summary>
     /// Guild ▸ Purge of a character in the party with an elemental loaded (D3-040): <c>game</c> (the game's own,
     /// <see cref="ElementalRules.Purge"/>: I purged and the elemental unloaded, OV1 <c>0x2489</c>; II purged and the elemental
-    /// stays, ST <c>0xd68a</c> (s172); III by the preset, user s172: <c>as-drop</c> under Manual / Remaster / Custom,
-    /// <c>refused</c> under the Original preset), <c>phantasie-i</c> (unloaded), <c>as-drop</c> (III's manual, D3-040: what
+    /// stays, ST <c>0xd68a</c> (s172); III by the preset, user s172: <c>as-drop</c> under Manual / Remaster,
+    /// <c>refused</c> under the Original preset; Custom keeps the side of the preset it was changed from), <c>phantasie-i</c> (unloaded), <c>as-drop</c> (III's manual, D3-040: what
     /// this save's Drop does, <see cref="ElementalDrop"/>) or <c>refused</c> (DOS III: a party member is not purged; Drop
     /// first). III's former <c>p3.purge</c> is folded in here (s172).
     /// </summary>
@@ -560,6 +567,7 @@ public static class RuleOptionRegistry
         P2TrainingCost, P2HitDice, P2WizardResurrection, P2AutoSave,
         P2GoldCap, P2GuildSize, P2Lifespans, P2DispellUndead, P2Fear, P2FearBosses,
         P2TransportList, P2InnDead, P2TownInnTime, P2InnMagicCap, P2WildernessInnTime, P2PathTime, P2DungeonMapNo, P2CombatShares,
+        P2MonsterSpellTarget,
         .. P3RuleOptions.All, // Phantasie III (T4), its own class so its fields are set before this list reads them
         .. P4RuleOptions.All, // Phantasie IV (T6), the same way
         ElementalLoad, ElementalDrop, ElementalPurge, // I, II and III (EveryGame, Games)
@@ -586,10 +594,11 @@ public sealed class GameOptions
 
     private GameOptions(
         GameId game, OptionPreset preset, IReadOnlyList<RuleOptionDescriptor> options,
-        Dictionary<string, string> values, IReadOnlyList<string> modules)
+        Dictionary<string, string> values, IReadOnlyList<string> modules, OptionPreset basePreset = OptionPreset.Manual)
     {
         Game = game;
         Preset = preset;
+        BasePreset = preset == OptionPreset.Custom ? basePreset : preset;
         _options = options;
         _values = values;
         Modules = modules;
@@ -601,6 +610,13 @@ public sealed class GameOptions
     public static GameOptions ManualPhantasieI { get; } = ForPreset(GameId.P1);
 
     public OptionPreset Preset { get; }
+
+    /// <summary>
+    /// The named preset these rules come from: <see cref="Preset"/>, or for Custom the preset that was changed (manual when
+    /// none is known). A <c>game</c> value that reads the preset keeps its side when another option is changed (D3-040:
+    /// <see cref="ElementalGuildRules.PurgeRule"/>).
+    /// </summary>
+    public OptionPreset BasePreset { get; }
 
     /// <summary>The game's rules options, in menu order.</summary>
     public IReadOnlyList<RuleOptionDescriptor> Options => _options;
@@ -629,9 +645,12 @@ public sealed class GameOptions
     /// </summary>
     public static GameOptions Restore(
         GameId game, string? preset, IReadOnlyDictionary<string, string>? values, IEnumerable<string>? modules,
-        IReadOnlyList<RuleOptionDescriptor>? options = null)
+        IReadOnlyList<RuleOptionDescriptor>? options = null, string? basePreset = null)
     {
         OptionPresetExtensions.TryParse(preset, out var p);
+        OptionPresetExtensions.TryParse(basePreset, out var from);
+        if (p != OptionPreset.Custom || from == OptionPreset.Custom)
+            from = p == OptionPreset.Custom ? OptionPreset.Manual : p;
         var restored = ForPreset(game, p, options);
         var merged = new Dictionary<string, string>(restored._values, StringComparer.Ordinal);
         foreach (var d in restored._options)
@@ -642,9 +661,10 @@ public sealed class GameOptions
             : FeatureModuleRegistry.All
                 .Where(d => d.Implemented && !d.CrossGame && d.IsDefaultIn(game)
                     || d.IsOptionalIn(game) && modules.Contains(d.Id, StringComparer.Ordinal))
+                .Where(d => d.Needs is null || modules.Contains(d.Needs, StringComparer.Ordinal))
                 .Select(d => d.Id)
                 .ToArray();
-        var result = new GameOptions(game, p, restored._options, merged, on);
+        var result = new GameOptions(game, p, restored._options, merged, on, from);
         // A stored Custom stays Custom (the player picked it); a named preset that no longer fits its values is re-matched.
         return p == OptionPreset.Custom || result.Matches(p) ? result : result.MatchingOrCustom();
     }
@@ -664,7 +684,10 @@ public sealed class GameOptions
         return Rebuilt(values, Modules, Preset);
     }
 
-    /// <summary>These rules with feature module <paramref name="id"/> on or off. A placeholder can't be switched on.</summary>
+    /// <summary>
+    /// These rules with feature module <paramref name="id"/> on or off. A placeholder can't be switched on. A module another
+    /// one needs comes on with it, and takes it along when switched off (<see cref="FeatureModuleDescriptor.Needs"/>).
+    /// </summary>
     public GameOptions WithModule(string id, bool on)
     {
         var d = FeatureModuleRegistry.Find(id) ?? throw new ArgumentException($"Unknown feature module '{id}'.", nameof(id));
@@ -677,6 +700,8 @@ public sealed class GameOptions
         var set = new HashSet<string>(Modules, StringComparer.Ordinal);
         if (on) set.Add(id);
         else set.Remove(id);
+        if (on && d.Needs is { } needs) set.Add(needs);
+        if (!on) set.RemoveWhere(m => FeatureModuleRegistry.Find(m)?.Needs == id);
         var modules = FeatureModuleRegistry.All.Where(m => set.Contains(m.Id)).Select(m => m.Id).ToArray();
         return Rebuilt(_values, modules, Preset);
     }
@@ -687,7 +712,7 @@ public sealed class GameOptions
     /// </summary>
     public GameOptions WithPreset(OptionPreset preset) =>
         preset == OptionPreset.Custom
-            ? new GameOptions(Game, preset, _options, _values, Modules)
+            ? new GameOptions(Game, preset, _options, _values, Modules, BasePreset)
             : ForPreset(Game, preset, _options);
 
     /// <summary>True when these values and modules are exactly what <paramref name="preset"/> gives.</summary>
@@ -697,10 +722,10 @@ public sealed class GameOptions
         && Modules.SequenceEqual(DefaultModules(Game));
 
     /// <summary>The feature module set these rules switch on.</summary>
-    public FeatureModuleSet CreateModules()
+    public FeatureModuleSet CreateModules(InjuryTables? injury = null)
     {
         var defaults = DefaultModules(Game);
-        return FeatureModuleSet.ForGame(Game, Modules, defaults.Except(Modules));
+        return FeatureModuleSet.ForGame(Game, Modules, defaults.Except(Modules), injury);
     }
 
     /// <summary>D-032 (<see cref="RuleOptionRegistry.ElementalPrep"/>); I's rule, the manual's value elsewhere.</summary>
@@ -842,6 +867,10 @@ public sealed class GameOptions
     public bool WildernessInnTravelTime =>
         IsDos(RuleOptionRegistry.WildernessInnTime) || Is(RuleOptionRegistry.P2WildernessInnTime, "st");
 
+    /// <summary>Monster spells 1–4 read the original's living list (D-033 <c>dos</c> / <c>p2.monster-spell-target</c> <c>st</c>).</summary>
+    public bool OriginalMonsterSpellTarget =>
+        IsDos(RuleOptionRegistry.MonsterSpellTarget) || Is(RuleOptionRegistry.P2MonsterSpellTarget, "st");
+
     /// <summary>The end of combat pays the original per-survivor shares (D-053 <c>dos</c> / D2-043 <c>st</c>), not the manual's totals.</summary>
     public bool SurvivorShares => IsDos(RuleOptionRegistry.CombatShares) || Is(RuleOptionRegistry.P2CombatShares, "st");
 
@@ -885,7 +914,7 @@ public sealed class GameOptions
     /// <summary>The current preset while the values still match it, else the first preset that matches, else Custom.</summary>
     private GameOptions Rebuilt(Dictionary<string, string> values, IReadOnlyList<string> modules, OptionPreset keepPreset)
     {
-        var next = new GameOptions(Game, keepPreset, _options, values, modules);
+        var next = new GameOptions(Game, keepPreset, _options, values, modules, BasePreset);
         return keepPreset != OptionPreset.Custom && next.Matches(keepPreset) ? next : next.MatchingOrCustom();
     }
 
@@ -894,7 +923,7 @@ public sealed class GameOptions
         foreach (var p in new[] { OptionPreset.Manual, OptionPreset.Dos, OptionPreset.Remaster })
             if (Matches(p))
                 return new GameOptions(Game, p, _options, _values, Modules);
-        return new GameOptions(Game, OptionPreset.Custom, _options, _values, Modules);
+        return new GameOptions(Game, OptionPreset.Custom, _options, _values, Modules, BasePreset);
     }
 
     private static string[] DefaultModules(GameId game) =>

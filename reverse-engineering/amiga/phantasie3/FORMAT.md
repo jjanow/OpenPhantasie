@@ -356,6 +356,12 @@ comes from its map byte (`0x1e750`); out-of-range glyphs become 51; the party is
 | any other | 50 (floor) |
 | party | 51 (red cross) |
 
+**Width `[C]` static:** the loops run columns 0–23 and rows 0–29 with no scrolling (`0x1e4d2`, `0x1e4de`), so the whole level is on
+screen at x 0–191, y 17–166. **Built:** `Game1.DrawTileDungeon` shows all 24 columns
+and 30 rows at x 0–191, y 14–163 (the remaster's content area); the member cards and the command list take x 193–319
+(`UiOverlays.FieldPartyAreaBeside`: three cards a row sharing their edges, portraits full size), and the overview box is gone
+there, since the view is the whole level.
+
 Glyph 45 and 53 are loaded but not drawn by this routine. Dungeon palette: `dng.csh`'s (`0x244de`, saved at `0x74ee`).
 `D/dng<a..k>.dat` (4352 B) are the factory dungeon records: their first 4224 B equal DOS `DNGS.DAT` records 0–10, the
 rest is zero. `D/DNP<A..K>` are the played copies, `D/DNG<A..K>` (90 B) the seen bitmaps.
@@ -759,8 +765,8 @@ every fight `0x2437e` holds the map palette (8.4 "Button palette").
   `UiOverlays.DrawMessageWindow` on the orders screen (`CombatPresenter.AmigaMessageShown`: the next key, Esc included,
   or OK only closes it), watched on Xvfb (`parity/shots/p3-remaster-window7-knows-no-spells.png`). The other 77
   callers: the caller table below. The text is topaz 8 (the shot's "[original text]" equals the
-  ROM glyphs, 1664 of 1664 pixels); pack `keep_windows.message.font` = `amiga-topaz-8`. Not built: Resurrection on a living target ("This character is not
-  dead.", Core's Resurrection order has no target). Watched
+  ROM glyphs, 1664 of 1664 pixels); pack `keep_windows.message.font` = `amiga-topaz-8`. Resurrection on a living target says "This character is not
+  dead." here too. Watched
   on Xvfb (`:79`): a level-12 Priest's two pages, MORE, Healing III → the heal window, cursor, a row press, CANCEL →
   Thrusts (R1).
 - **Window 7's callers (`[C]` static).** All 78 `jsr 0xaaac` in the flat image, the text resolved from the push
@@ -770,13 +776,13 @@ every fight `0x2437e` holds the map palette (8.4 "Button palette").
   |---|---|---|
   | `0x8074` inn | `0x8264` "The party cannot afford the stay here." | `core.p3.cannot_afford_stay`: window 7 (the remaster's test party rests with I's inn, so not seen live) |
   | `0x83e0` the keys outside the towns, Cast / Use (callers the overworld loop `0x7d20` and the dungeon `0x1c024`, 8.9) | `0x84ba` "…unable to do this.", `0x84e0` "…knows no spells.", `0x8576` "…not carrying anything." | "…knows no spells." = `cast.x_knows_no_spells` (the remaster's Cast when the caster knows no spell at all; III's table: S443): window 7, here and in town (`0xb8aa`); the other two have no fixed remaster line (the remaster's dead caster / its potion list) `[~]` |
-  | `0xb1cc` town / guild menu dispatch (read key by key, below) | "[original text]" (`0xb274`, `0xb57e`, `0xb7f6`, `0xbb46`), "The party is fully assembled." (`0xb2e2`) / "You can only add an elemental." (`0xb2f2`), the two picked by the word `0x240e2` (its meaning not read `[~]`), "[original text]" (13 places), "…unable to do this." (`0xb42a`, `0xb67e`, `0xb8ba`, `0xb976`), "The local armoury is out of stock." (`0xb44c`), "[original text]" (`0xb4b6`, New), "[original text]" (`0xb524`), "[original text]" (`0xb54a`), "You cannot rename an Elemental." (`0xb742`), "…knows no spells." (`0xb8aa`), "…not carrying anything." (`0xb9fa`, `0xba7c`), "You cannot examine an Elemental." (`0xbb34`) | window 7: `core.guild.cannot_purge_party_member`, `core.guild.roster_full`, `guild.roster_empty` (Add), the empty-party lines of Drop / Learn / Training (III's table: "[original text]"), `core.p3.cannot_train` (S417); the rest: the remaster's lists leave the refused rows out, no fixed equivalent `[~]` |
+  | `0xb1cc` town / guild menu dispatch (read key by key, below) | "[original text]" (`0xb274`, `0xb57e`, `0xb7f6`, `0xbb46`), "[original text]" (`0xb2e2`) / "You can only add an elemental." (`0xb2f2`), the two picked by the word `0x240e2` (= an elemental is in the party, below), "[original text]" (13 places), "…unable to do this." (`0xb42a`, `0xb67e`, `0xb8ba`, `0xb976`), "The local armoury is out of stock." (`0xb44c`), "[original text]" (`0xb4b6`, New), "[original text]" (`0xb524`), "[original text]" (`0xb54a`), "You cannot rename an Elemental." (`0xb742`), "…knows no spells." (`0xb8aa`), "…not carrying anything." (`0xb9fa`, `0xba7c`), "You cannot examine an Elemental." (`0xbb34`) | window 7: `core.guild.cannot_purge_party_member`, `core.guild.roster_full`, `guild.roster_empty` (Add), the empty-party lines of Drop / Learn / Training (III's table: "[original text]"), `core.p3.cannot_train` (S417); the rest: the remaster's lists leave the refused rows out, no fixed equivalent `[~]` |
   | `0xd100` guild Add | `0xd12a` "[original text]" (an elemental with no member), `0xd15a` "[original text]", `0xd180` "[original text]", `0xd210` "[original text]" | `core.guild.party_not_assembled`, `.elemental_already_joined`, `.already_in_party`, `.party_is_full`: window 7 (the remaster's Add list hides these rows, so rarely reached) |
   | `0xd684` View Party (the town's V, `0xb6d4`; Examine is `0xd796`) | `0xd6c2` "You cannot examine an elemental." | none |
   | `0xde0c` Training | `0xe36c` "This character is at maximum level." | none: the dispatch's T tests only the status and the class (`0xb92a`…); DOS guild_menu item 1 refuses level ≥ 21 with S417 "[original text]" (root `0xad25`), Core's rule, so `core.p3.cannot_train` reads S417 and this Amiga line has no remaster moment `[~]` |
-  | `0xec76` Use Item | `0xefe6` "…unable to do this.", `0xf13a` "This character's health improves.", `0xf1dc` "This character's magic restores." | none: the remaster's item lines are I's `[~]`; the dispatch's "…not carrying anything." (`0xba7c`, U by a member with no item; DOS root `0x8cc6` S416) = `useitem.x_carries_nothing` in III's table: window 7 (the remaster tests carried and worn items; whether `+0x26` counts worn ones not read `[~]`) |
+  | `0xec76` Use Item | `0xefe6` "…unable to do this.", `0xf13a` "[original text]", `0xf1dc` "[original text]" | `core.p3.cannot_train` (the same text: a Dead target, the potion is kept), `core.p3.potion_health_improves`, `core.p3.potion_magic_restores` (`P3Spells.UsePotion`); the dispatch's "…not carrying anything." (`0xba7c`, U by a member with no item; DOS root `0x8cc6` S416) = `useitem.x_carries_nothing` in III's table: window 7 (`+0x26` counts the carried list, and **worn items stay in that list** `[C]`: the kit is 4 items carried and worn, DOS `FORMAT.md` section 5, and every record of the played save agrees. So the test is "carried list empty"; a worn id left behind by Trade is not counted. Built: `UseItemDialog.Rows` lists each carried item once in III, the worn ones marked, the bow too) |
   | `0xf2c0` Trade | `0xf5be` "[original text]" | `core.p3.cant_carry_anymore`: window 7 |
-  | `0xf770` Cast outside a fight (`[C]` static, the routine at `0xf8f6`: MP < 1 → too low; the list `0xf770`; cost > MP → too low; ids 1–4 → `0xfcbe`; 44 → a target (status > 0 → not dead, else raised and "restored"); 54 outside a town or 52 in a town → "cannot cast this here"; 54 to the same town → "already in this town"; every other id → "cannot cast this here") | `0xf950` / `0xf9a0` "…magic is too low!", `0xfa08` "This character is not dead.", `0xfa22` "This character's life is restored.", `0xfa4c` / `0xfb02` / `0xfb1e` "[original text]", `0xfa7a` "The party is already in this town." | III's table says Core's out-of-fight refusals in these words, all window 7: `core.magic.not_enough_mp` = S484 "[original text]", `core.magic.cant_cast_here` and `.only_in_combat` = S434 "[original text]" (the remaster's list leaves most refused spells out, so rarely reached); "not dead" / "restored" / "already in this town": no remaster equivalent (Resurrection's target, Transportation's town pick) `[~]`. The order is built: III's Cast refuses "…magic is too low!" with current magic < 1 right after the caster pick (before the list) and with the picked spell's cost above the magic before the heal target (`SpellCaster.OutOfCombatMagicRefusal`, `CastDialog`; the routine's code starts at `0xf8f8`, its callers `0x84c4` / `0xb8aa` refuse "knows no spells" first). DOS III's `cast_spell_noncombat` root `0x8e50` has the same order (`0x8e9c` magic < 1, the list `0x90d9`, `0x8eeb` the cost, then `0x194d` the target), so no DOS ↔ Amiga difference; I / II keep theirs |
+  | `0xf770` Cast outside a fight (`[C]` static, the routine at `0xf8f6`: MP < 1 → too low; the list `0xf770`; cost > MP → too low; ids 1–4 → `0xfcbe`; 44 → a target (status > 0 → not dead, else raised and "restored"); 54 outside a town or 52 in a town → "cannot cast this here"; 54 to the same town → "already in this town"; every other id → "cannot cast this here") | `0xf950` / `0xf9a0` "…magic is too low!", `0xfa08` "[original text]", `0xfa22` "[original text]", `0xfa4c` / `0xfb02` / `0xfb1e` "[original text]", `0xfa7a` "[original text]" | III's table says Core's out-of-fight refusals in these words, all window 7: `core.magic.not_enough_mp` = S484 "[original text]", `core.magic.cant_cast_here` and `.only_in_combat` = S434 "[original text]" (the remaster's list leaves most refused spells out, so rarely reached); "not dead" (`core.p3.character_not_dead`), "restored" (`core.p3.life_is_restored`) and "already in this town" (`core.p3.already_in_this_town`) show in window 7 too, seen on Xvfb. The order is built: III's Cast refuses "…magic is too low!" with current magic < 1 right after the caster pick (before the list) and with the picked spell's cost above the magic before the heal target (`SpellCaster.OutOfCombatMagicRefusal`, `CastDialog`; the routine's code starts at `0xf8f8`, its callers `0x84c4` / `0xb8aa` refuse "knows no spells" first). DOS III's `cast_spell_noncombat` root `0x8e50` has the same order (`0x8e9c` magic < 1, the list `0x90d9`, `0x8eeb` the cost, then `0x194d` the target), so no DOS ↔ Amiga difference; I / II keep theirs |
   | `0xfcbe` heal outside a fight | `0xfd42` "[original text]" | Core says it after every out-of-fight III heal (`core.p3.character_health_improves`; DOS root `0x194d` prints the same text at `0x19be` once the target is picked, where I's DOS prints nothing), window 7; watched on Xvfb (`p3-remaster-s163-window7-health-improves.png`) |
   | `0xfed6` Monster Evaluate | `0xff2e` "The approximate level of the monsters\r      within this region is" + the level (`0x1aa40` + 1, × 2, at most 12; the text is copied to a buffer and the level's digits (`0x1d8a`, itoa) written at byte 66, after "is "; DOS root `0x1b02` does the same at `bp − 0xe`) | III's `core.magic.monsters_at_level_x` = that text with the row joined ("… monsters within this region is {0}", the band's one line), window 7 (the level itself is Core's rule, D-056); the text keeps the programs' "\r" and row 2's six blanks (one byte span in both, `en.sources.json`), so window 7 prints row 2 one 8-px row down from the title column with its six blank cells (`UiOverlays.MessageRows`); the remaster's one-line band turns the break into a space (`Game1.OneLine`). Not seen in the Client: the test party knows no Monster Evaluate `[~]` |
   | `0x103f2` Learn Spells | `0x1058a` "[original text]", `0x1068a` "[original text]\r[original text]" | `core.guild.learn_no_more` (III's wording) and `core.guild.learn_cant_afford` (DOS ovl2 `0x1d12` prints the same DS text when the party's gold is below the cost; Core tests the same after the pick, DOS before the list): window 7 |
@@ -793,7 +799,7 @@ every fight `0x2437e` holds the map palette (8.4 "Button palette").
   Window 7 per key: **"[original text]"** when the party is empty (the word `0x240e0` = 0: D, A, I, L, M, V,
   C, T, X; Drop tests `0x240dc` ≤ 0) and, for D, B, G and U, also while the defeat flag `0x2411c` is set; **"The character
   roster is empty."** when the roster word `0x240da` < 4 (Add) or ≤ 3 (Purge, Rename, Examine) (the roster's first
-  three records are the elementals `[~]`); "The party is fully assembled." / "You can only add an elemental." when
+  three records are the elementals `[~]`); "[original text]" / "You can only add an elemental." when
   `0x240dc` = 7 (Add); "[original text]" when `0x240da` ≥ 25 (New); "The local armoury is out of stock."
   when `0x240ec` ≤ 0 (A); "…unable to do this." for a picked member whose status (`+0x2c`) is 0 or 3 (A, L, C, T), whose
   class / race word `+0xa8` is 17 (L, T) or whose `+0xf6` > 1 (C); "…knows no spells." (C, no spell, `+0x56` = 0); "…not
@@ -801,8 +807,14 @@ every fight `0x2437e` holds the map palette (8.4 "Button palette").
   S, D and P's pick ask through `0xaae2` (window 1 with sound 36): "Are you sure you want to load an old\rgame over this
   current one?" (`0x2316c`), "… save this\rgame over your previously saved one?" (`0x23088`), "… redistribute?"
   (`0xbbd8`), "… purge\rthis character permanently?" (`0x230cc`). **E examines any roster member** (`0x12422(6)`, the
-  roster list, then `0xd796`); V (View Party) is `0xd684`. The meanings of `0x240dc`, `0x240e0` and `0x240e2` beyond
-  "party empty" are not read `[~]`. **DOS** `guild_menu` root `0xac21` (items 0 Learn, 1 Train, 2 Add, 3 New, 4 Drop, 5
+  roster list, then `0xd796`); V (View Party) is `0xd684`. **The three party words `[C]` static:** `0x240dc` = filled party slots, the
+  elemental included; `0x240e0` = characters; `0x240e2` = 1 while an elemental is in the party (Add writes them at `0xd1ee…`,
+  `0xd35e…`; Drop, New game `0x8a1a` clear them; DOS `0xcc8`, `0xb614`, `0xb612`). So Add's line at `0x240dc` = 7 is
+  "[original text]" when an elemental is in, and "You can only add an elemental." when it is not; as the characters stop at 6
+  (`0xd200`), a word of 7 always holds an elemental: **only "[original text]" is ever seen**, before the
+  roster list opens. With six characters and no elemental (word 6) the list opens and a character pick gets "The party has 6
+  characters.". Built: under III, Add with six characters and an elemental says "The party is
+  fully assembled." (`ui.p3.party_fully_assembled`, S404) in window 7, and the list never opens. **DOS** `guild_menu` root `0xac21` (items 0 Learn, 1 Train, 2 Add, 3 New, 4 Drop, 5
   Rename, 6 Examine, 7 Purge; table at CS `0x2d5f`, CS base img `0x8340`) has the same tests and strings: S405 for an
   empty party (Learn / Train: `FAR:0xb614` = 0 or `0xfc9a` set; Drop: `0xcc8` ≤ 0), S408 for a roster word `0x97c0` < 4 /
   ≤ 3 (Examine also needs `0x97c2` = 0), S404 / S418 at a party word of 7 (picked by `0xb612`), S409 at 20 (New),
@@ -847,10 +859,9 @@ every fight `0x2437e` holds the map palette (8.4 "Button palette").
   line (`keep_windows.message.text_ids`). From the dispatch above: `guild.no_one_to_drop` and `guild.add_members_to_a_party_first` (Drop, Learn, Training
   on an empty party) read S405 "[original text]", Add on an empty roster `guild.roster_empty` S408 "The
   character roster is empty.", `core.p3.cannot_train` S417, `core.guild.learn_cant_afford` the DOS / Amiga text; all go
-  to window 7. Left with the remaster's wording because the condition does not match one-for-one `[~]`: "No one to add."
-  for a roster whose members are all in the party (III lists them and refuses each pick; seen on the band with six
-  members and an elemental, where the Amiga's Add says "The party is fully assembled." or "You can only add an
-  elemental." by the word `0x240e2`, not read), Use Item's lines. The out-of-fight caster's "…magic is too low!" shows in window 7; `0xf8f6` tests the magic
+  to window 7. Add lists the whole roster, the
+  party's members and the elementals too, and refuses the pick with S412 and S411 (an elemental: "[original text]" / S405), in the original's
+  order (in the party, six characters, the move question). The out-of-fight caster's "…magic is too low!" shows in window 7; `0xf8f6` tests the magic
   before the list and the cost before the target, and so does the remaster (watched: Folnar with 2 MP picks Healing IV → window 7 at once, no target asked;
   `parity/shots/p3-remaster-s165-cast-refused-before-target.png`).
 - **Button palette `[C]` static.** The spell / heal / rank windows sit on the orders screen. `0x18c48` sets
@@ -1091,10 +1102,10 @@ number pad moves the party (8 / 2 / 4 / 6; the diagonals did nothing); on the ov
   `keep_windows.damage_report`, colours as indices of the palette in force, the dungeon's below), else the remaster's
   text panel; the member lines leave the band ("A trap!!!" stays), the prompt's note and the defeat box. Watched
   (`p3-remaster-s165-damage-report-window6.png`, `-after-damage-report.png`): SWAT's failed disarm → six "takes n
-  damage." rows, none cut, "A TRAP!!!" on the band; OK clicked → the map. `[~]`: the rows are in the pack's font (as
-  window 6 above), not topaz 8; Core's swim reports through its own lines, not this window (kind 1 not used); the
-  Amiga's damage is `rnd % die + add` (0…die − 1 for the trap, 0 = "[original text]"), Core rolls 1…die (rules, not
-  changed here).
+  damage." rows, none cut, "A TRAP!!!" on the band; OK clicked → the map. The rows are in topaz 8 (pack `damage_report.font`), and
+  the swim uses the window too (kind Swim: III's own test and 1…5 damage, DOS `planes.md` section 5). A name past the
+  Amiga's seven letters pushes its line a cell on (`UiOverlays.ReportLineX`). Six-member swim watched on Xvfb with AMIGA
+  SCREENS on and off.
 - **Scandor's south edge `[C]` seen** (`p3-amiga-scandor-south-edge-1-at-24-73.png`, `-2-north-no-scroll.png`). The
   save patched on a disk copy (block `0x24564` at `gamesave.dat` + 8518: centre (24, 70), view (4, 7), party (24, 73),
   still in Pendragon; leaving the town puts the party on its saved cell). The view shows rows 66–74. A step north

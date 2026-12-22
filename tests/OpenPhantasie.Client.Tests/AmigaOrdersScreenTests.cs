@@ -384,6 +384,31 @@ public partial class AmigaOrdersScreenTests
     }
 
     [OriginalDataFact]
+    public void Resurrection_AsksTheMember_NotDead_ShowsTheMessageAndThrusts()
+    {
+        var (s, ui) = AtOrders();
+        Teach(s, SpellId.Resurrection);
+        ui.HandleKey(s, Keys.D2);
+        ui.HandleKey(s, Keys.C);
+        ui.HandleKey(s, Keys.Enter);
+        Assert.True(ui.AsksResurrectionTarget);
+        ui.HandleKey(s, Keys.Enter); // the first member: alive
+        Assert.Equal("This character is not dead.", ui.CastNotice);
+        Assert.False(CombatAction.TryDecodeCast(ui.PackedOrder(1), out _, out _));
+
+        ui.HandleKey(s, Keys.O); // closes the message
+        s.Party.Members[2].Status = CharacterStatus.Dead;
+        ui.HandleKey(s, Keys.D2);
+        ui.HandleKey(s, Keys.C);
+        ui.HandleKey(s, Keys.Enter);
+        ui.HandleKey(s, Keys.Down);
+        ui.HandleKey(s, Keys.Down);
+        ui.HandleKey(s, Keys.Enter);
+        Assert.True(CombatAction.TryDecodeCast(ui.PackedOrder(1), out var spell, out var target));
+        Assert.Equal((SpellId.Resurrection, 2), (spell, target));
+    }
+
+    [OriginalDataFact]
     public void Pack_HasTheSpellAndHealWindows()
     {
         var windows = GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P3)).Find("amiga")!.KeepWindows!;

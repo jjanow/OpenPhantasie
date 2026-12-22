@@ -105,8 +105,10 @@ Any other pair: key = `((max(a,b) << 4) & 0xF0) | (min(a,b) & 0x0F)`, looked up 
 No other pair has a result. **Original quirk `[C]`:** the key keeps only the low 4 bits of the larger race number, so a
 race ≥ 16 would alias onto a listed pair (Dwarf Gnome 22 + Pixie → Sprixie; Gnomeling 23 + Human → Half Ogre; Trollgre
 26 + Dwarf → Kobold-Dwarf). It cannot happen in the shipped game: a new ancestor 1 is one of races 0–14 (the ancestor
-lists of section 3.1), the S/D roll only tries races 0–14, and Hall persons come from III (races 0–14) or are the shipped three
-(Human, Human, `  ?`). A port can use the plain table `[~]`.
+lists of section 3.1), the S/D roll only tries races 0–14, and Hall persons come from III (races 0–15, section 15) or are the shipped
+three (Human, Human, `  ?`). A port can use the plain table. **An Undead import is race 15**, IV's Hill Giant: its key is on no
+listed pair, so H says "Not possible" and S and D always fall through to section 3.2 step 3 (ancestor 2 and the descendant are
+Hill Giants).
 
 ## 5. Abilities
 
@@ -277,8 +279,8 @@ Read from the decompile of `_hall` `0xdacc`, `_htran` `0xccfe`, `_trans` `0xcb1a
      Nothing stops the same III character being transferred twice.
 4. **`_mcopy`** (III offset → Hall): used 1; name 0x82 (10 bytes); race 0x96; class 0x8C; level 0x35; social 0x7F;
    origin 0x26; abilities 0x01–0x05; I / II / III results 0x28 / 0x08 / 0x79; descendants 0; status 1 when 0x12 ≠ 0
-   (else the slot's cleared 0, Dead). The III record behind these offsets (160 bytes) is not DOS III's 262-byte one; which
-   III release writes it is `[?]` (no Japanese III disk in the repo).
+   (else the slot's cleared 0, Dead). The III record behind these offsets (160 bytes) is not DOS III's 262-byte one: it is
+   Star Craft's Japanese III, held for PC-98 and PC-88 (section 15).
 5. **The Hall sheet** (`_dsp_hinfo`) for slots 3–10: race > 14 shows as "?" (race 33); origin from the import list
    `0x4187a` (Gelnor, Ferronrah, Netherworld, Scandor, Plane of Light, Plane of Darkness = III's origin order, not IV's
    `_origin`); the three result rows "Completed" (≥ 100) / "Not completed" (1–99) / blank (0; `0x41bc7` is empty);
@@ -290,17 +292,18 @@ Read from the decompile of `_hall` `0xdacc`, `_htran` `0xccfe`, `_trans` `0xcb1a
 its top-level roster, every character listed, letters A–Z); no disk prompts: with no III save the Hall says so
 (`core.p4.hall_no_iii_save`) and returns. Marks show as "*"; the list's O / X are two lines after the characters (no
 mark-clearing stray key). The imports live in the IV save (`P4Party.HallImports`, slots 3–10); every Hall reader
-(the profile list, creation's Hall lists, the ancestor line) reads the merged list. Field mapping by meaning:
+(the profile list, creation's Hall lists, the ancestor line) reads the merged list. The fields get
+what the Japanese III has in the bytes IV copies (section 15):
 
 | Hall field | From the remaster's III character |
 |---|---|
 | name | `Name`, cut to 10 |
-| race | `Race` (I's numbering 0–14 = IV's); an Undead's `BirthRace`, "?" (33) if none `[~]` (raw 15 would be IV's Hill Giant) |
+| race | `Race` in I's numbering, 15 for an Undead `[C]`: "?" on the sheet (item 5), IV's race 15 (Hill Giant) in the Hall lists, on the stage and as an ancestor, as IV reads it |
 | class | `Class` (III's order = IV's 0–5) |
 | level | `Level` (cap 255) |
-| social | III's 0–3 as they are; Darklord 4 → IV's Dark Lord 5, Superhero 5 → IV's Super Hero 4 (`names.json`; IV's own tests read 4 = Super Hero → Royalty, 5 = Dark Lord → Outcast and "aided Nikademus") |
+| social | DOS III's 0–3 as they are; Darklord 4 → IV's Dark Lord 5, Superhero 5 → IV's Super Hero 4, the Japanese III's numbers `[C]` (`names.json`; IV's own tests read 4 = Super Hero → Royalty, 5 = Dark Lord → Outcast and "aided Nikademus") |
 | origin | `P3.Origin` (III's order = the import list) |
-| results | `P3.Phantasie1Score`, `P3.Phantasie2Score`, `Score` (III's score: 200 Darklord / 250 Superhero), each capped at 255 `[~]` |
+| results | I's score (`P3.FirstGameScore`, kept by the I / II → III transfer; not DOS III's `+0x5c`, `P3.Phantasie1Score`, which is the sum of I's runes and never reaches 100), `P3.Phantasie2Score`, `Score` (III's score: 200 Darklord / 250 Superhero) `[C]`. Bytes in the Japanese III too; the cap at 255 only guards a remaster number above a byte |
 | alive | `Status` ≠ Dead |
 
 The imports' figures on the Hall stage (`_hpix`): built (FORMAT.md section 6.9 "Hall stage": record race + 84,
@@ -315,12 +318,12 @@ it: the manual (p. 8) says transferred characters "serve only to make descendant
 **Flow.** The Hall's T as in section 8.2 up to `_htran`'s Okay and the III roster read; then (only with the option on and
 III as the source) "Where shall they go?" with 1 Hall of Glory (section 8.2 unchanged) / 2 Guild; SPACE leaves. Guild: the
 same `_show_gm` list and marking, with Free = the empty Guild slots (of 10; `_make`'s limit, section 1 item 1) instead of
-the Hall's. Characters with no IV race (an Undead with no living race, section 8.2's "?") are not listed: IV has no tables
+the Hall's. An Undead joins as its living race (`BirthRace`); one with no living race is not listed: IV has no tables
 for race 33. After Okay each marked character takes the first empty Guild slot, out of the party, in town, ancestors
 "Unknown" (IV's Hall persons have none either, section 3).
 
 **The record.** Built by `_mkdetail` (section 7) as for a plain character made in this town, with the III character's
-race (section 8.2's race rule), class and five abilities in place of the creation choices `[C]` routine. So these come from
+race (an Undead's living race), class and five abilities in place of the creation choices `[C]` routine. So these come from
 IV's code: Luck (rand(6) + 8), the level-0 `_calpow` (skills, magic level, HP, the level-1 spell row), MP, the starting
 spells and Darts by class, flier flag, aging factor (with the guild-slot-0 race under the code's lifespans, as creation
 does) and starting age, combat strategy, level 1. Then the remaster sets:
@@ -352,6 +355,7 @@ Free, Okay / Cansel and the copy order are section 8.2's.
 | name, race, class, level, abilities, alive | as section 8.2 (I's and II's races and classes are I's numbering = IV's) |
 | social | Noble (3): what DOS III writes for every I / II character it takes in (`rule-tables.json` `transfer`) |
 | origin | I: Gelnor (0). II: II's own origin (Gelnor / Ferronrah / Netherworld = the import list's 0–2) |
+| p1, p2 | first, the game's own score, as the Japanese III hands it on and IV reads it (section 15: 100 or more = completed); then at least: |
 | p1 | 100 if the character has the deed "slew I's Black Lord" (`Deed.Slew` on `p1:` Black Lord, section 8.1); else 1 if it played I (from I's save, or a II character whose II origin is Gelnor = came from I); else 0 |
 | p2 | 100 if the deed "destroyed II's orb" (`Deed.Destroyed` on the orb `p2:150`, written by II's ending, Filmon's ceremony, for every party member); else 1 if it played II (from II's save, or it has II data, i.e. came from II to I); else 0 |
 | p3 | 0 |
@@ -504,8 +508,8 @@ Each ancestor is either **new** or a **person** from the list (IV's N / H for an
    differ"). No `combine` (section 4): no hybrids, so I–III need no new race data.
 2. One person and one new: the new ancestor is of the person's race (IV's S always keeping the race, section 3.2,
    without the roll: base races only means S's "same race" can never fail) `[~]`.
-3. Both new: the player picks the race from the game's race menu, Human … Gnome; no RANDOM there (other races come from
-   a person ancestor) `[~]`.
+3. Both new: the player picks the race, Human … Gnome, or Random Creature: one rand(100) picks IV's rare or usual list and
+   the player chooses from it (section 14, IV's `_mkcha(0x23)`) `[C]`.
 4. The race must be one the game's Guild New can give. I and II: the five picks plus RANDOM's Pixie … Minotaur; III: the
    five plus its RANDOM list of ten. So all fifteen base races in each `[C]` (creation code).
 5. IV's own refusals are kept `[C]` (section 3.2, `_moptb`): the same person as both ancestors; two of IV's shipped
@@ -566,3 +570,56 @@ goes back a step; eight rows show and the rest scroll (no row is dropped; the bo
 Then the race menu (both new only), the class menu, the roll with an "ANCESTORS: …" line, Y / N, name, sheet. N goes back
 to the first question with both ancestors dropped (IV's Cansel, section 10 step 7). With IV's data missing the
 descendant path says so and the plain roll still works.
+
+## 14. Follow-up reads (s231) `[C]`
+
+- **Lord Wood and a Priest import:** the byte tested is the **class**, not the social class. `_dsp_hinfo` prints Hall
+  byte +0C through the `_class` name table and +0E through `_social`; the loop over slots 3–10 compares +0C with 4
+  (Priest). The same routine tests +0E = 5 for "aided Nikademus", so the social byte was at hand: the test reads like a
+  slip, but the program does it. Remaster matches (`P4Hall.cs:53`).
+- **III's byte 0x12:** `_mcopy` (`0x1141E`) sets Hall +1A to 1 when it is not 0 and otherwise leaves the cleared 0;
+  `_dsp_hinfo` prints +1A through the table at `0x41892`, 0 = Dead, 1 = Alive. So "not 0 = alive" is the program's own
+  reading. Remaster matches (`P4Hall.cs:82`: every status but Dead). `_show_gm` does not test it: dead characters are listed.
+- **Descendant count:** IV writes it back: `_mkdetail` adds 1 to Hall +18 of each Hall ancestor while the sum is below
+  100, and `_save` stores the Hall in `fames.N`. The remaster's IV matches (`P4TownLoop.Creation.cs:356`). The I–III
+  lineage list (section 13.1) keeps no count; its picker shows none, so nothing visible is missing.
+- **Person + new, IV's roll:** `_mopta` (`0x13A7A`), as section 3.2. For base races only (user decision s72) the roll
+  cannot change the result: for races 0–4 the only partner giving a base race is the same race, for races 5–14 every
+  partner gives a hybrid. So "the descendant keeps the person's race" is IV's rule cut to base races.
+- **Both new, IV's race choices:** ancestor 1 "decide anew" is `_mkcha(0x23)`: the five races, **Random Creature**, Back.
+  Random Creature (`_rrace` `0x12704`, table `0x42A9E`, a count then the races): rand(100) ≤ 25 → Ogre, Troll; else Pixie,
+  Sprite, Gnoll, Kobold, Orc, Goblin, Lizard Man, Minotaur; the player picks from the list shown. **Built** (section 13.2
+  point 3, `GameSession.RollAncestorRaces`).
+- **Gnoll DEX:** TABL 0x078 row 8 is (+2, −5, −2, +3, −7), so Dexterity −2 is IV's shipped value, used alike by the roll
+  (`_mdice`) and by `_sub_bonus`. I has −1. Nothing to change.
+
+## 15. The III that IV reads: Star Craft's Japanese Phantasie III (s231) `[C]`
+
+Read on the PC-98 disks (`reverse-engineering/pc98/original-images/phantasie3/`, 8086 code; addresses are offsets in the disk
+image laid out as track × 26 sectors × 256 bytes). **It is the release IV's transfer expects:** the PC-98 and PC-88 Player disks hold
+"Pendragon" at byte 230 of sector 0x120 (`_p3disk`'s test, 16 sectors counted per track), and the PC-98 disk's sectors 0x20–0x2E hold a
+played roster of 18 characters in 160-byte records in which every offset of section 8.2 item 4 reads sensibly. Whether an X68000 release
+with the same layout exists is `[?]`; it is not needed for the rules.
+
+| III offset | Content | Evidence |
+|---|---|---|
+| 0x01–0x06 | the six attributes | played roster; Utility 0xB881–0xB8A1 |
+| 0x08 | II's score | Mystic: 200 or more = "heroes of Ferronrah" (Program 0xA9C7) |
+| 0x12 | status; not 0 = alive | set to 1 at a resurrection (Program 0x18AC4, 0x18B30) |
+| 0x26 | origin | played roster: 3 = Scandor |
+| 0x28 | **I's score** (I's `@70`) | copied whole by the transfer (Utility 0xB95B); the transfer's wand test reads the source's copy > 99 (0x9CE4); Mystic: 100 or more = "Also heroes of Gelnor." (Program 0xA992) |
+| 0x35 | level | |
+| 0x79 | III's score | written by the Mystic when higher (Program 0xABC5); 200 / 250 thresholds as DOS; the played roster has 91, 101 and 255 |
+| 0x7F | social class: Peasant, Laborer, Craftsman, Noble, **Super Hero 4, Dark Lord 5** (name table) | IV's order; DOS III has 4 and 5 the other way round. Training divides the experience needed by 6 for 4 and by 2 for 5 (Program 0x8946) |
+| 0x82 / 0x8C | name (10) / class (Thief … Wizard = 0–5) | |
+| 0x96 | race: I's numbering, **Undead 15**, "?" 16 (name table) | a character judged "granted undead status" gets level 20 and race 15 (Program 0x18B26, 0x18B2B) |
+
+- **Its I / II → III transfer** (Utility 0xB856 copy, 0xBA8A changes) is II's converter again (the ST's `transfer.md` sections 2–5), as the manual
+  tells it: level 0 (20 stays 20), race and status kept, MP 5, bank gold ⌊gold / 8960⌋ · 256 + 100, experience by tiers of
+  256 · g, spells cleared but the divine ones, spell 1 or 5 set by class; social class rolled at random (DOS writes Noble). An
+  Undead of I therefore arrives in IV as race 15 as well.
+- **Level 0 trains:** `../../../dos/phantasie3/logic-specs/training.md` section 2.1.
+- **Remaster:** `P4Hall.RaceOf` / `SheetRace` / `FromPhantasieIII`, `Phantasie3CharacterData.FirstGameScore`
+  (`TransferToIVTests`, `TransferToIIITests.PhantasieIsScore_ReachesIVsHall_AsTheJapaneseIIIHandsItOn`).
+- **The same III character twice:** IV lets one III character be transferred twice and treats the copies as two persons (section 8.2
+  item 3). The I–III lineage list (section 13.1) showing a III character both from the III save and from IV's Hall follows that.

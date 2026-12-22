@@ -89,7 +89,27 @@ if HP < 1 or status == Dead:
 - **Resurrection** (root `0x18b6`; callers spell #44 out of combat root `0x8f62` and root `0xcf10` in combat code `[~]`;
   target must be Dead): HP = 1, magic current = max, status Okay, **CON −rnd(2)** (1–2), all six areas Okay, then CON raised to 3 if below. This matches the manual
   ("Resurrection … CON permanently −1 or −2", III PDF 11 / pr.16), so III follows the manual where I's DOS did not.
+  **No roll and no failure `[C]` static** (DOS root `0x18b6`, Amiga `0xfbea`): there is no level test and no chance; the
+  caster always succeeds. The caster **picks the target** (S433, picker root `0x9bfd(0x2c)` / Amiga `0x127ce(0x2c)`: the
+  characters, dead or alive, never the elemental):
+  - *Out of combat* (root `0x8f1f…0x8f85`; Amiga `0xf9d0…0xfa30`): the magic cost is tested first, then the pick. Esc: nothing, no
+    magic spent. Status > 0 (anyone not Dead): "[original text]" (S437), **no magic spent**, the cast ends.
+    Dead: raised, "[original text]" (S486), magic −= cost.
+  - *In combat* (orders, root `0xff99…0xffd4`): picked with the order. No pick → Thrust (R1); status > 0 → S437 and
+    Thrust (R1); Dead → the order keeps the target (record `+0x66`). In the round (root `0xceec`) that target is raised **with no
+    second status test**: two casters on one dead member both cast, and the second puts him back to HP 1 and takes CON again.
+  The round prints the cast's header only (`0xbf9a`); neither `0x18b6` nor the code after it (`0xcf18…0xcf60`: magic −=
+  cost) writes a line. **Built:** `SpellCaster.AsksMember` / `CanPickMember` (the pick, never the elemental),
+  `CastOutOfCombat` (cost, status → S437 with no magic spent, S486), `P3CombatModule.CastRefusal` (S437 → Thrust), the
+  order's member in `CombatAction.CastResurrection`, `P3Spells.AfterResurrection`. A repeated order (next round's default)
+  passes the refusals again, so it becomes Thrust once the member lives `[~]` (the original's default not read). The
+  manual gives no chance of failure for #44, so this is not a conflict.
 - So Phantasie I's death step (status DEAD + CON loss at death) must **not** be used for III.
+
+**Who casts outside a fight** `[C]` static (root `0x8d8a`, the cast button before `0x8e50`): Dead (0) and Out (3) are refused, and so
+is a Right Arm Broken or Gone (`+0xf6 > 1`), all with S417 "[original text]"; then a member who
+knows no spell. **Down casts.** The manual agrees on the arm (III PDF: no spells with a Right Arm Broken or Gone).
+Using an item (root `0x8cc6` → `0x94a5`) has no test on the user's status or arm; only a Dead drinker is refused (S417).
 
 **Combat restrictions** `[C]` (root `0x10be4`, `0xb550`, `0xfc41`, `0xc03b`; full action rules in
 `combat-actions-and-ranks.md`):
@@ -136,6 +156,12 @@ Points left over smaller than every remaining area are lost. At level 0 the loop
 | **Town inn** (in-town flag `FAR:0xe596` set) | every Injured and Broken area → Okay; Gone stays | full | `[C]` |
 | Resurrection (#44, root `0x18b6`) | all six areas → Okay | 1 | `[C]` (also CON − rnd(2), min 3) |
 | `clear_body_areas` (root `0x1dbb`, dungeon events / endgame) | all → Okay | ≥ 1 | `[C]` |
+
+**Use Item on a potion `[C]` static** (root `0x94a5…0x97c8`): "Use this item on whom?" (picker `0x9bfd(0x1f)`); a Dead target (status 0): "This
+character is unable to do this." (S417), the potion kept; ids 101–110: HP += (id − 100)², the tier's cure, "This character's health
+improves." (`DS:0x59e1`), status from the body (root `0x107b`); 111–120: magic += 3 · id − 330 = 3n, "[original text]"
+(`DS:0x5a03`); other ids < 121 or > 140: nothing. After a potion the list closes up and the count drops by 1. Scrolls (121–140) only
+in a town ("You cannot use this here."). Built: `P3Spells.UsePotion` (before, III drank by I's routine: no cure, a gap left).
 
 Manual comparison: tiers I–III equal the manual's table (1 Injury; 1 Break or 2 Injuries; 1 Gone or Break + Injury or
 3 Injuries). **Tier IV gives 4 points**, i.e. at most one Gone (+ one Injury), where the manual says "more than 1

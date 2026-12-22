@@ -63,12 +63,47 @@ public sealed partial class P4DungeonScreen
             _welcomeLeft = Math.Max(0, _welcomeLeft - milliseconds);
     }
 
+    /// <summary>How long "Now Saving..." stays (ms). A stand-in: the original has no timer, its window stays up exactly
+    /// as long as its disk writes take (5.92 s for a one-member town save from floppy, XEiJ), and the remaster's own write takes none.</summary>
+    public const double NowSavingHold = 700;
+
+    private double _nowSavingLeft;
+
+    /// <summary>True while <c>_save</c>'s "Now Saving..." stands in the Command window; no key is read (as the original).</summary>
+    public bool NowSavingUp => _nowSavingLeft > 0;
+
+    /// <summary>A save was written: "Now Saving..." shows when <paramref name="panels"/> (the pack's Command window) has it.</summary>
+    public void ShowNowSaving(CommandPanelSet? panels) => _nowSavingLeft = panels?.NowSaving is null ? 0 : NowSavingHold;
+
+    /// <summary><c>_save</c>'s window (<c>0x1A50</c>): window 34 cleared to its grey, the text in <c>_whole</c>'s sunken box.</summary>
+    private void DrawNowSaving(SpriteBatch batch, Texture2D pixel, CommandPanelSet set, Vector2 body, float k)
+    {
+        if (set.NowSaving is not { } s)
+            return;
+        var width = PanelWidth(set, k);
+        var (textX, boxWidth) = NowSavingIn(set, width);
+        DrawPleaseWait(batch, pixel, body, k, width, set.Window.Height,
+            new PicturePleaseWait(textX, s.Text.Y, PanelBackColour, 0, s.BoxX, s.BoxY, boxWidth, s.BoxHeight, 1, 15, 0, 0), s.Text.Label);
+    }
+
+    /// <summary>
+    /// The text's centre and the box's width in a window <paramref name="width"/> wide: the original's in its own 136
+    /// pixels; in one widened for its labels (<see cref="FittedPanelWidth"/>) the box still reaches as near to both edges.
+    /// </summary>
+    public static (int TextX, int BoxWidth) NowSavingIn(CommandPanelSet set, int width)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        var s = set.NowSaving!.Value;
+        var wider = width - set.Window.Width;
+        return (s.Text.X + wider / 2, s.BoxWidth + wider);
+    }
+
     /// <summary>
     /// s156: <c>_tload</c>'s "Please Wait..." over the street's area (<paramref name="width"/> × <paramref name="height"/>
     /// pack pixels): the window grey, <c>_whole</c>'s sunken box and the text in font 0 centred as <c>_wprcen</c> does.
     /// </summary>
     private void DrawPleaseWait(SpriteBatch batch, Texture2D pixel, Vector2 origin, float k, int width, int height,
-        PicturePleaseWait p)
+        PicturePleaseWait p, string textId = "p4x.0x3fa38")
     {
         void Box(float x, float y, float w, float h, int colour, Color fallback) =>
             batch.Draw(pixel, origin + new Vector2(x * k, y * k), null, Assets!.PaletteColour("pkh", colour) ?? fallback, 0f,
@@ -82,7 +117,7 @@ public sealed partial class P4DungeonScreen
         Box(x0, y0 + 1, w - 1, 1, p.Dark, Color.DimGray);
         Box(x0, y0, 1, h, p.Dark, Color.DimGray);
         Box(x0 + 1, y0, 1, h - 1, p.Dark, Color.DimGray);
-        var text = GameText.S("p4x.0x3fa38");
+        var text = GameText.S(textId);
         PackText(batch, pixel, origin + new Vector2((p.X - (PackWidth(text, k) >> 1)) * k, p.Y * k), text,
             Assets!.PaletteColour("pkh", p.Colour) ?? Color.Black, k);
     }

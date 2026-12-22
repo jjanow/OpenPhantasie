@@ -75,7 +75,10 @@ public static class CombatMath
         return (monsterAttackPower / swings - partyDefense) * 10;
     }
 
-    public static bool MonsterMeleeHits(int roll0To99, int metric) => roll0To99 * 6 < metric;
+    public static bool MonsterMeleeHits(int roll0To99, int metric) => roll0To99 * MonsterMetricPerPercent < metric;
+
+    /// <summary>One percent of a monster's hit chance in <see cref="MonsterMeleeMetric"/> units.</summary>
+    public const int MonsterMetricPerPercent = 6;
 
     /// <summary>
     /// Monster → party damage before floor (≥1 applied by <see cref="ApplyDamageFloor"/>).

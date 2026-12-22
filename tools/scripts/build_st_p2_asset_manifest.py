@@ -69,8 +69,10 @@ ST_DEFEAT_SOUNDS = {
              "`core.defeat.great_demon_speaks`; then fate (0x126d2) before each member's fate, DESTROYED included. Traced live s141 (Hatari): 23 "
              "3060 ms after line 1 (ghosts_after_ms: the line's hold), 22 3090 ms after the astral line, the door 6.87 s "
              "(413 VBL at 60 Hz, drawing included), 20 3010 ms after it; each fate line follows its 21 within 15 ms, and "
-             "21 waits for the running sound (20 ~5.3 s, 21 ~3.9 s).",
+             "21 waits for the running sound (20 ~5.3 s, 21 ~3.9 s). door_after_ms: the astral line's own hold (0x12d6a -> "
+             "0x12a16 -> 0x16cbe(3000), a key ends it) before 22 and the door.",
     "speed_ms": 20, "ghosts": 23, "door": 22, "demon": 20, "fate": 21, "ghosts_after_ms": 3000,
+    "door_after_ms": 3000,
 }
 # s141 (FORMAT.md 7.4, capture_s141_sounds.md): a cue whose sound the ST plays after a timed box rather than before it.
 # Field Resurrection: 0xa18c shows "%s IS RESURRECTED" (tree 40), holds Speed + 1000 ms (0xa16a; a key or a click ends the
@@ -81,8 +83,9 @@ ST_CUE_DELAYS = {
                  "ends it), the party-view redraw 0x17210 (after_ms, measured 355 ms on Hatari s141 [~]), then sound 12 "
                  "(0x92d8). s165: box_palettes: the line shows in end_boxes' one-line box (tree 40 at (12, 75), 0xa124; "
                  "0x92c8 calls only 0xa18c, nothing on the message line), its pens (border 0, fill 3 = VDI 6, text 0) "
-                 "in the palette the mode shows.",
-        "hold_ms": 1000, "plus_speed": True, "after_ms": 355,
+                 "in the palette the mode shows. after_ms_by_mode (s231): the 355 ms are the overworld's map redraw "
+                 "(0x55ea); a dungeon's is one blit from the screen buffer (0x5f8e), 12 within a few VBL [~].",
+        "hold_ms": 1000, "plus_speed": True, "after_ms": 355, "after_ms_by_mode": {"dungeon": 0},
         "box_palettes": {"overworld": "map", "dungeon": "map"},
     },
 }
@@ -91,7 +94,7 @@ FIELD_MODES = ["overworld", "dungeon"]  # OUT.RSC is loaded for the field (0x572
 # s140 (FORMAT.md 7.4): every alert that beeps first: 0x1628(n) (rsrc_gaddr(5, n), 0xb7fa, form_alert), 0x1668(text)
 # (0xb7fa, form_alert) and 0xb7fa called straight before a form_alert, each caller read in the objdump. Keys are the
 # remaster's string ids for the same moment; a line beeps in the modes listed. 0x1628(9) "D O N E !" after a town cast is
-# the cue town.cast_done (not here). No remaster moment: 13 / 14 the printout questions (0x2962 / 0x296e / 0x3a58).
+# the cue town.cast_done (not here). 13 / 14, the printout questions (0x2962 / 0x296e / 0x3a58), are ST_QUESTIONS.
 ST_ALERTS = [
     {"key": "core.guild.party_is_full", "modes": TOWN_MODES,
      "st": "PHANT.RSC 0 'There is no room': guild_add, six members (0xd500 -> 0x2356)"},
@@ -156,9 +159,10 @@ def prg_string(address: int) -> str:
 
 
 # s158: the box each alert line draws: the disks' own form_alert string (PHANT.RSC / OUT.RSC free string n, or the
-# PHANT.PRG data string 0x1668 / 0x1814 pass). PHANT.RSC 6 (YES / NO, the Guild's move question) gets none: the remaster
-# asks that question in its own dialog, so a box would not take the answer [~].
+# PHANT.PRG data string 0x1668 / 0x1814 pass). PHANT.RSC 6 (YES / NO) is the Guild's move question: its box takes the
+# answer (0x2366: form_alert's button 1 = YES = the default button, 0x164e pushes 1).
 ST_ALERT_BOXES = {
+    "core.guild.move_not_in_town": ("PHANT", 6),
     "core.guild.party_is_full": ("PHANT", 0),
     "core.armory.not_enough_gold": ("PHANT", 1),
     "core.guild.learn_cant_afford": ("PHANT", 1),
@@ -180,6 +184,13 @@ ST_ALERT_BOXES = {
 }
 # s158: cues that open a box: the town casts' "D O N E !" (0xe5ec / 0xe7f2 -> 0x15ce = 0x1628(9)).
 ST_CUE_BOXES = {"town.cast_done": ("PHANT", 9)}
+# s231: the questions with no line of the remaster's own (0x28de / 0x2904): asked before a scroll read in town and before
+# the town's Printout. Button 1 is the default (Yes / O.K.).
+ST_QUESTIONS = {"printout": ("PHANT", 13), "printer": ("PHANT", 14)}
+# The BIOS bell (console character 7), no script of the game's: EmuTOS 1.4's bios/sound.c bellsnd (GPL-2.0-or-later); TOS's
+# own is not on the disks [~].
+ST_BELL = 36
+ST_BELL_SCRIPT = "0034 0100 0200 0300 0400 0500 0600 07fe 0810 0900 0a00 0b00 0c10 0d09 ff00"
 # s158: the boxes' look, measured on EmuTOS 1.4's form_alert in Hatari (TOS's AES and font are not on the disks) [~].
 ST_ALERT_LOOK = {
     "_note": "AES form_alert, measured on EmuTOS 1.4 in Hatari (parity/shots/p2-endgame-wand-improved.png, "
@@ -190,8 +201,11 @@ ST_ALERT_LOOK = {
              "Colours: VDI 0 (fill) = register fill_pen, VDI 1 (lines, text) = register ink_pen of the palette the "
              "game mode shows. Font (s160): TOS's 8x8 is not on the disks; EmuTOS's 8x8 (the pack's fonts role "
              "p2.alert), one glyph per 8-px cell from its top-left, as the shots pixel for pixel. Only Return / Enter "
-             "(the default button, EmuTOS fm_keybd) or a click on the button closes the box.",
-    "cell": 8, "outline": 3, "button_border": 3, "button_gap": 2, "area": [0, 9, 320, 191],
+             "(the default button, EmuTOS fm_keybd) or a click on the button closes the box. exit_border: an EXIT button "
+             "that is not the default (the second of a two-button alert; EmuTOS 1.4 aes/gemobjop.c ob_sst: 1 px, 1 more "
+             "for EXIT, 1 more for DEFAULT). bell: a click outside the box (fm_do: ob_find = NIL -> Bconout(2, 7)), the "
+             "BIOS bell, sound_effects' script 36.",
+    "cell": 8, "outline": 3, "button_border": 3, "exit_border": 2, "bell": ST_BELL, "button_gap": 2, "area": [0, 9, 320, 191],
     "fill_pen": VDI_TO_REGISTER[0], "ink_pen": VDI_TO_REGISTER[1],
     "palettes": {"town": "town", "guild": "town", "title": "town", "overworld": "map", "dungeon": "map"},
 }
@@ -223,8 +237,11 @@ ST_TRANSPORT_FADE = {
              "palette 0x23a62) each followed by in_vbl Vsyncs, then 0xb9e2: Dosound(0x21a32) silences sound 22 (385 "
              "ticks, 7.7 s, longer than the fade) and waits (0xb8f2). No key is read. Traced live s141 (Hatari, EmuTOS "
              "US = 60 Hz VBL, measured against the 200 Hz timer): out 160, hold 100, in 112 VBL, 6180 ms from the first "
-             "blackout to the silence; 22 starts 2 VBL before the first blackout.",
+             "blackout to the silence; 22 starts 2 VBL before the first blackout. redraws_town: 0x4082 first copies the "
+             "town's picture back over the screen from its buffer (0x3fba: PELNOR.PIC, rows 11..199) and prints the name "
+             "and the blank line, so the picker is gone before the first register falls.",
     "palette": "town", "vbl_hz": 60, "out_vbl": 10, "hold_vbl": 100, "in_vbl": 7, "silences_sound": True,
+    "redraws_town": True,
 }
 # s136: the second player 0xb92a(count, body): body bytes up to its 0xff, count times, then the 30-byte reset 0x21a32.
 ST_SOUND_TAIL = 0x21A32
@@ -280,7 +297,7 @@ ST_END_BOXES = {
     "one_line": {"columns": 38, "rows": 5, "text_cells": [[2, 2]], "hold_ms": 1000},
     "two_line": {"columns": 37, "rows": 6, "text_cells": [[1, 1], [1, 3]], "hold_ms": 1500},
     "keys": ["core.combat.monsters_take_gold", "core.combat.monsters_dont_respond", "core.combat.monsters_surrender",
-             "core.combat.monsters_greet_you", "core.combat.monsters_killed"],
+             "core.combat.monsters_greet_you", "core.combat.monsters_killed", "core.treasure.x_spots_an_item"],
     "outside_round_keys": ["core.combat.monsters_run"],
     "pairs": [["core.combat.each_survivor_gets", "core.combat.x_xp_and_x_gp"],
               ["core.p2.plutos_minion_is_killed", "core.p2.x_takes_an_amulet"]],
@@ -375,7 +392,15 @@ def main() -> int:
         "town_screen": {"bar_rows": 10, "name_x": 156, "name_y": 24, "name_colour": "#000000", "message_y": 192,
                         "name_colours": town_name_colours(index["palettes"]["town"]["rgb"]),
                         # the new game's nudge: town global 0 -> "the rest" = 5, ink centre 151 (s109 live, as s78 read)
-                        "fresh_name_x": 151},
+                        "fresh_name_x": 151,
+                        # 0x13c: a left press on the picture clicks (0x2ee), then hit-tests six (x, y, w, h) at 0x1f312,
+                        # in this order; the handlers: logic-specs/towns.md section 1.
+                        "door_picks": {"guild": [297, 144, 16, 40],
+                                       "armory": [210, 111, 32, 36],
+                                       "bank": [16, 143, 16, 35],
+                                       "inn": [268, 125, 16, 37],
+                                       "exit": [146, 114, 16, 21],
+                                       "mystic": [72, 128, 16, 26]}},
         # The title splash (s102): START.PRG's boot, FORMAT.md section 10.2.
         "title_sequence": {
             "_note": "START.PRG (reverse-engineering/atari-st/phantasie2/FORMAT.md 10.2): black palette, Dosound(0x1b3) "
@@ -409,7 +434,8 @@ def main() -> int:
                      "from the body's bytes up to its 0xff, count times, then the tail's 30 bytes (0x21a32). 34 (s139) is "
                      "no table entry either: 0xb7fa = 0xb8b0(0x21ada), the default script played straight (the wall, every "
                      "alert's beep; FORMAT.md 7.4). 35 (s156): 0xb9ce = 0xb8b0(0x21c48), the spell sparkle's noise "
-                     "burst (combat_lines.sparkle; 0xb9e2 silences it after the sprite's 300 ms). Wired: the ending's sound 32 and its pages' click, the combat lines "
+                     "burst (combat_lines.sparkle; 0xb9e2 silences it after the sprite's 300 ms). scripts: Dosound bytes that are not the program's (36: the "
+                     "BIOS bell of EmuTOS 1.4, a click outside an alert box). Wired: the ending's sound 32 and its pages' click, the combat lines "
                      "(combat_lines), the moments outside combat (field_sounds).",
             "format": "atari-st-dosound", "file": "../../unpacked/disk1/PHANT.PRG", "clock_hz": 2000000,
             "sounds": {str(n): [f"{a + 0x1c:#x}"] for n, a in ST_SOUNDS.items()}
@@ -418,6 +444,7 @@ def main() -> int:
                       | {str(ST_SPARKLE_SOUND): [f"{ST_SPARKLE_SCRIPT + 0x1c:#x}"]},
             "repeats": {str(n): {"body": f"{b + 0x1c:#x}", "count": c, "tail": f"{ST_SOUND_TAIL + 0x1c:#x}",
                                  "tail_length": 30} for n, (b, c) in ST_REPEATS.items()},
+            "scripts": {str(ST_BELL): ST_BELL_SCRIPT},
         },
         # s136: the combat round line by line (FORMAT.md 7.3): each line's sound, the Speed menu's ms, the member's death.
         "combat_lines": {
@@ -472,6 +499,7 @@ def main() -> int:
                                 "form_alert string drawn for the line (its printf holes filled from the line's own "
                                 "values, in turn); cue_boxes: a cue's box; look: how the boxes are drawn.",
                        "sound": ST_DEFAULT_PLAY, "lines": alerts_with_boxes(),
+                       "questions": {name: alert_text(src) for name, src in ST_QUESTIONS.items()},
                        "cue_boxes": {cue: alert_text(src) for cue, src in ST_CUE_BOXES.items()},
                        "look": ST_ALERT_LOOK},
             "click": ST_FORM_CLICK,

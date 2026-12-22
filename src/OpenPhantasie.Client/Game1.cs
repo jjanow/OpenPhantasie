@@ -66,7 +66,9 @@ public partial class Game1 : Game
     private readonly TransportDialog _transportDialog = new();
     private GuildAddDialog _guildAddDialog = null!;
     private readonly GuildDropDialog _guildDropDialog = new();
-    private readonly GuildNewDialog _guildNewDialog = new(s => LineageHall.Load(s.Game, ClientSettings.ReadSavePathFor)); // T5 lineage
+    private readonly GuildNewDialog _guildNewDialog = new( // T5 lineage
+        (s, picked) => LineageHall.Load(s.Game, g => picked.TryGetValue(g, out var path) ? path : ClientSettings.ReadSavePathFor(g)),
+        s => SaveSlotRouting.LineageChoices(ClientSettings.DataDirectory, s.Game, ClientSettings.SaveSlotsOn));
     private readonly GuildPickDialog _guildPickDialog = new();
     private readonly GuildListDialog _guildListDialog = new();
     private readonly GuildPartyPickDialog _guildWhoDialog = new();
@@ -312,19 +314,14 @@ public partial class Game1 : Game
     /// </summary>
     private void LoadSavedPhantasie4(int slot)
     {
-        var path = P4SlotPath(slot);
-        try
+        var saved = SaveSlotIo.LoadP4(P4SlotPath(slot), new SeededRandomSource(Environment.TickCount), out var error);
+        if (saved is not null)
         {
-            var save = Phantasie4SaveCodec.ReadJsonFile(path);
-            StartPhantasie4(() => Phantasie4World.RestoreCampaign(save, new SeededRandomSource(Environment.TickCount)));
+            StartPhantasie4(() => saved);
+            return;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException
-                                       or KeyNotFoundException or InvalidOperationException
-                                       or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            StartNewPhantasie4();
-            _p4!.Note = UiText.F("p4.dungeon.load_failed_x", ex.Message);
-        }
+        StartNewPhantasie4();
+        _p4!.Note = UiText.F("p4.dungeon.load_failed_x", error);
     }
 
     /// <summary>F5 / F9 / Esc on IV's screen: IV's own save file beside the other games' (<see cref="Phantasie4SaveCodec"/>).</summary>
@@ -345,6 +342,11 @@ public partial class Game1 : Game
                 break;
             case P4ScreenRequest.LoadSlot:
                 LoadP4From(P4SlotPath(_p4!.RequestedSlot));
+                break;
+            case P4ScreenRequest.SoundSwitch:
+                _settings.Sound = !_settings.Sound;
+                _settings.Save();
+                _p4!.SoundOn = _settings.Sound;
                 break;
             case P4ScreenRequest.MainMenu:
                 _p4 = null;
@@ -1135,11 +1137,13 @@ public partial class Game1 : Game
         UpdateVictoryScreen(_updateSeconds);
         UpdateP1DefeatScreen(_updateSeconds); // s153: I Amiga's defeat screens run by themselves
         UpdateP1DosDefeat(_updateSeconds); // s154: I DOS's defeat lines run by themselves (5.00 s each)
+        UpdateP2FateLine();
         UpdateP2DefeatHold(); // s165: II ST's DEFEATED page goes on after its 3000 ms hold
         UpdateP1CueSounds(); // s153: the map's step tone, 19 / 27 before their menus
         UpdateP1SheetTone(); // s158: the tone after the sheet's answers, its views' EXIT and PURGE / KEEP
         UpdateP1ScrollBeep(); // s162: the printout question's beep as a scroll is read in town
         UpdateP1ListTones(); // s165: the town's and the Guild's list tones (choosers' cancel, lists, Show party's close)
+        UpdateP1TownWindow(); // s231: WHO WILL SHOP?, the Mystic, the Inn's report
         UpdateP1AfterFight(); // s165: the fight's field under its finds' KEEP IT? until they are answered
         UpdateCombatEffects();
         if (_delayedCues.Count > 0 && (_input.NewKeys(keys).Any() || _input.NewButtons(pad).Any() || _mouse.AnyPressed))
@@ -1215,6 +1219,7 @@ public partial class Game1 : Game
 
         if (_p4 is not null && !_options.IsOpen)
         {
+            _p4.SoundOn = _settings.Sound;
             _p4.Tick(gameTime.ElapsedGameTime.TotalMilliseconds); // s110: IV's picture animations, the open door
             if (IsMouseVisible && _mouse.Moved)
                 _p4.ClearPadFocus(); // s182: the mouse takes over from the pad's picked button
@@ -1236,6 +1241,8 @@ public partial class Game1 : Game
                     || _mouse.LeftClick is not null)
                 && _p4.SkipMystic())
                 _pendingClick = null;
+            else if (_p4.RoundHolds && _mouse.LeftClick is not null && _p4.SkipRound())
+                _pendingClick = null; // a click shows the round's end and does nothing else
             else
             {
                 // s182 "Pad coverage": the pad's buttons as the keys this prompt takes (P4DungeonScreen.Pad.cs); a button
@@ -1353,10 +1360,18 @@ public partial class Game1 : Game
             return;
         }
 
+        if (UpdateDosLeaving()) // s231: I DOS's "LEAVING %s" over the town, the auto-save, then the map
+        {
+            _input.EndFrame(keys, pad);
+            base.Update(gameTime);
+            return;
+        }
+
         // s154: I Amiga's "LEAVING %s" holds the town picture while the map loads; keys and clicks wait.
         if (_session is { } leaveSession)
         {
             NoteLeaving(leaveSession);
+            UpdateLeavingPointer(); // s231
             if (LeavingShown)
             {
                 _input.EndFrame(keys, pad);
@@ -1419,7 +1434,9 @@ public partial class Game1 : Game
         }
 
         _withdrawDialog.AmigaKeys = AmigaBankWindows; // s157: III's withdraw in the Bank's window style takes O / C
+        _townMenu.AutoSave = _settings.AutoSave; // the Options row changes it too
         _guildAddDialog.AmigaWindow = ConfirmInWindow; // s162: III's Add move question in window 1 takes O / C
+        _guildAddDialog.AlertAsks = P2AlertAsksMove;
         _guildAddDialog.P1Requester = _session?.Mode == GameMode.Guild && P1Requesters is not null; // s192 (C18): A yes, X no
         _inspectDialog.AmigaSpellRows = P1SheetSpellList?.Rows; // s158: I Amiga's SPELLS view is requester 12
         InjectPadCommand(); // s182: a pick in the pad's command list sends its key now, as typed
@@ -1432,15 +1449,25 @@ public partial class Game1 : Game
             if (UiOverlays.TextPanelScroll.CanScroll || UiOverlays.ScrollFrameScroll.CanScroll)
                 modalKeys.RemoveAll(k => k is Keys.PageUp or Keys.PageDown
                     && (UiOverlays.TextPanelScroll.CanScroll ? UiOverlays.TextPanelScroll : UiOverlays.ScrollFrameScroll).HandleKey(k));
+            var listClicks = (modal as IListClicks)?.ListClicks;
             var modalLine = modal.HandleKeys(modalKeys, _session);
             if (!modal.IsOpen)
                 _dialogPad.Reset(); // s182: the dialogs live on; the next opening starts the pad's wheel again
             OfferPurgeQuestion(_session); // s160: III's purge pick waits for S407 (the list is closed while it asks)
-            if (!modal.IsOpen && ClicksOnClose(modal, _session.Mode, modalKeys))
-                PlayClick(); // s141: II ST's town lists and dialogs click as they return (0x1964a / form_do sites, 0x674)
+            // s141: II ST's town lists and dialogs click as they return (0x1964a / form_do sites, 0x674)
+            if (_session.Mode is GameMode.Town or GameMode.Guild
+                && (modal is IListClicks clicks ? clicks.ListClicks != listClicks : !modal.IsOpen && ClicksOnClose(modal)))
+                PlayClick();
             if (modalLine is { } line)
             {
-                if (_continueDialog.TakeLoaded())
+                var continued = _continueDialog.TakeLoaded();
+                if (ReferenceEquals(modal, _continueDialog) && BackFromStartedLoad(continued))
+                {
+                    _input.EndFrame(keys, pad);
+                    base.Update(gameTime);
+                    return;
+                }
+                if (continued)
                 {
                     AfterSnapshotApplied();
                     _qol = QoLProgress.LoadOrDefault();
@@ -1575,12 +1602,13 @@ public partial class Game1 : Game
                 // whatever the answer put there since stays.
                 _promptFeedback = null;
                 if (!_combatUi.IsPresenting)
-                    SetFeedback(_message == left.Message ? "" : _message, _help == left.Help ? HelpForMode(_session.Mode) : _help);
+                    SetFeedback(_message == left.Message ? (DosRowRestored(_session) ? _rowLine : "") : _message, _help == left.Help ? HelpForMode(_session.Mode) : _help);
             }
 
             TrackExplorationAndEncounters();
         }
 
+        UpdateP1TonesAfterInput(); // s231: before the answer's effect is drawn
         OfferDamageReport();
         if (_session is not null)
         {
@@ -1678,11 +1706,28 @@ public partial class Game1 : Game
             base.Draw(gameTime);
             return;
         }
+        UiOverlays.Seconds = gameTime.TotalGameTime.TotalSeconds; // a status line wider than its band slides
         _frameScene = ModeScene(_session);
+        if (_dosLeaving is { } dosLeaving && ReferenceEquals(dosLeaving.Session, _session))
+        {
+            DrawDosLeaving(dosLeaving);
+            _spriteBatch.End();
+            _screen.EndAndPresent(_spriteBatch, _pixel);
+            EndHits();
+            base.Draw(gameTime);
+            return;
+        }
         DrawModeView(_session, _pixel, _assets);
+        DrawP1InnLine(); // s231
+        if (P1TownNotDrawnYet) // s231: EACH SHARE IS: comes before the town's picture
+        {
+            UiOverlays.Hits?.Clear();
+            _spriteBatch.Draw(_pixel, new Rectangle(0, 0, 320, 200), Color.Black);
+        }
+        if (_updateSeconds < _townNameFrom && TownPictureScreen(_session)) // s231: TRANSPORTATION: the new name comes after the flash
+            UiOverlays.DrawTownLine(_spriteBatch, _pixel, _assets.TownScreen, "", Color.Black);
         var messageShows = _messageBand.Shows(_message, gameTime.TotalGameTime.TotalSeconds, UiOverlays.TownMessageSeconds);
-        if (ViewMode(_session) == GameMode.Combat && !_combatUi.P1FieldShown && _combatUi.FieldRun is null
-            && !_combatUi.AmigaOrdersShown && !_combatUi.AmigaFieldMenuShown)
+        if (_combatUi.PanelOwnsScreen(ViewMode(_session)))
         {
             // The remaster combat panel uses the whole canvas to keep every portrait and rank picture complete;
             // its help and log are in the right column above the party cards.
@@ -1770,7 +1815,7 @@ public partial class Game1 : Game
         {
             if (DosPageLayout() is { } dosLayout)
             {
-                UiOverlays.DrawP1DosPage(_spriteBatch, _pixel, dosLayout); // s156: at DOS's places on its 40 x 25 grid
+                UiOverlays.DrawP1DosPage(_spriteBatch, _pixel, dosLayout, DosFont); // s156: at DOS's places on its 40 x 25 grid
                 DrawStepPictureBeside(dosLayout, dosRows); // s221: C64 I's STAIRS / LOCK beside the band
             }
             else
@@ -1857,7 +1902,8 @@ public partial class Game1 : Game
             else if (_session.Game == GameId.P2 && _assets.Decor is not null
                 && prompt.Kind is SessionPromptKind.PartyDefeat or SessionPromptKind.DefeatDemonSign or SessionPromptKind.DefeatOutcome)
             {
-                var frame = _defeatClock.Observe(prompt.Kind, gameTime.TotalGameTime.TotalSeconds);
+                var frame = _defeatClock.Observe(prompt.Kind, gameTime.TotalGameTime.TotalSeconds,
+                    (_assets.Pack?.FieldSounds?.Defeat?.DoorAfterMs ?? 0) / 1000.0); // 0x12d6a: the astral line's hold
                 var lines = DefeatScene.LinesShown(prompt.Kind, shown.Lines, frame);
                 var fates = _prompts.ShownDefeat is { } defeat // each slot shows its fate once its line prints
                     ? DefeatScene.FatesShown(lines.Count(l => !string.IsNullOrWhiteSpace(l)),
@@ -2008,8 +2054,15 @@ public partial class Game1 : Game
         }
         if (_dosDialog.IsOpen)
             UiOverlays.DrawTextPanel(_spriteBatch, _pixel, _dosDialog.Lines, null, _dosDialog.Page);
-        if (OpenModal is { } modal)
+        if (P1ToneHeld) // s231: a blocking sound of the town or the sheet: its effect is not up yet
         {
+            if (_p1ToneView == P1ToneView.Stays)
+                _p1LastModalDraw?.Invoke();
+            UiOverlays.Hits?.Clear();
+        }
+        else if (OpenModal is { } modal)
+        {
+            _p1LastModalDraw = null;
             var lines = modal.Lines(_session, _data);
             // The mouse's typing grid, only once the mouse is used (keyboard play draws the panel as before).
             var typing = _mouseUsed && modal is ITypedEntry { TypingAlphabet: { } alphabet } ? TypingGrid.For(alphabet) : null;
@@ -2062,7 +2115,7 @@ public partial class Game1 : Game
             // s154: I Amiga's character sheet (requester 14) for Inspect's sheet in the town, under AMIGA SCREENS.
             else if (ReferenceEquals(modal, _inspectDialog) && P1SheetFor(_session) is { } sheet)
             {
-                UiOverlays.DrawP1Requester(_spriteBatch, _pixel, _assets!.Pack!.MapRequesters!, sheet);
+                DrawP1Modal(sheet);
                 // s192 (pad fix C18): the sheet's buttons draw no highlight; with the pad in use, the one A takes is outlined
                 if (PadWording.Active && _inspectDialog.SheetMember is not null
                     && sheet.Buttons.FirstOrDefault(b => b.Index == _inspectDialog.SheetCursor) is { } lit)
@@ -2077,16 +2130,31 @@ public partial class Game1 : Game
             }
             // s163: the scroll's printout questions in the town's Use item as requester 0.
             else if (P1UseItemRequesterFor(modal, _session) is { } useItemQuestion)
-                UiOverlays.DrawP1Requester(_spriteBatch, _pixel, _assets!.Pack!.MapRequesters!, useItemQuestion);
+                DrawP1Modal(useItemQuestion);
             // s156: the Guild's h86 questions (Add's move, Training's cost) as requester 0.
             else if (P1TownRequesterFor(modal, _session) is { } townQuestion)
-                UiOverlays.DrawP1Requester(_spriteBatch, _pixel, _assets!.Pack!.MapRequesters!, townQuestion);
+                DrawP1Modal(townQuestion);
             // s156: Guild › New's roll as requester 14 with PURGE / KEEP (h23 +0xc08).
             else if (ReferenceEquals(modal, _guildNewDialog) && P1RolledSheetFor(_session) is { } rolledSheet)
-                UiOverlays.DrawP1Requester(_spriteBatch, _pixel, _assets!.Pack!.MapRequesters!, rolledSheet);
+                DrawP1Modal(rolledSheet);
+            // s231: I Amiga's WHO WILL SHOP?, Mystic, Inn report and item hand-out.
+            else if (P1TownWindowFor(modal, _session) is { } townWindow)
+            {
+                DrawP1Modal(townWindow);
+                if (P1TownWindowMark(modal, townWindow) is { } windowMark)
+                    UiOverlays.DrawPadMark(_spriteBatch, _pixel, windowMark);
+            }
+            // DOS III's item hand-out (ovl2 0x061f), the original screens on.
+            else if (ReferenceEquals(modal, _distributeDialog) && _distributeDialog.Original)
+                UiOverlays.DrawHandOut(_spriteBatch, _pixel, _distributeDialog, _session, _data);
             else
-                UiOverlays.DrawTextPanel(_spriteBatch, _pixel, lines, typing, (modal as IPagedDialog)?.Page,
-                    modal is IWidePanel { WidePanel: true });
+            {
+                var page = (modal as IPagedDialog)?.Page;
+                var wide = modal is IWidePanel { WidePanel: true };
+                UiOverlays.DrawTextPanel(_spriteBatch, _pixel, lines, typing, page, wide);
+                if (P1MapCues)
+                    _p1LastModalDraw = () => UiOverlays.DrawTextPanel(_spriteBatch!, _pixel!, lines, null, page, wide);
+            }
             if (ReferenceEquals(modal, _continueDialog))
                 HitContinueRows(lines);
             if (ReferenceEquals(modal, _treasuryDialog) && UiOverlays.Hits is { } treasuryHits)
@@ -2114,7 +2182,7 @@ public partial class Game1 : Game
                 _mouse.LeftDown ? _mouse.Position : null);
         }
         // s154: I Amiga's STYX / OCEAN OK requester over the map; only its OK takes a click.
-        if (P1OkScene() is { } okScene)
+        if (!P1ToneHeld && P1OkScene() is { } okScene)
         {
             UiOverlays.Hits?.Clear();
             UiOverlays.DrawP1Requester(_spriteBatch, _pixel, _assets!.Pack!.MapRequesters!, okScene, _assets);
@@ -2352,8 +2420,7 @@ public partial class Game1 : Game
                 ReturnToMainMenu();
                 break;
             case GameMenuChoice.DosImport when s.Game == GameId.P2: // T5: the row is II's "Transfer from Phantasie I"
-                _dosDialog.OpenTransfer(ClientSettings.ReadSavePathFor(GameId.P1), GameId.P1);
-                SetFeedback(_message, _dosDialog.Help);
+                OpenTransferFrom(GameId.P1);
                 break;
             case GameMenuChoice.TransferFromI or GameMenuChoice.TransferFromII when s.Game == GameId.P3: // T5, D3-030
                 var eraseFirst = s.Options.P3Transfer().EraseRoster;
@@ -2363,12 +2430,14 @@ public partial class Game1 : Game
                     break;
                 }
                 var from = choice == GameMenuChoice.TransferFromI ? GameId.P1 : GameId.P2;
-                _dosDialog.OpenTransferIntoIII(ClientSettings.ReadSavePathFor(from), from, eraseFirst);
-                SetFeedback(_message, _dosDialog.Help);
+                WithSourceSave(from, path =>
+                {
+                    _dosDialog.OpenTransferIntoIII(path, from, eraseFirst);
+                    SetFeedback(_message, _dosDialog.Help);
+                });
                 break;
             case GameMenuChoice.TransferFromII: // T5: I's row, the ST utility's II → I
-                _dosDialog.OpenTransfer(ClientSettings.ReadSavePathFor(GameId.P2), GameId.P2);
-                SetFeedback(_message, _dosDialog.Help);
+                OpenTransferFrom(GameId.P2);
                 break;
             case GameMenuChoice.DosImport or GameMenuChoice.DosExport when s.Game != GameId.P1:
                 SetFeedback(UiText.S("dossave.phantasie_i_only"), HelpForMode(s.Mode)); // DOS saves are I's format
@@ -2479,6 +2548,8 @@ public partial class Game1 : Game
                 continue;
             // II's defeat scene: Return first shows the page's next line on the bottom line (DefeatScenePager). While
             // the door sinks the judgement is still to come, so Return waits for it (the ST takes no key there either).
+            if (HoldP2FateLine(prompt))
+                break;
             if (_defeatSceneLines is { } sceneLines && (_defeatSceneHeld || _defeatPager.Advance(prompt.Kind, sceneLines)))
                 break;
             AnswerPrompt(prompt, choice.Value);
@@ -2605,7 +2676,10 @@ public partial class Game1 : Game
         }
         var mark = s.LogSequence;
         _defeatCause = new();
+        var place = DosRowPlace(s);
         _prompts.Answer(choice);
+        // s231: DOS's row 24 stays through a question (0x2d03 alone writes it); a load or another screen clears it.
+        _rowLineBeforeStep = place == DosRowPlace(s) ? _rowLine : null;
         if (prompt.Kind == SessionPromptKind.DefeatOutcome)
             _cycleMapAt = null; // s156: back in state 2 from the defeat (h2 +0x328) redraws the map, the same region too
         var notes = s.LogSince(mark).Where(n => !prompt.Lines.Contains(n)).ToList();
@@ -2830,6 +2904,8 @@ public partial class Game1 : Game
             }
             if (_townMenu.Place != before)
             {
+                if (before == TownPlace.Menu && _townMenu.Place is TownPlace.Bank or TownPlace.Armory)
+                    PlayClick(); // II ST enters every building from its door on the picture (0x2ee)
                 StartDoorFlash(_townMenu.Place switch { TownPlace.Bank => "bank", TownPlace.Armory => "armory", _ => null }, null);
                 // P3 QoL (11-guild-treasury.md section 5): under the Guild treasury the Bank is the treasury's window.
                 if (_townMenu.Place == TownPlace.Bank && s.TreasuryOn)
@@ -2847,6 +2923,8 @@ public partial class Game1 : Game
                     SetFeedback(_message, _amigaBank.Help);
                     return;
                 }
+                if (_townMenu.Place == TownPlace.Armory && AskP1Shopper(s))
+                    return; // s231: I Amiga's WHO WILL SHOP? first
                 SetFeedback(_townMenu.Place == TownPlace.Armory ? UiText.S("game.the_armory") : _message, HelpForMode(s.Mode));
                 return; // one menu step per frame, so Enter can't also act inside the place it opened
             }
@@ -2859,10 +2937,17 @@ public partial class Game1 : Game
     {
         if (_input.Pressed(GameAction.ToggleTown, keys, pad) || _input.NewKeys(keys).Contains(Keys.Back))
         {
-            P1ArmoryTone(); // s165: the stock list's EXIT (h26 +0x8f6)
-            _townMenu.LeaveArmory();
-            SetFeedback(s.CurrentTown?.Name ?? "", HelpForMode(s.Mode));
-            _messageBand.Restart();
+            AfterP1ListTone(() => // s165: the stock list's EXIT (h26 +0x8f6)
+            {
+                _townMenu.LeaveArmory();
+                SetFeedback(s.CurrentTown?.Name ?? "", HelpForMode(s.Mode));
+                _messageBand.Restart();
+            });
+            return;
+        }
+        if (P1TownWindowReady(P1TownWindows.Shop) && _input.NewKeys(keys).Contains(Keys.W)) // s231: ANOTHER SHOPPER (id 1)
+        {
+            AfterP1ListTone(() => AskP1Shopper(s));
             return;
         }
 
@@ -2875,11 +2960,14 @@ public partial class Game1 : Game
         if (shopper is not null && _input.Pressed(GameAction.Confirm, keys, pad) && _townStock.Count > 0)
         {
             PlayClick(); // s141: II ST's Armory list clicks on a pick (0x1f8a), before any alert
-            P1ArmoryTone(); // s165: I Amiga's tone after the row's gadget (h26 +0x8f6), before the buy's alerts
             var item = _townStock[Math.Clamp(_townCursor, 0, _townStock.Count - 1)];
-            var result = s.Buy(shopper, item.Id);
-            RefreshTownStock();
-            SetFeedback(result.Message, HelpForMode(s.Mode));
+            AfterP1ListTone(() => // s165: I Amiga's tone after the row's gadget (h26 +0x8f6), before the buy and its alerts
+            {
+                var result = s.Buy(shopper, item.Id);
+                RefreshTownStock();
+                SetFeedback(result.Message, HelpForMode(s.Mode));
+                AfterP1Buy(s, shopper, result.Kind == TownTransactionKind.Ok);
+            });
         }
     }
 
@@ -2900,6 +2988,10 @@ public partial class Game1 : Game
             case TownChoice.Guild:
                 s.OpenGuild();
                 break;
+            case TownChoice.Mystic when ShowP1Mystic(s): // s231: requester 5
+            case TownChoice.Inn when ShowP1InnReport(s): // s231: requester 15 in place of the Inn list
+                SetFeedback("", _p1TownWindow.Help);
+                return;
             case TownChoice.Mystic:
                 s.ConsultMystic();
                 break;
@@ -2966,6 +3058,14 @@ public partial class Game1 : Game
                 _settings.Save();
                 refused = _settings.Sound ? UiText.S("game.sound_on") : UiText.S("game.sound_off");
                 break;
+            case TownChoice.Printout when s.Party.Members.Count > 0 && AskP2Question("printer", ok =>
+            {
+                if (!ok || _session is not { } now)
+                    return; // ABORT (0x3a60)
+                SetFeedback(Printout(now), HelpForMode(now.Mode));
+                _messageBand.Restart();
+            }):
+                return; // s231: II ST's 14 "Prepare printer" first (0x3a58)
             case TownChoice.Printout when AskP1Printer(s):
                 return; // s163: I Amiga's "PREPARE PRINTER" first (h29 +0x10ba)
             case TownChoice.Printout:
@@ -2990,11 +3090,22 @@ public partial class Game1 : Game
     /// </summary>
     private void LeaveTown(GameSession s)
     {
-        if (_settings.AutoSave || s.Options.AutoSaveAlways)
-            AutoSaveGame(); // QoL SAVE SLOTS: the AUTO slot, never the picker
-        var town = s.CurrentTown?.Name;
-        if (s.LeaveTown() && town is not null && P1DosLeavingLine(s, town) is { } leaving)
-            s.Note(leaving); // s154: I DOS's row 24 after the town loop (OV1 0x483e), the line the overworld opens on
+        if (s.Party.Members.Count > 0 && s.CurrentTown?.Name is { } town && P1DosLeavingLine(s, town) is { } leaving)
+        {
+            _dosLeaving = new DosLeaving(s, leaving); // s231: the line, then the save, then the map (UpdateDosLeaving)
+            return;
+        }
+        AutoSaveOnLeave(s);
+        s.LeaveTown();
+    }
+
+    /// <summary>The auto-save of a leave when it is on; a failed save's line, or null.</summary>
+    private string? AutoSaveOnLeave(GameSession s)
+    {
+        if (!_settings.AutoSave && !s.Options.AutoSaveAlways)
+            return null;
+        AutoSaveGame(); // QoL SAVE SLOTS: the AUTO slot, never the picker
+        return _message == UiText.S("game.saved") ? null : _message;
     }
 
     /// <summary>
@@ -3007,7 +3118,7 @@ public partial class Game1 : Game
         if (s.Party.Members.Count == 0 || !P1TownRequesterReady("prepare_printer"))
             return false;
         if (P1MapCues && _assets!.Pack!.CueSounds!.Printout is int beep)
-            PlayP1CueInTurn(beep);
+            PlayP1CueInTurn(beep, P1ToneView.Gone);
         OpenP1TownHeld("prepare_printer", answer =>
         {
             if (answer != 0 || _session is not { } now)
@@ -3054,12 +3165,14 @@ public partial class Game1 : Game
         // An imported save can arrive with sack items but nobody in the party (OV1 0x7e7); DOS refuses (0xad5d).
         if (s.Party.Members.Count == 0)
             return UiText.S("game.no_party");
-        var split = s.Sack.Experience > 0 || s.Sack.Gold > 0;
+        // III's Distribute never shares (ovl2 0x0000(2)): its pool is paid on town entry (D3-071).
+        var split = s.Game != GameId.P3 && (s.Sack.Experience > 0 || s.Sack.Gold > 0);
         if (split)
             s.DistributeLoot(items: false);
         // QoL modern-inventory: no item pooling; gear stays put and the inventory screen (V) moves and sells items. After a
         // split its own line shows (null); else the note says where the items went.
-        return s.ItemHandOut ? _distributeDialog.Open(s) : split ? null : PadWording.S("game.distribute_modern"); // s193 (E30): X
+        _distributeDialog.AmigaRequester = P1TownWindowReady(P1TownWindows.HandOut); // s231: requester 18
+        return s.ItemHandOut ? _distributeDialog.Open(s, original: CurrentGameSettings.OriginalScreens) : split ? null : PadWording.S("game.distribute_modern"); // s193 (E30): X
     }
 
     private enum StepOutcome { Plain, Blocked, Stopped }
@@ -3111,14 +3224,17 @@ public partial class Game1 : Game
     {
         var mark = s.LogSequence;
         _rowLineBeforeStep = _message;
+        var place = DosRowPlace(s);
         var result = s.MoveOverworld(dir);
+        if (place != DosRowPlace(s))
+            _rowLineBeforeStep = null; // s231: OV2 0x547b / 0x57ac clear the screen
         _prompts.NoteOverworldMove(result); // tile 41 -> "AN INN. ENTER?"
         // A location sign is 1-3 lines (OV2 0x5fae); show them all, not just the last logged line.
         SetFeedback(result.Kind == OverworldMoveKind.LocationText && result.LocationText is { } sign ? sign : s.LastMessage,
             HelpForMode(s.Mode));
         KeepStepTextUnderPrompt(s, mark);
         AfterSessionAction(s, mark);
-        OfferP1Ok(s, mark, result); // s154: STYX / OCEAN as I Amiga's OK requester
+        OfferP1Ok(s, mark, result, dir); // s154: STYX / OCEAN as I Amiga's OK requester
         return result;
     }
 
@@ -3129,7 +3245,10 @@ public partial class Game1 : Game
     {
         var mark = s.LogSequence;
         _rowLineBeforeStep = _message;
+        var place = DosRowPlace(s);
         move();
+        if (place != DosRowPlace(s))
+            _rowLineBeforeStep = null;
         SetFeedback(s.LastMessage, HelpForMode(s.Mode));
         OfferAmigaMessage(s.LastMessage); // s162: III Amiga's "<name> picks the lock." is window 7 (0x1c674)
         KeepStepTextUnderPrompt(s, mark);
@@ -3169,7 +3288,8 @@ public partial class Game1 : Game
         if (PlanMapMessages(s, mark))
             return; // s139: I Amiga's encounter boxes over the map first; the fight's screen follows them
         var planned = PlanDosPages(s, mark);
-        _rowLineBeforeStep = null; // only a map step keeps the line from before it
+        NoteDosRow(s, mark, planned);
+        _rowLineBeforeStep = null; // a map step and an answer keep the line from before them
         if (planned)
             return; // s154: I DOS's boxes, one key each; the fight's screen follows them
         if (s.Mode == GameMode.Combat && !_combatUi.IsPresenting && !_p1FightLoading)
@@ -3284,22 +3404,26 @@ public partial class Game1 : Game
     /// <summary>Writes the session to <paramref name="path"/> (<paramref name="slot"/>: the slot it is, for the message).</summary>
     private void WriteSave(string path, SaveSlot? slot)
     {
-        try
-        {
-            var snap = _session!.CaptureSnapshot();
-            Directory.CreateDirectory(ClientSettings.DataDirectory);
-            SessionCodec.WriteJsonFile(path, snap);
-            _qol.Save();
-            _settings.Save();
-            SetFeedback(slot is null ? UiText.S("game.saved") : UiText.F("saveslots.saved_x", SaveSlotScreen.Label(slot)),
-                HelpForMode(_session.Mode));
-        }
-        catch (Exception ex)
+        if (SaveSlotIo.Write(path, _session!, () =>
+            {
+                _qol.Save();
+                _settings.Save();
+            }) is { } error)
         {
             _session!.NoteSaveFailed(); // III: sound 12, the Amiga's Disk Error box (0x20258)
-            SetFeedback(UiText.F("game.save_failed_x", ex.Message), HelpForMode(_session!.Mode));
+            SetFeedback(UiText.F("game.save_failed_x", error), HelpForMode(_session.Mode));
+            return;
         }
+        SetFeedback(slot is null ? UiText.S("game.saved") : UiText.F("saveslots.saved_x", SaveSlotScreen.Label(slot)),
+            HelpForMode(_session!.Mode));
     }
+
+    /// <summary>The transfer dialog on <paramref name="from"/>'s save (several slots: the picked one).</summary>
+    private void OpenTransferFrom(GameId from) => WithSourceSave(from, path =>
+    {
+        _dosDialog.OpenTransfer(path, from);
+        SetFeedback(_message, _dosDialog.Help);
+    });
 
     /// <summary>F6 (town) / F7 open the DOS save dialog (P1.4). Not while a fight, a prompt or an overlay owns the keys.</summary>
     private bool OpenDosDialog(KeyboardState keys, GamePadState pad)
@@ -3308,8 +3432,8 @@ public partial class Game1 : Game
             return false;
         if (_session!.Game == GameId.P2 && _input.Pressed(GameAction.DosImport, keys, pad))
         {
-            _dosDialog.OpenTransfer(ClientSettings.ReadSavePathFor(GameId.P1), GameId.P1); // T5: II's utility, I → II
-            return true;
+            OpenTransferFrom(GameId.P1); // T5: II's utility, I → II
+            return _dosDialog.IsOpen; // QoL SAVE SLOTS: false while the picker asks which save first
         }
         if (_session!.Game != GameId.P1) // DOS saves are Phantasie I's format
             return false;
@@ -3349,18 +3473,14 @@ public partial class Game1 : Game
             || b == Buttons.A && !rightTriggerHeld);
 
     /// <summary>
-    /// s141: whether closing <paramref name="modal"/> in <paramref name="mode"/> stands for II ST's click as a town list or
-    /// dialog returns (any exit, a pick or EXIT: the 0x1964a / form_do sites; pick_member only on its cancel 0x674, which a
-    /// member pick that goes on to the next step does not close). Town and Guild only: the field's pickers do not click
-    /// (live s141). Not the transport picker (its own click, 0x25b4) nor the remaster's menus. The Guild's "who will learn /
-    /// be trained" pick (<see cref="GuildPartyPickDialog"/>, the ST's pick_member, guild_train 0xcdf4) closes on a member pick,
-    /// which is silent on the ST: it clicks only when backed out of (<paramref name="keys"/> hold Esc or Backspace, 0x674).
+    /// s141: whether closing <paramref name="modal"/> in a town or the Guild stands for II ST's click as a town list or dialog
+    /// returns (any exit, a pick or EXIT: the 0x1964a / form_do sites). The dialogs of several steps count their own clicks
+    /// (<see cref="IListClicks"/>). Town and Guild only: the field's pickers do not click (live s141). Not the transport picker
+    /// (its own click, 0x25b4) nor the remaster's menus.
     /// </summary>
-    private bool ClicksOnClose(IModalDialog modal, GameMode mode, IReadOnlyCollection<Keys> keys) =>
-        mode is GameMode.Town or GameMode.Guild
-        && !ReferenceEquals(modal, _gameMenu) && !ReferenceEquals(modal, _continueDialog) && !ReferenceEquals(modal, _padCommands)
-        && !ReferenceEquals(modal, _transportDialog) && !ReferenceEquals(modal, _timeLagDialog)
-        && (!ReferenceEquals(modal, _guildWhoDialog) || keys.Any(k => k is Keys.Escape or Keys.Back));
+    private bool ClicksOnClose(IModalDialog modal) =>
+        !ReferenceEquals(modal, _gameMenu) && !ReferenceEquals(modal, _continueDialog) && !ReferenceEquals(modal, _padCommands)
+        && !ReferenceEquals(modal, _transportDialog) && !ReferenceEquals(modal, _timeLagDialog);
 
     private IModalDialog? OpenModal =>
         _gameMenu.IsOpen ? _gameMenu
@@ -3385,6 +3505,7 @@ public partial class Game1 : Game
         : _guildWhoDialog.IsOpen ? _guildWhoDialog
         : _useItemDialog.IsOpen ? _useItemDialog
         : _distributeDialog.IsOpen ? _distributeDialog
+        : _p1TownWindow.IsOpen ? _p1TownWindow // s231: I Amiga's town windows
         : _padCommands.IsOpen ? _padCommands // s182: the pad's command list (PadCommandDialog)
         : null;
 
@@ -3403,7 +3524,7 @@ public partial class Game1 : Game
             SetFeedback(_message, _transportDialog.Help);
             return null;
         }
-        if (s.TakeTownItemHandOut() && _distributeDialog.Open(s, foundOnly: true) is null) // D3-071: III's town entry hands found items out
+        if (s.TakeTownItemHandOut() && _distributeDialog.Open(s, foundOnly: true, original: CurrentGameSettings.OriginalScreens) is null) // D3-071: III's town entry hands found items out
         {
             SetFeedback(_message, _distributeDialog.Help);
             return null; // opens next frame, so the key that entered the town gives nothing
@@ -3536,38 +3657,31 @@ public partial class Game1 : Game
     /// <summary>Continue from the save at <paramref name="path"/> (D-069: the Guild-number question, or the party list).</summary>
     private void LoadFrom(string path)
     {
-        try
+        // D-069 (manual): Continue asks for the Guild number of the character to call up (ContinueDialog); QoL
+        // ContinueFromList shows the save's parties instead. D-069 dos (p1.continue, the file's locked rules): DOS asks
+        // nothing and loads the saved party.
+        var load = SaveSlotIo.Load(path, _session!, AfterSnapshotApplied);
+        switch (load.Kind)
         {
-            if (!File.Exists(path))
-            {
+            case SlotLoadKind.NoFile:
                 SetFeedback(UiText.S("game.no_save_file"), HelpForMode(_session!.Mode));
-                return;
-            }
-
-            // D-069 (manual): Continue asks for the Guild number of the character to call up (ContinueDialog); QoL
-            // ContinueFromList shows the save's parties instead.
-            var file = SessionCodec.ReadJsonFile(path);
-            if (GameSession.ContinuesWithoutAsking(file, _session!.Game))
-            {
-                // D-069 dos (p1.continue, the file's locked rules): DOS asks nothing and loads the saved party.
-                _session.ContinueSavedParty(file);
-                AfterSnapshotApplied();
+                break;
+            case SlotLoadKind.Loaded:
                 _qol = QoLProgress.LoadOrDefault();
-                SetFeedback(_session.LastMessage, HelpForMode(_session.Mode));
-                return;
-            }
-            _continueDialog.Open(file, CurrentGameSettings.ContinueFromList);
-            SetFeedback(_continueDialog.ShowsList ? ContinueDialog.ListQuestion : ContinueDialog.Question, _continueDialog.Help);
-        }
-        catch (OldSaveFormatException)
-        {
-            // A save from before game-prefixed ids (s71): refused, not migrated; said in plain words, not the parser's.
-            _continueDialog.OpenNotice(UiText.S("continue.old_save_lines").Split('\n'));
-            SetFeedback(UiText.S("continue.old_save"), _continueDialog.Help);
-        }
-        catch (Exception ex)
-        {
-            SetFeedback(UiText.F("game.load_failed_x", ex.Message), HelpForMode(_session!.Mode));
+                SetFeedback(_session!.LastMessage, HelpForMode(_session.Mode));
+                break;
+            case SlotLoadKind.Asks:
+                _continueDialog.Open(load.File!, CurrentGameSettings.ContinueFromList);
+                SetFeedback(_continueDialog.ShowsList ? ContinueDialog.ListQuestion : ContinueDialog.Question, _continueDialog.Help);
+                break;
+            case SlotLoadKind.Old:
+                // A save from before game-prefixed ids (s71): refused, not migrated; said in plain words, not the parser's.
+                _continueDialog.OpenNotice(UiText.S("continue.old_save_lines").Split('\n'));
+                SetFeedback(UiText.S("continue.old_save"), _continueDialog.Help);
+                break;
+            default:
+                SetFeedback(UiText.F("game.load_failed_x", load.Error), HelpForMode(_session!.Mode));
+                break;
         }
     }
 
@@ -3597,7 +3711,8 @@ public partial class Game1 : Game
         if (_combatUi.P2Run is not null && session.Mode != GameMode.Combat)
         {
             FillBackdrop(pixel, Color.Black);
-            UiOverlays.DrawCombat(_spriteBatch!, pixel, assets, session, _settings, _combatUi, _data!, _help);
+            UiOverlays.DrawCombat(_spriteBatch!, pixel, assets, session, _settings, _combatUi, _data!,
+                CombatPresenter.LastRoundHelp(_help, HelpForMode(session.Mode)));
             return;
         }
 
@@ -3620,6 +3735,17 @@ public partial class Game1 : Game
                     }
                     DrawOverworldRegion(session, region, maps, picture, assets, pixel,
                         4, oy, OverworldViewCols, OverworldViewRows);
+                }
+                else if (CellMaps(assets) is { } cells)
+                {
+                    if (_settings.MapOnly)
+                    {
+                        _spriteBatch!.Draw(pixel, new Rectangle(0, 0, 320, 200), Color.Black);
+                        DrawCellOverworld(session, region, cells, assets, pixel, CellMapLeft, CellMapTop, region.GridWidth, region.GridHeight);
+                        break;
+                    }
+                    DrawCellOverworld(session, region, cells, assets, pixel, 4, oy, OverworldViewCols,
+                        (UiOverlays.ContentBottom - oy) / cells.OverworldTileHeight);
                 }
                 else
                 {
@@ -3657,26 +3783,33 @@ public partial class Game1 : Game
                 // inside the view left of the cards, in the corner away from the party (DrawDungeonOverview). s172: I and
                 // II's glyph view and the fallback grid place it the same way; before, their see-through box sat at
                 // (222, 16) over member cards 2, 3 and 5. Each game's AUTO-MAP BOX option (on by default; Tab flips it).
+                // The Amiga's and DOS's view shows the whole level: no box.
                 (Rectangle View, Rectangle Party, Func<int, Color> Colour)? overview = null;
+                Rectangle? beside = null;
                 if (assets.TileMaps is { } tileMaps && assets.GetDungeonCell(tileMaps.UnseenGlyph) is not null)
                 {
-                    var (view, party) = DrawTileDungeon(session.Dungeon, level, tileMaps, assets, pixel, 4, oy);
-                    overview = (view, party, cell => DungeonGlyphColour(assets.GetDungeonCell(tileMaps.DungeonGlyphFor(cell))));
+                    var left = TileDungeonLeft(level, tileMaps);
+                    var (view, party) = DrawTileDungeon(session.Dungeon, level, tileMaps, assets, pixel, left, oy);
+                    beside = UiOverlays.FieldPartyAreaBeside(view.Right);
+                    if (view.Width < level.GridWidth * tileMaps.GlyphWidth || view.Height < level.GridHeight * tileMaps.GlyphHeight)
+                        overview = (view, party, cell => TileOverviewColour(assets, tileMaps, tileMaps.DungeonGlyphFor(cell)));
                 }
-                else if (assets.Maps is { } maps && _data?.MapTiles is { } glyphRule)
+                else if ((assets.Maps is not null || CellMaps(assets) is not null) && _data?.MapTiles is { } glyphRule)
                 {
+                    var maps = assets.Maps;
                     if (_settings.MapOnly)
                     {
                         if (P1MapScreen(session) is not null)
                             _spriteBatch!.Draw(pixel, new Rectangle(0, 0, 320, 200), Color.Black); // s155: the Amiga's pen 0
                         DrawDungeonGlyphs(session.Dungeon, level, maps, glyphRule, assets, pixel,
-                            AmigaDungeonLeft, AmigaDungeonTop, DungeonLevel.Width, DungeonLevel.Height, 1);
+                            maps is null ? CellDungeonLeft : AmigaDungeonLeft, maps is null ? oy : AmigaDungeonTop, DungeonLevel.Width, DungeonLevel.Height, 1);
                         if (assets.GetDungeonCompass() is { } compass)
                             _spriteBatch!.Draw(compass, new Vector2(AmigaCompassX, AmigaCompassY), Color.White);
-                        PixelFont.Draw(_spriteBatch!, pixel, 214, 136, UiText.F("game.d_x_x", session.Dungeon.LevelId, UiText.Name(session.Dungeon.Facing)),
+                        var textX = maps is null ? CellDungeonTextX : 214;
+                        PixelFont.Draw(_spriteBatch!, pixel, textX, 136, UiText.F("game.d_x_x", session.Dungeon.LevelId, UiText.Name(session.Dungeon.Facing)),
                             new Color(160, 200, 220));
                         var (shownX, shownY) = MapPartyAt(session.Dungeon) ?? (session.Dungeon.X, session.Dungeon.Y);
-                        PixelFont.Draw(_spriteBatch!, pixel, 214, 146, $"({shownX},{shownY})", new Color(140, 160, 180));
+                        PixelFont.Draw(_spriteBatch!, pixel, textX, 146, $"({shownX},{shownY})", new Color(140, 160, 180));
                         break;
                     }
                     var (view, party) = DrawDungeonGlyphs(session.Dungeon, level, maps, glyphRule, assets, pixel,
@@ -3719,7 +3852,8 @@ public partial class Game1 : Game
                         cell => cell == 0 ? new Color(40, 40, 50) : new Color(90, 70, 50));
                 }
 
-                UiOverlays.DrawFieldSidebar(_spriteBatch!, pixel, assets, session, !_settings.Game(session.Game).TimeLagInOptions);
+                UiOverlays.DrawFieldSidebar(_spriteBatch!, pixel, assets, session, !_settings.Game(session.Game).TimeLagInOptions,
+                    beside: beside);
 
                 if (_settings.Game(session.Game).AutoMap && overview is { } o)
                     UiOverlays.DrawDungeonOverview(_spriteBatch!, pixel, level, session.Dungeon, _qol, o.Colour,
@@ -3846,7 +3980,8 @@ public partial class Game1 : Game
 
     private bool FullScreenOverworld(GameSession s) =>
         _settings.MapOnly && ViewMode(s) == GameMode.Overworld && _assets?.Maps is not null &&
-        _assets.GetRegionPicture(s.CurrentOverworldRegion.RegionId) is not null;
+        _assets.GetRegionPicture(s.CurrentOverworldRegion.RegionId) is not null
+        || FullScreenCellMap(s);
 
     private void DrawOverworldRegion(GameSession session, OverworldRegion region, AmigaMapManifest maps,
         Texture2D picture, AssetCatalog assets, Texture2D pixel, int left, int oy, int cols, int rows)
@@ -3872,18 +4007,17 @@ public partial class Game1 : Game
             if (region.GetRaw(x0 + vx, y0 + vy) >= maps.FogThreshold)
                 _spriteBatch!.Draw(pixel, Cell(x0 + vx, y0 + vy, cw), Color.Black);
 
-        var px = session.Overworld.X;
-        var py = session.Overworld.Y;
+        var (px, py) = P1BlockedVisit && _p1VisitCell is { } visited ? visited : (session.Overworld.X, session.Overworld.Y); // s231
         // s143: I Amiga frees the party sprite while requester 23 is up (P1MapMessageRun.PartySpriteShown).
         if (!P1MapMessageRun.PartySpriteShown(_mapRun, _updateSeconds * 1000 - _mapRunStartMs))
             return;
         // s153: and moves it off the screen while an h86 requester (every question over the map, and requester 21's
         // reports with OK: SWIMMING:, the damage reports) is up.
         if (MapPartySprite.HiddenUnderPrompt(assets.Pack, CurrentGameSettings.OriginalScreens,
-                CurrentPrompt is not null || MapWaitLines() is not null || P1HeldRequesterUp || (_healthDialog.IsOpen && P1MapHealth(session) is not null)
-                || P1SheetFor(session) is not null
-                // s158 live (FS-UAE over OUT1): every Inspect step, the summary with INSPECT / EXIT and the who list too
-                || (_inspectDialog.IsOpen && P1Requesters is not null)))
+                CurrentPrompt is not null || MapWaitLines() is not null || (P1HeldRequesterUp && !P1BlockedVisit)
+                // s158 live (Inspect), s231 static: every Options pick's chooser goes through h86 +0 (h62 +0x12 / +0x508,
+                // h23 +0x570, h50 +0x54a), so any dialog over the map takes the sprite off
+                || OpenModal is not null))
             return;
         if (assets.GetOverworldParty() is { } party)
             _spriteBatch!.Draw(party, Cell(px, py, party.Width), Color.White);
@@ -3899,11 +4033,11 @@ public partial class Game1 : Game
     private const int DungeonViewRows = 18;
 
     /// <returns>The view drawn and the party's glyph on it (where the auto-map box must not go).</returns>
-    private (Rectangle View, Rectangle Party) DrawDungeonGlyphs(DungeonState state, DungeonLevel level, AmigaMapManifest maps,
+    private (Rectangle View, Rectangle Party) DrawDungeonGlyphs(DungeonState state, DungeonLevel level, AmigaMapManifest? maps,
         MapTileManifest glyphRule, AssetCatalog assets, Texture2D pixel, int left, int oy, int cols, int rows, int glyphScale)
     {
-        var gw = maps.GlyphWidth * glyphScale;
-        var gh = maps.GlyphHeight * glyphScale;
+        var gw = (maps?.GlyphWidth ?? glyphRule.GlyphWidth) * glyphScale;
+        var gh = (maps?.GlyphHeight ?? glyphRule.GlyphHeight) * glyphScale;
         var (px, py) = MapPartyAt(state) ?? (state.X, state.Y); // s141: under op 12's box, still the event cell
         var x0 = Math.Clamp(px - cols / 2, 0, DungeonLevel.Width - cols);
         var y0 = Math.Clamp(py - rows / 2, 0, DungeonLevel.Height - rows);
@@ -4050,10 +4184,14 @@ public partial class Game1 : Game
 
     // Dungeon: one GlyphWidth × GlyphHeight glyph per cell (the Amiga's 8×5, 0x1e47a), chosen from the cell's map byte by
     // the pack's dungeon_cells table (0x1e750); cells the party has not seen draw the pack's "unseen" glyph, as the Amiga
-    // starts the map filled with it. The window is party-centred and as large as the content area beside the sidebar
-    // allows (the Amiga shows the whole 24×30 map). Which cells count as seen: the remaster's visited set [~].
-    private const int TileDungeonWidth = 160;
+    // starts the map filled with it. III's 8×5 glyphs show the whole 24×30 map from x 0 as
+    // the Amiga (x 0–191) and the sidebar takes the rest; a map wider or taller than the room is a party-centred window. Which cells count as seen: the remaster's visited set [~].
+    private const int TileDungeonWidth = 192;
     private const int TileDungeonHeight = UiOverlays.ContentBottom - UiOverlays.ContentTop;
+
+    /// <summary>The view's left edge: 0 for a map past x 160 (the Amiga's), else the maps' usual 4.</summary>
+    private static int TileDungeonLeft(DungeonLevel level, TileMapLayout tiles) =>
+        Math.Min(level.GridWidth, TileDungeonWidth / tiles.GlyphWidth) * tiles.GlyphWidth > 156 ? 0 : 4;
 
     /// <summary>The tile dungeon's view; returns its screen rectangle and the party's glyph in it (the s171 overview's placement).</summary>
     private (Rectangle View, Rectangle Party) DrawTileDungeon(DungeonState state, DungeonLevel level, TileMapLayout tiles,
@@ -4104,6 +4242,26 @@ public partial class Game1 : Game
         tex.GetData(data);
         return _glyphColours[tex] = UiOverlays.DominantColour(data, Color.Gray);
     }
+
+    /// <summary>
+    /// A III cell in the overview box: floor and wall by their glyphs' main colour, a door, stair or event square by a colour
+    /// of its own (<see cref="UiOverlays.OverviewColour"/>). The wall is the glyph of map byte 0.
+    /// </summary>
+    private Color TileOverviewColour(AssetCatalog assets, TileMapLayout tiles, int glyph)
+    {
+        var tex = assets.GetDungeonCell(glyph);
+        int wallGlyph = tiles.DungeonGlyphFor(0);
+        if (tex is null || glyph == tiles.DefaultGlyph || glyph == wallGlyph)
+            return DungeonGlyphColour(tex);
+        if (_featureColours.TryGetValue(tex, out var c))
+            return c;
+        var data = new Color[tex.Width * tex.Height];
+        tex.GetData(data);
+        return _featureColours[tex] = UiOverlays.OverviewColour(data, DungeonGlyphColour(assets.GetDungeonCell(tiles.DefaultGlyph)),
+            DungeonGlyphColour(assets.GetDungeonCell(wallGlyph)));
+    }
+
+    private readonly Dictionary<Texture2D, Color> _featureColours = new(ReferenceEqualityComparer.Instance);
 
     private readonly Dictionary<Texture2D, Color> _glyphColours = new(ReferenceEqualityComparer.Instance);
 
@@ -4213,7 +4371,8 @@ public partial class Game1 : Game
     /// The message for the band / line: none while window 7 shows it (s135). s163: a window title's row break ("\r" and the
     /// next row's leading blanks, III's Monster Evaluate line) is one space on the band's single line.
     /// </summary>
-    private string BandMessage => (_amigaMessage.Shown && _message == _amigaMessage.Text) || _mapBoxed.Contains(_message.Trim())
+    private string BandMessage => P1ToneHeld ? "" // s231: the answer's line comes after its sound
+        : (_amigaMessage.Shown && _message == _amigaMessage.Text) || _mapBoxed.Contains(_message.Trim())
         || _dosPaged.Contains(_message.Trim()) ? "" : OneLine(_message);
 
     /// <summary>s163: <paramref name="text"/> with each window row break ("\r" and the blanks after it) as one space.</summary>
@@ -4229,10 +4388,10 @@ public partial class Game1 : Game
     }
 
     /// <summary>
-    /// s187 (pad fix A5): the field help is the one without "F2 map" (the <c>_nomap</c> ids) when the art pack has no map layout (III, II Apple, I CGA:
+    /// s187 (pad fix A5): the field help is the one without "F2 map" (the <c>_nomap</c> ids) when the art pack has no map layout (III, II Apple:
     /// F2 changes nothing there).
     /// </summary>
-    private bool NoMapLayout => _assets?.Maps is null;
+    private bool NoMapLayout => _assets?.Maps is null && CellMaps(_assets) is null;
 
     /// <summary>
     /// s187 (pad fix A5): the map-only dungeon (F2's layout over the pack's glyph map, outside I Amiga's own screen) draws
@@ -4240,7 +4399,7 @@ public partial class Game1 : Game
     /// </summary>
     private bool MapOnlyDungeon(GameSession s) =>
         _settings.MapOnly && ViewMode(s) == GameMode.Dungeon && s.Dungeon is not null && P1MapScreen(s) is null
-        && _assets is { Maps: not null } a && _data?.MapTiles is not null
+        && _assets is { } a && (a.Maps is not null || CellMaps(a) is not null) && _data?.MapTiles is not null
         && !(a.TileMaps is { } tiles && a.GetDungeonCell(tiles.UnseenGlyph) is not null);
 
     /// <summary>The help the field's band draws: the map-only one in place of the dungeon's own (<see cref="MapOnlyDungeon"/>).</summary>
@@ -4253,7 +4412,8 @@ public partial class Game1 : Game
 
     private string HelpForMode(GameMode mode) => mode switch
     {
-        GameMode.Town when _townMenu.Place == TownPlace.Armory => UiText.S("game.up_down_enter_buy_1_6"),
+        GameMode.Town when _townMenu.Place == TownPlace.Armory =>
+            P1TownWindowReady(P1TownWindows.Shop) ? UiText.S("game.up_down_enter_buy_1_6_who") : UiText.S("game.up_down_enter_buy_1_6"),
         GameMode.Town when _townMenu.Place != TownPlace.Menu => UiText.S("game.up_down_enter_select_bksp_back"),
         GameMode.Guild => UiText.S("game.l_list_p_purge_n_new"),
         GameMode.Title => UiText.S("game.title_guild_help"), // s185: only A / D work here; Esc (pad B) = game menu
@@ -4263,7 +4423,7 @@ public partial class Game1 : Game
         GameMode.Town when _session is { } bs && TownBarPlaces(bs) is not null => UiText.S("game.town_bar_help"),
         GameMode.Town => UiText.S("game.arrows_enter_a_b_m_n"),
         GameMode.Dungeon => (NoMapLayout ? UiText.S("game.3_n_e_s_w_arrows_2_nomap") : UiText.S("game.3_n_e_s_w_arrows_2")),
-        GameMode.Combat => UiText.S("game.1_6_orders_enter_keep_bksp"),
+        GameMode.Combat => CombatPresenter.OrdersHelp(_session!, first: false),
         _ => UiText.S("game.f11_scale_esc_menu"),
     };
 
@@ -4277,7 +4437,7 @@ public partial class Game1 : Game
         // s193 (pad fix E30): where B is not "redo": DOS III's rank menu (B answers Two) and the first member's order
         // menu (B / Esc is the game menu there)
         CombatPhase.Orders when _combatUi.AsksDosRank(_session!) => UiText.S("p3combat.dos_rank_menu_help"),
-        CombatPhase.Orders when _combatUi.OnFirstDosOrderMenu(_session!) => UiText.S("game.1_6_orders_enter_keep_esc"),
+        CombatPhase.Orders when _combatUi.OnFirstDosOrderMenu(_session!) => CombatPresenter.OrdersHelp(_session!, first: true),
         _ => HelpForMode(_session!.Mode),
     };
 

@@ -125,7 +125,25 @@ public sealed class P4BattleMember
 
     public required P4Member Member { get; init; }
 
-    public int Square { get; set; } = -1;
+    /// <summary>His square, −1 off the field.</summary>
+    public int Square
+    {
+        get => _square;
+        set
+        {
+            _square = value;
+            if (value >= 0)
+                LastSquare = value;
+        }
+    }
+
+    private int _square = -1;
+
+    /// <summary>
+    /// The square in his <c>_tmark</c> record: kept when he dies or leaves, −1 for a member never placed in this fight
+    /// (combat.md section 16.1).
+    /// </summary>
+    public int LastSquare { get; private set; } = -1;
 
     /// <summary>Record +3 (<see cref="P4BattleFacing"/>): members start facing up the field (<c>_enc_char</c>).</summary>
     public int Facing { get; set; } = P4BattleFacing.Back;
@@ -145,7 +163,7 @@ public sealed class P4BattleMember
 
     public int Defence { get; set; }
 
-    /// <summary><c>_equip</c>: best usable item per slot and its value (shield, armour, weapon, bow, thrown).</summary>
+    /// <summary>The record's worn items and values (<see cref="P4Member.Worn"/>): shield, armour, weapon, bow, thrown.</summary>
     public int ShieldValue { get; set; }
 
     public int ArmourValue { get; set; }
@@ -201,8 +219,9 @@ public sealed class P4BattleMember
     /// <summary>
     /// <c>_atk_list</c> (per member, by square): −1 unknown, 1 attacked, 2 hit, −2 missed / nobody there (<c>_chrexe</c>).
     /// <c>_try_attack</c> clears it when the member stands on another square than at its last call (<see cref="MemorySquare"/>).
+    /// It is the party slot's own row, kept from fight to fight (<see cref="P4Party.AttackMemory"/>).
     /// </summary>
-    public int[] AttackMemory { get; } = Enumerable.Repeat(-1, P4Battle.Squares).ToArray();
+    public required int[] AttackMemory { get; init; }
 
     /// <summary>Byte +4 of the member's <c>_tmark</c> record: the square of the last <c>_try_attack</c> (0 after <c>_enc_init</c>).</summary>
     public int MemorySquare { get; set; }
@@ -227,6 +246,9 @@ public sealed class P4BattleMember
 public sealed partial class P4Battle
 {
     public const int Size = 7, Squares = Size * Size;
+
+    /// <summary>The party slot a summoned elemental takes.</summary>
+    public const int ElementalSlot = 6;
 
     private readonly GameOptions _o;
     private readonly P4Tables _t;
@@ -416,9 +438,8 @@ public sealed partial class P4Battle
     }
 
     /// <summary>
-    /// <c>_equip</c> + <c>_set1</c> for every member, with the record's +3B (<c>_exittown</c>) and +29. The code equips on
-    /// leaving town (and in the Armory, Trade, Distribute); the remaster equips at the fight's start, which differs only
-    /// when a Strength change outside town crosses an item's requirement <c>[~]</c>.
+    /// <c>_set1</c> for every member, with the record's worn items and values (<see cref="P4Member.Worn"/>), +3B
+    /// (<c>_exittown</c>) and +29. A fight never equips (combat.md section 16.4) <c>[C]</c>.
     /// </summary>
     private void SetUpMembers()
     {
@@ -426,8 +447,13 @@ public sealed partial class P4Battle
         for (var i = 0; i < Party.Members.Count; i++)
         {
             var m = Party.Members[i];
-            var bm = new P4BattleMember { Slot = i, Member = m };
-            Equip(bm);
+            var w = m.Worn;
+            var bm = new P4BattleMember
+            {
+                Slot = i, Member = m, AttackMemory = Party.AttackMemory[i],
+                ShieldId = w.Shield, ArmourId = w.Armour, WeaponId = w.Weapon, BowId = w.Bow, ThrownId = w.Thrown,
+                ShieldValue = w.ShieldValue, ArmourValue = w.ArmourValue, WeaponValue = w.WeaponValue, BowValue = w.BowValue,
+            };
             // _calmove / _baserate read the record's +29 (set at creation, raised by Pixie Dust and the Motion Potion), not the
             // race + class table again (a Duck keeps its old stride) [C].
             bm.Stride = m.MoveBase;
@@ -455,38 +481,6 @@ public sealed partial class P4Battle
 
     /// <summary>Shoes of Speed (item 130): +2 to the base move (<c>_baserate</c>).</summary>
     public const int ShoesOfSpeed = 130;
-
-    /// <summary><c>_equip</c>: per slot the carried item with the most points the member can use (<c>_cal_user</c>).</summary>
-    private void Equip(P4BattleMember bm)
-    {
-        var m = bm.Member;
-        var (str, dex) = (m.Abilities[0], m.Abilities[2]);
-        foreach (var id in m.Items)
-        {
-            if (_data.Item(id) is not { } it || it.Kind == P4ItemKind.Other)
-                continue;
-            var need = it.Check switch
-            {
-                P4StrCheck.Str2PlusDex => 2 * str + dex,
-                P4StrCheck.StrPlusDex => str + dex,
-                _ => str,
-            };
-            if (it.MinStr > need)
-                continue;
-            var points = !_o.P4Code(P4RuleOptions.LongSword) && _t.Towns.ItemPointsManual.TryGetValue(id, out var mp)
-                ? mp : it.Points;
-            switch (it.Kind)
-            {
-                case P4ItemKind.Shield when points > bm.ShieldValue: (bm.ShieldId, bm.ShieldValue) = (id, points); break;
-                case P4ItemKind.Armour when points > bm.ArmourValue: (bm.ArmourId, bm.ArmourValue) = (id, points); break;
-                case P4ItemKind.Weapon when points > bm.WeaponValue: (bm.WeaponId, bm.WeaponValue) = (id, points); break;
-                case P4ItemKind.Bow when points > bm.BowValue: (bm.BowId, bm.BowValue) = (id, points); break;
-                case P4ItemKind.Thrown when bm.ThrownId == 0 || points > (_data.Item(bm.ThrownId)?.Points ?? 0):
-                    bm.ThrownId = id;
-                    break;
-            }
-        }
-    }
 
     /// <summary>
     /// <c>_enc_mons</c>: up to three groups. Group size rand(n), n = +14 but the party's average level (+0B) when +14 &gt;
@@ -631,7 +625,19 @@ public sealed partial class P4Battle
                 _log.Add(part);
     }
 
-    private void SayId(string id, params object[] args) => Say(P4MessageWindow.Format(id, args));
+    /// <summary>A message in <c>_msg</c>'s window, at every message speed.</summary>
+    private void SayId(string id, params object[] args) => Window(() => Say(P4MessageWindow.Format(id, args)));
+
+    /// <summary>
+    /// A message the original skips at combat message speed 0 (<see cref="P4Party.CombatMessageSpeed"/>, combat.md section
+    /// 16.10): names of actions and spells, misses, damage, wounds, falls, results. Leaving, option replies and the report
+    /// use <see cref="Say"/>.
+    /// </summary>
+    private void TellId(string id, params object[] args)
+    {
+        if (Party.CombatMessageSpeed != 0)
+            SayId(id, args);
+    }
 
     private void AskOptions() => Prompt = P4BattlePrompt.Options;
 
@@ -646,6 +652,8 @@ public sealed partial class P4Battle
     {
         Require(P4BattlePrompt.Options);
         _log.Clear();
+        _beats.Clear();
+        _stepPose.Clear();
         _set.Clear();
         _chosenThisRound.Clear();
         foreach (var m in Members)
@@ -769,9 +777,7 @@ public sealed partial class P4Battle
         m.MoveLeft -= cost;
         if (diagonal)
             m.NextDiagonalCostsTwo = !m.NextDiagonalCostsTwo;
-        m.Facing = P4BattleFacing.Turn(m.Facing, to - m.Square);
-        m.Square = to;
-        Footstep(m.Flying); // _b_face after the step
+        WalkStep(m.Square, to, () => m.Square = to);
         return true;
     }
 

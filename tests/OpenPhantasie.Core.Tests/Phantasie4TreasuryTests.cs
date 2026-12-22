@@ -263,6 +263,7 @@ public class Phantasie4TreasuryTests
         m.Items[0] = 0x1C + 4;
         m.MoveBase = P4Creation.Stride(Safe, T.Creation, m.Race, m.Class);
         m.MeleeBonus = P4TownRules.MeleeBonus(m);
+        P4Equipment.Equip(GameOptions.ForPreset(GameId.P4), T.Towns, Phantasie4World.LoadServiceData().Items, m); // the last town
         var b = P4Battle.Dungeon(Safe, T, B, p, new Low(), 0);
         foreach (var x in b.Monsters.Skip(1))
             x.Gone = true;
@@ -374,6 +375,50 @@ public class Phantasie4TreasuryTests
         byte[] price = [0x22, 0x00, 0x12, 100, 0, 0x06, 11, 0, 0x33, 100, 0, 0x00];
         Dungeon(party, Code, OpenMap(price)).Enter(4, 5, 5, 0);
         Assert.Equal(4294958196L, party.Gold);
+    }
+
+    /// <summary>
+    /// What each later routine does with a wrapped purse 2^32 − k (towns.md section 5, "After an overdraw"); k = 9,000 here.
+    /// </summary>
+    [OriginalDataFact]
+    public void AWrappedPurse_IsHandledOn32Bits_AsTheOriginal()
+    {
+        const long k = 9000, purse = (1L << 32) - k;
+        var t = T.Towns;
+        Assert.True(P4Town.Wrapped(Code, purse));
+        Assert.False(P4Town.Wrapped(Manual, purse));
+        Assert.False(P4Town.Wrapped(Code, 2_000_000_000)); // never wrapped: D4-031's "no cap"
+        Assert.Equal(2_000_000_100, P4Town.AfterFight(Code, t, 2_000_000_000, 100));
+
+        // A fight (_esub01): signed sum, below 0 -> 0.
+        Assert.Equal(0, P4Town.AfterFight(Code, t, purse, 0));
+        Assert.Equal(0, P4Town.AfterFight(Code, t, purse, k - 1));
+        Assert.Equal(500, P4Town.AfterFight(Code, t, purse, k + 500));
+
+        // A sale: still wrapped until the price covers k.
+        Assert.Equal(purse + 100, P4Town.AfterSale(Code, t, purse, 100));
+        Assert.Equal(11, P4Town.AfterSale(Code, t, purse, k + 11));
+
+        // Withdraw: a balance that covers k is the limit; a smaller one gives 65,000 + k and the account wraps as a u16.
+        Assert.Equal(20_000, P4Town.WithdrawLimit(Code, t, 20_000, purse));
+        Assert.Equal((8_000, 3_000), P4Town.Withdraw(Code, t, 20_000, purse, 12_000));
+        Assert.Equal(65_000 + k, P4Town.WithdrawLimit(Code, t, 100, purse));
+        Assert.Equal((65_136, 65_000), P4Town.Withdraw(Code, t, 100, purse, 500));
+
+        // Deposit: the signed purse is shared, so the accounts lose it (below 0 as a u16).
+        Assert.Equal([4_001L, (1_000 - 5_998) & 0xFFFF], P4Town.Deposit(Code, t, purse, [7_000, 1_000], [1, 2]));
+    }
+
+    [OriginalDataTheory]
+    [InlineData(5000, 986000)] // w < k: w − k is above 990,000 unsigned, + 990,000 wraps again
+    [InlineData(20000, 11000)]                            // w >= k: w − k
+    public void GiveGold_OnAWrappedPurse_AddsOn32Bits(int w, long expected)
+    {
+        byte[] code = [0x22, 0x00, 0x13, (byte)w, (byte)(w >> 8), 0x00];
+        var party = Party();
+        party.Gold = (1L << 32) - 9000;
+        Dungeon(party, Code, OpenMap(code)).Enter(4, 5, 5, 0);
+        Assert.Equal(expected, party.Gold);
     }
 
     /// <summary>

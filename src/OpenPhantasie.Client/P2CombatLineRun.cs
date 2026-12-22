@@ -79,6 +79,7 @@ public sealed class P2CombatLineRun
         Mark,
         WaitSound,
         Repack,
+        Vsync,
         Sparkle,
         Silence,
         Erase,
@@ -86,6 +87,10 @@ public sealed class P2CombatLineRun
 
     private readonly record struct Step(StepKind Kind, double Ms = 0, int Sound = -1, int Line = -1, Character? Member = null,
         EndBox? Box = null, Monster? Monster = null, bool Flag = false, int RollX = 0, int RollY = 0);
+
+    /// <summary>One VBL of the ST's clock (<see cref="DefeatScene.VblHz"/>), counted from the run's start `[~]` (the ST's runs
+    /// free, so where in it a fight starts is chance).</summary>
+    public const double VblMs = 1000 / DefeatScene.VblHz;
 
     private readonly List<Step> _steps = [];
     private readonly StCombatLines _table;
@@ -185,6 +190,7 @@ public sealed class P2CombatLineRun
                     for (var k = sparkle.Count(hit.SpellDamage); k > 0; k--)
                     {
                         _steps.Add(new Step(StepKind.Sound, Sound: sparkle.Sound)); // 0xb9ce: the wait, then 0x21c48
+                        _steps.Add(new Step(StepKind.Vsync)); // 0xba62: XBIOS 37 before the sprite is drawn
                         _steps.Add(new Step(StepKind.Sparkle, sparkle.HoldMs, Monster: hit.Monster, Flag: rock,
                             RollX: roll(), RollY: roll()));
                         _steps.Add(new Step(StepKind.Silence)); // 0xb9e2
@@ -250,7 +256,10 @@ public sealed class P2CombatLineRun
             if (hold)
                 _steps.Add(new Step(StepKind.Hold, _speedMs));
             if (rockMiss && sparkle is not null)
+            {
+                _steps.Add(new Step(StepKind.Vsync));
                 _steps.Add(new Step(StepKind.Sparkle, sparkle.HoldMs, Flag: true)); // 0x18c6c: the rock at its spot
+            }
             if (s is { Death: true } && e.Member is { } member)
             {
                 dying.Add(member);
@@ -306,6 +315,7 @@ public sealed class P2CombatLineRun
                 _stepUntil = step.Kind switch
                 {
                     StepKind.Pose or StepKind.Hold or StepKind.Sparkle => _clock + step.Ms,
+                    StepKind.Vsync => Math.Ceiling(_clock / VblMs - 1e-6) * VblMs,
                     StepKind.Sound or StepKind.WaitSound => WaitsForSound ? Math.Max(_clock, _soundEnd) : _clock,
                     _ => _clock,
                 };

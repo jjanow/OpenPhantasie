@@ -171,7 +171,8 @@ its monster id, `+0xee` the party row's last index, `+0xf0` the row's record ind
   fight does not use and is read by `+0xccc` (h122 Open, Seek to the id's offset in the table h54 `+0xa6`, Read, Close;
   MSTR1.PAT then MSTR2.PAT): no Delay or WaitTOF, pure disk time. Quirk: group 1's block runs when the group count is
   above 0, not 1, so a one-group fight may compare a stale id `[~]`. **Built s154:** pack
-  `combat_field.shape_load_seconds` 3.39 (the mean of the three live loads, one figure for a fight with any read `[~]`) and
+  `combat_field.shape_load_seconds` 3.39 (the mean of the three live loads, 2.77–3.77 s, which do not follow the group count: head position and drive, no
+  figure in the code) and
   `shape_cache_slots` 3; `P1MonsterShapeCache` / `Game1.StartFightScreen`: after a map FIGHT (a step's encounter, a
   menu's or box's answer, the fight key) the map stays that long before the combat screen when a group is not cached, no
   wait when all are; the cache lives for the Client's run, as the Amiga's), black 1.08 s (s153's hold of 17: 0.76 + 38 · 2 · 0.0037 + 0.0075 = 1.04 s, audible 1.04 live,
@@ -180,7 +181,8 @@ its monster id, `+0xee` the party row's last index, `+0xf0` the row's record ind
   `CombatPresenter.P1Intro` (black for 17's hold, 0 with the Sound switch off; s136: one set-up; the bar off until it ends);
   s138: a key cuts the black and sound 17 there, the set-up still runs (`CombatPresenter.CutP1Black`); a surprise opening's
   run keeps the bar cleared and draws the first set-up's frame last (`Plan(opensFight:)`, `State.BarCleared` /
-  `FrameHidden`, one extra frame for the PolyDraw).
+  `FrameHidden`). s231: the frame 2 video frames after the last blit in both openings, the normal
+  opening's bar 1 after it, as filmed (`P1CombatFieldRun.FrameAfterBlit`).
 
 **The line `+0xb80(text, n)`.** n ≠ 15: `h89 +0xee(n)` first (n < 0 = none; the player blocks). Then
 `h80 +0x84a(text, 3, 185)`: the line cleared, the text centred on 320 in **pen 3** (`E60`, orange) at TopEdge 185.
@@ -624,7 +626,10 @@ the victory's input port) and `Game1.P1Defeat.cs`: under AMIGA SCREENS the defea
 no cause report), the screens run on the clock with their sounds over `UiOverlays.DrawDefeatScene` (II's door and row,
 the line centred in pen 5), and answer the outcome themselves. Preview `./play.sh --test-level 10 --p1-defeat`; shots
 `parity/shots/p1-remaster-defeat-door.png`, `-fates.png` (Amiga window frames `p1-amiga-defeat-*-window.png`). Left
-`[~]`: an elemental's slot (the Amiga's loops take every record, Core drops it).
+`[~]`: an elemental's slot (the Amiga's loops take every record, Core drops it). **s231 (static) `[C]`, no cause report:**
+h2's state 6 (`+0x242`) saves the dungeon map when one is up, goes straight to h71 `+0x1118` and h32 `+0`; only the box
+or report of the step or fight that killed the party comes before it, as in the remaster. A sound no key cut plays out
+(`P1DefeatScreen.SoundCut`, as the victory's s156 fix; it was stopped at its scheduled end).
 
 **s154 (static h32 `+0x5b6`…`+0x6c6`, h89 `+0x7ca` / `+0x954`) `[C]`:** the raw tone is the effects' 16-byte ramp (h91
 `+0x278`) on channel 0 at period `0x1770` (not scaled), volume 60, cycles 0; `+0x7ca` runs right after line 2's wait (so
@@ -795,7 +800,7 @@ expanded by `+0x9bc`). Period, volume and length come per step from the script; 
   h23 / h26 / h29 (Guild, Temple, shops, town bar: clicks in the town's own windows, which the remaster draws as its own
   screens): s158 wired for the sheet (h29 `+0xcf4` / `+0xe86` / `+0xf52` / `+0x934`) and Guild › New's PURGE / KEEP (h23
   `+0xc56`), pack `cue_sounds.sheet_tone`; s162: h26 `+0xdb6` (the [original text] list, after each gadget) wired, pack
-  `cue_sounds.list_tone` (the remaster's list has no scroll gadgets, whose tones the Amiga also plays `[~]`); h23 `+0x22a` is the member chooser's (h23 `+0x1f8(n, title)`, requester 6 through h86 `+0`;
+  `cue_sounds.list_tone` (the scrolls' tones: s231, below); h23 `+0x22a` is the member chooser's (h23 `+0x1f8(n, title)`, requester 6 through h86 `+0`;
   callers h5 `+0xdc2` / `+0x1116` / `+0x13c2`, h8 `+0x84` / `+0x642` / `+0xfa2` / `+0x11a2` / `+0x1354` / `+0x13fe`): the
   tone only when it returns 0 (nobody picked: the cancel), not after a pick (s162 static `[C]`); h23 `+0x88e` follows the
   Temple's requester (h84 `+0x1d2a`, "… THE GODS"); the rest (h23 `+0xa34` / `+0xbf8`, h26 `+0x16a` / `+0x33e` /
@@ -841,7 +846,7 @@ expanded by `+0x9bc`). Period, volume and length come per step from the script; 
   %s", h5 `+0x914`; **s165:** only when gadget 1 (O.K.) comes with a row SELECTED, not after every gadget nor on the
   cancel; `+0x970(1)` = requester 1, the races (h23 `+0x8cc`, gadgets 7–12), `+0x970(2)` = requester 2, the classes
   (gadgets 13–18)); h23 `+0xbf8` the window of h23 `+0xb5a` (from h8 `+0xae8`, the rows "%c
-  %-10.9s%-4.3s%4d%4d%4d", h8 `+0x93c`) `[~]` which building not traced; h26 `+0x16a` Use item's item list (requester 17,
+  %-10.9s%-4.3s%4d%4d%4d", h8 `+0x93c`): the Inn's hand-out (s231 below); h26 `+0x16a` Use item's item list (requester 17,
   h26 `+0xee` from h8 `+0x1392`), after its answer; h26 `+0x33e` Show party (requester 6 through h23 `+0x246(7)`), after
   it closes; h26 `+0x614` / `+0x8f6` after each gadget of two list windows. **Correction s165 (static) `[C]`:** `+0x614`
   is not the Armory's: it ends h26 `+0x412`, the Guild's roster list (the rows "%-10.9s%-9.8s%-5.4s%-5.5s" = name, race,
@@ -861,15 +866,17 @@ expanded by `+0x9bc`). Period, volume and length come per step from the script; 
   (`+0xa34`; a descendant's T5 lists are the remaster's, no tone); the roster list's answers (`+0x614`: a row picked or
   Esc in Add, Purge, Rename and the Guild's Inspect who list); the Armory's (`+0x8f6`: a buy and leaving, before the buy's
   alerts, which now play in turn after the tone); Show party's close (`+0x33e`, the remaster's Inspect pages opened by the
-  town's Show party). The cursor keys stand for the lists' scroll gadgets and play nothing `[~]`. **No remaster moment:**
+  town's Show party). s231: the lists' scroll
+  gadgets' tone plays when the remaster's list scrolls (the first row shown changes by the cursor or the wheel: transport, the
+  roster lists, the Armory's stock; `P1ListScroll`). The Amiga's pages by five or six rows a click, the remaster's own lists by a row. **No remaster moment:**
   WHO WILL SHOP? (the remaster's shopper is the town's member row, changed by 1–6: no chooser opens); the Temple
   (`+0x88e`); the Inn's report `+0xafe` (requester 15 "%-9s IS RESTING %s": the remaster's town Inn puts the rest on the
   message line and opens its menu at once, nothing closes); the entry hand-out `+0x75e` / `+0x7dc` (h5 `+0x34a` → h8
   `+0x16d6`: when h13 `+0x7cc` / `+0x7ce` hold gold / XP, the shares window h29 `+0x322`, then "%u GOLD|AND %u XP" (gold
   × 10 / the shares, XP / the shares) into each member's bank `+0x106` and EX. PTS `+0x10a`; I's remaster pays the pool on
   town entry with D-037's equal split since s207 (`ICampaign.SplitsPoolOnTownEntry`, a line on the message row, no window
-  of the Amiga's `[~]`); what fills the two words not traced `[?]`); h23 `+0xb5a`'s
-  window (`+0xbf8`, building not traced `[?]`).
+  of the Amiga's `[~]`); the two words are pool XP / 10 and pool gold, "Requesters and holds, s231"); h23 `+0xb5a`'s
+  window (`+0xbf8`, the Inn's DISTRIBUTE, s231).
   h32 `+0x5e4` / `+0x636` the defeat's raw tone. **Built s153:** pack
   `cue_sounds` (`CueSounds`, Client `Game1.P1Cues.cs`): under AMIGA SCREENS the step tone at each one-cell overworld /
   dungeon move, 19 when "A TOWN. ENTER?" / "[original text]" opens, 27 when the BLACK KNIGHTS menu opens. s158: 22 before
@@ -917,14 +924,19 @@ under it: `parity/shots/p1-remaster-town-transport-flash.png`; the remaster's na
   the map's input routine, which takes one a call, each move with its own tone. A multi-step sound (19, 27) takes one
   message per later step: a key's press there cuts the sound and is used up (its release stays queued). **Built s156:**
   `P1MoveQueue` (Client): the moves pressed during a hold are made in order after it, one per tone; a question, box or
-  dialog that opens drops the rest `[~]` (the Amiga's requesters take and drop them). Left `[~]`: a held key's
-  auto-repeat (the remaster takes presses only); a menu pick or an Options key during a hold is not kept.
+  dialog that opens drops the rest `[~]` (the Amiga's requesters take and drop them). **s231 (static) `[C]`, a held key:** the
+  RAWKEY branch h80 `+0x22e`…`+0x26a` looks at the code only, not at the qualifier's repeat bit, so input.device's repeats
+  of a held cursor key are steps too, each with its tone; the times are the game disk's `devs/system-configuration`
+  (KeyRptDelay 0.8 s, KeyRptSpeed 0.1 s). Built: pack `cue_sounds.key_repeat_delay_seconds` / `key_repeat_seconds`,
+  `P1KeyRepeat`. **A menu pick during a hold** cannot happen: h80 `+0xb48` ends with ClearMenuStrip (`+0xbde` → h237 `+0`)
+  before h65 plays the tone, so there is no strip; the remaster takes no pick or Options key then either.
   **Correction s154 (static) `[C]`:** h38 `+0x2ea` (RESURRECTION) branches on the state h4 `+0x6e` (`+0x41e`): in a round
   (state 5) h53 `+0x46e` re-lays the row with the member, then `+0xb80(text, 12)`: **12 before the line** (then its polls),
   then `+0xb80(" ", −1)`: the line cleared, no sound, no wait. Any other state: requester 23 (h44 `+0x466`), then 12
   (`+0x466`). s153's note joined the two branches: the remaster's 12 before the field line is the Amiga's order. **Built
-  s154:** `line_sounds` `then_blank` (the line cleared after its wait). Left `[~]`: the row re-laid at once (the remaster
-  shows the member at the next set-up). **Built s156:** outside a fight, 12 after the remaster's camp cast result
+  s154:** `line_sounds` `then_blank` (the line cleared after its wait). s231: the row re-laid
+  with the member before the sound (`P1CombatFieldRun` `Line.Raised`, `State.RowOf`; test
+  `AResurrection_RelaysTheRow_BeforeItsSoundAndLine`). **Built s156:** outside a fight, 12 after the remaster's camp cast result
   (pack `cue_sounds.resurrected`, Core's `FieldCues.FieldResurrected`). **Built s165:** the box first: requester 23 with
   one row "%s IS RESURRECTED" (h38's string, Core's `core.magic.x_is_resurrected` the same text) over the overworld or
   the dungeon, its whole seconds and clock cut, keys swallowed, the party sprite off (`P1MapMessageRun.ResurrectionLayout`,
@@ -1267,8 +1279,8 @@ Party health (Top 45), requester 25's band, a row click ending a MESS window, th
 **The magical pool, filmed s163** (`working/capture_s163_filming.md`, OUT1 (14, 16) patched to 111) `[C]`: the step
 tone only (no sound of its own), the sprite off, then requester 21 with "A MAGICAL POOL" and one "%-10.9s IS CHANGED" row
 per member; it **waits for OK** (frame and OK pixel-equal to the Health report's), as built. The title at x 106, rows
-at x 41 and "IS" at x 107 were read off `p1-amiga-map-magical-pool` and agree with the pack; the remaster's window was not
-rastered against the shot `[~]`. Not compared: the members' stats before / after.
+at x 41 and "IS" at x 107 were read off `p1-amiga-map-magical-pool` and agree with the pack; the remaster's window is
+pixel-equal to the shot (s231, `MagicalPool_MatchesTheLiveShot`). Not compared: the members' stats before / after.
 
 ## Requesters 0, 22 and 14 (s154, static) `[C]`
 
@@ -1401,7 +1413,7 @@ Read with a hunk loader (HUNK_HEADER / CODE / DATA / BSS / RELOC32) and capstone
   id 1) and 43 (" KEEP ", id 3); the name IText on the blank slot; h89 `+0xd2` (the tone) after the answer. Built as
   `sheet.rolled_buttons` over the remaster's Accept step (`GuildNewDialog.RolledMember`; PURGE sends N, KEEP Y); a
   descendant's roll (T5) keeps the remaster's panel (its ancestors' line has no place). Where the Amiga asks the name
-  (before or after the roll) not traced `[?]`; the remaster keeps its D-075 flow.
+  the name: after KEEP (s231 below); the remaster keeps its D-075 flow.
 - **The sheet's views** (h29 `+0xcca`): SKILLS `+0xd46` = requester 9 (h84 `+0x43b6`: (72, 69) 176 × 62, backfill 0, Borders
   pen 15 at (0, 0) / (1, 1), ITexts 49–56 pen 4 at (6, 6 + 9k) / (82, 6 + 9k): "ATTACK %3u", "PARRY", "SWIM", "LISTEN" from
   record `+0x1e` / `+0x20` / `+0x30` / `+0x28`, then "SPOT TRAP", "DISARM TRAP", "FIND ITEM", "PICK LOCK" from `+0x24` /
@@ -1446,12 +1458,100 @@ Read with a hunk loader (HUNK_HEADER / CODE / DATA / BSS / RELOC32) and capstone
   `-dungeon-requester-save-map.png`. Tests `P1MapRequesterTests`, `P1MapBarTests`, `P1ReportWindowTests`, Core
   `DungeonWindowTests.ALoadWhileAMenuWaits_KeepsTheStoredCells`.
 
+## Requesters and holds, s231 (static) `[C]` unless marked
+
+Read with a hunk disassembler (relocations named `hN +off`). It corrects the "Sound effects" notes above where they differ.
+
+- **h23 `+0xb5a` is the Inn's item hand-out** (requester 18, struct h84 `+0x47a6`: (28, 35) 254 × 130, backfill 6). The Inn
+  (h8 `+0x6be`) shows its report, requester 15 (h26 `+0xaea`; (42, 57) 236 × 85, backfill 14, seven rows at (7, 7 + 8k),
+  buttons id 1 "DISTRIBUTE" and id 0 "EXIT INN"), plays the tone (`+0xafe`), and only on DISTRIBUTE calls h8 `+0x78c`. That
+  strips every member's nine items (worn weapon / armor / shield and their points cleared), adds the 60 found items
+  (h13 `+0x7d2`), sorts the list and runs h8 `+0x93c`: per item, member rows (ids 11–16, "%c %-10.9s%-4.3s%4d%4d%4d",
+  heading "[original text]"), the item and the next five under it (name, price-side numbers and who can use it), "SELL ITEM" (id 1). h23
+  `+0xb5a` waits for an answer (an empty row is ignored), plays the tone with the window still up and returns the row,
+  party size for SELL. SELL (h8 `+0xb3a`) adds list value / 8 to the pool gold (capped 65,535) and 1 to the Armory's stock
+  (to 99). **A member with nine items (seen live s231, FS-UAE) `[C]`:** his row goes blank (`+0x97a`), the others keep their
+  places, and a click on the blank row does nothing: the item stays the current one. So h8 `+0xb3a`'s refusal, whose result the
+  caller (`+0xb0a`) ignores, is not reached from this window and no item is lost. No
+  other route opens it: the Amiga town menu has no Distribute.
+- **The entry hand-out's two words (the note above had them swapped):** h13 `+0x7ce` is the party's **pool gold**
+  (GOLD PIECES, h50 `+0x656`), h13 `+0x7cc` the **pool XP in tens** (shown × 10, h50 `+0x620`). Fillers: a won fight (h44
+  `+0x748`…`+0x7d2`) adds each survivor's share × the survivors to both, each capped at 65,535; dungeon gold (h41 `+0x18de`)
+  adds arg × 256, then `| 0xff`; a theft (`+0x191c`) takes arg × 250, not below 0; selling, the Bank's withdraw, the Armory,
+  training, learning and the wilderness inn change the gold only. Zeroed at defeat (h32 `+0xe2`) and after each town entry
+  (h5 `+0x392`). The hand-out h8 `+0x16d6` runs when either is not 0 (an empty party: never): shares window (requester 16),
+  tone, then requester 7 "EACH SHARE IS:" "%u GOLD" = gold / shares and "AND %u XP" = XP word × 10 / shares, tone; shares
+  × gold to the bank `+0x106`, shares × XP to `+0x10a`; remainders lost. Other callers: the Bank's Deposit (h8 `+0x622`) and
+  Save game when gold is carried (h8 `+0x1592`).
+- **Requester 16** (h84 `+0x46c6`: (101, 34) 118 × 131, backfill 8): "SHARES FOR:" pen 3 at (27, 10), the member's name at
+  (5, 23), buttons 0 / 1 / 2 / 3 at x 63 / 75 / 87 / 99, y 22 (11 × 9), rows "%-10s%1d" at (25, 50 + 8k), O.K. Everyone starts at
+  1; a living member's buttons start at 1, a DEAD one's at 0. **Requester 7** (`+0x42d6`: (74, 63) 171 × 74, backfill 8):
+  texts at (12, 21), (102, 21), (12, 33), O.K. D-037 keeps the equal split, so only requester 7 can be shown as it is.
+- **Guild › New asks the name last** (h5 `+0x832`): race, class ("CREATING %s"; its cancel goes back to race), the roll
+  on the sheet, PURGE (back to race) or KEEP, then `INPUT NAME:` (h5 `+0xfd6` → h23 `+0x898`, requester 3: (74, 63)
+  171 × 74, title (21, 15), field (51, 33) 84 × 7, O.K., no cancel). Lower case is raised; a used name gets "NAME IS NOT
+  UNIQUE[SORRY]" and the field again. No sheet after it. The remaster's order (`GuildMemberDialogs.cs`: Race, Class,
+  Accept, Name) matches; its last Sheet step is D-075.
+- **"The Temple" h8 `+0xd84` is the Mystic:** requester 5 (`+0x41f6`: (70, 62) 180 × 76, backfill 0, pen 15): "THE  WISE OLD
+  MYSTIC  PEERS" (6, 6), "[original text]" (6, 14), "SPEAKS:" (6, 22), "YOUR SCORE IS" (6, 30), "%4d." (89, 30),
+  "YOU ARE" (132, 30); tiers 2–4 then at (6, 38) the tier and at (6, 46) "THE GODS." (tier 4 with all four runes: "THE GODS
+  AND FACE THE TESTS."), the others only the tier at (6, 38). Then the tone `+0x88e`.
+- **Remaster moments for the unwired four** (built s231: `P1TownWindows`, pack `map_requesters.windows`;
+  the first, third and its hand-out pixel-equal to `p1-amiga-town-who-will-shop`, `-inn-report`, `-inn-distribute` but for
+  D-064's OKAY in the shop's rows):
+  - WHO WILL SHOP? (h8 `+0x76`, requester 6, title at (7, 13)): each time the Armory opens, after "ANOTHER SHOPPER" (id 1 of the
+    stock list) and after a ninth item. Remaster: `TownMenu` picking Armory (`TownPlace.Armory`); a pick sets the shopper,
+    CANCEL plays the tone and goes back to the street.
+  - The Mystic: `Game1.RunTownChoice` `TownChoice.Mystic` → requester 5, then the tone when it closes.
+  - The Inn's report: `TownChoice.Inn` → requester 15 ("%-9s IS RESTING %s", MAGIC INCREASES or blank; a DEAD member "IS
+    RESTING IN PEACE"), the tone, then DISTRIBUTE opens the hand-out and EXIT INN the street, in place of the Inn list.
+  - The entry hand-out: `GameSession.EnterTown`'s D-037 split → requester 7 with one living member's share, and the
+    tone. h5 `+0x34a` comes before Pelnor.pic is loaded, on the screen h77 `+0x246` cleared; after TRANSPORTATION (h8
+    `+0x132c`) over the new town.
+- **Which sites wait for the sound:** every `+0xd2` / `+0xe0` / `+0xee` call blocks, so the next step always comes after
+  it. h86 `+0` ends its requester (EndRequest, `+0xf4`) before it returns, so what shows during the tone differs:
+
+  | During the sound | Sites | Then |
+  |---|---|---|
+  | The window is gone, the picture under it shows | h23 `+0x22a`, `+0x88e`, `+0xc56`; h26 `+0x16a`, `+0x33e`, `+0xafe`; h29 `+0x318`, `+0x75e`, `+0x7dc`, `+0x934`, `+0xcf4`, `+0xe86`, `+0xf52` | the next requester or the answer's effect |
+  | The list stays up unchanged | h23 `+0x734`, `+0xa34`, `+0xbf8`; h26 `+0x614`, `+0x8f6`, `+0xdb6` | the scroll, pick or close |
+  | The requester is not up yet | beep h26 `+0x72`, `+0x1a8`, h41 `+0x19a`; 19 at h41 `+0x320` / h59 `+0x342`; 27 at h74 `+0x204`; 2 at h44 `+0x398` | the box or question opens |
+  | The map before the move or pick | h65 `+0x158` | the move or menu pick |
+
+  The remaster already defers the last row and 19 / 27 (`Game1.P1Cues.cs` `StepAfterTone`, `P1MapHolds.HoldPrompt`). The town and
+  sheet sites (`UpdateP1SheetTone`, `UpdateP1ListTones`, `P1ArmoryTone`, `UpdateP1ScrollBeep` and the alerts, all `PlayP1Cue`)
+  showed the next step first until s231. **Built s231** (`P1ToneView`): the table's first column shows for
+  `P1SoundSeconds(n)`, then the step (0 with Sound off, user s129).
+- **Boxes confirmed in the code:** requester 14 over the map comes from h50 `+0x7b2` (filmed s158). Requester 19 as
+  "Requester 19" below. Field Resurrection (h38 `+0x2ea`, state h4 `+0x6e` ≠ 5): "%s IS RESURRECTED" on the middle row (8, 21) of requester
+  23 ((33, 67) 255 × 47, backfill 10) for h3 + 60 polls, the box closed, then sound 12. KEEP IT? (h44 `+0xfe4`; seen on FS-UAE s231, no tone, `parity/shots/p1-amiga-combat-keep-it.png`): requester 0, once per find (h4 `+0xe4`,
+  `+0xe6`), before h53 `+0x2a4` clears the fight screen; YES stores it in the first free of 60 places, none free: lost
+  silently. The remaster has all four built (s158 / s165); its pack values equal the structs' (s231).
+- **The pointer during LEAVING:** h56 `+0x948` (from h2 `+0x15e`) loads the black palette, which leaves the sprite colours, so
+  the pointer stays. h59 `+0x62c` → h56 `+0x4d4` then reads OUT%d.DAT, and only after the read calls h77 `+0x110e` (WaitTOF,
+  DMACON `0x0020`: sprite DMA off): the pointer vanishes while the region is drawn, until h77 `+0x111e` (`0x8020`) just before the map palette. So it is gone for the draw, the **last 0.55 s** of the black in both s154 films (1.993 → 2.543,
+  1.792 → 2.343). **Built s231:** pack `leaving_pointer_off_seconds` 0.55 (`Game1.P1Leaving.cs`).
+- **State 7's fight** is the ordinary fight: h44 `+0x614` (state 12) returns 7 instead of the map state when h4 `+0x58` = `0x49`
+  (BLACK LORD) and h4 `+0xe8` (all killed) is set, after the usual reward boxes and h53 `+0x2a4`; the spotted-item roll is
+  skipped for him. State 7 (h2 `+0x2c0`) turns the water and party sprite off, frees the dungeon and runs the victory h32
+  `+0x6d0`. Same test as DOS (`endgame.md`). Not seen live `[~]`.
+- **Guild maximum: 22.** h5 `+0x1a0e` looks for a free record among 0–21; with none, h23 `+0x122` greys New, and New takes a
+  free one of the 22. Records 22–24 are the elementals. In the remaster's table (`rules.json`
+  `guild_by_platform.amiga`) since s231.
+
 ## Requester 19, a scroll's text (s165, static) `[C]`
 
 - **h29 `+0x24e(item − 121)`** (from the town's Use item, h8 `+0x155e`, items 121–140): h20 `+0xa0` reads the scroll's
   800 bytes from `scrolls.dtx` (20 rows of 40, NUL-ended, upper case, leading blanks kept: DOS's text upper-cased, the
   same rows, checked over all 20 scrolls), asks DO YOU WANT PRINTOUT?, and on NO / ABORT (`+0x2c4`) points ITexts
   0x98–0xab at the rows, shows requester 19 (`h86 +0(0x13)`) and plays the tone (`+0x318`) after it.
+- **Filmed s231** (FS-UAE; shots `p1-amiga-town-do-you-want-printout`, `-scroll-history-1`, `-prepare-printer`, `-done`,
+  every pixel equal to the pack's, test `P1MapRequesterTests.TownRequesters_MatchTheLiveShots_s231`) `[C]`: a scroll picked: the list
+  closes, the bare town for 1.39 s (tone, disk read, beep), DO YOU WANT PRINTOUT?; NO: the text at once, no sound; its O.K.:
+  gone, tone, the street; YES: 0.20 s of town with the beep, PREPARE PRINTER; its O.K.: the street, no text, no tone.
+  A HEALING on a member or a RESURRECTION that worked: the chooser closes, 0.20 s, D O N E !; a failed one shows nothing.
+  Use item ends after one item (h8 `+0x157e`), so the remaster's goes back to the street too under AMIGA SCREENS (it went back to
+  the item list), and the read is pack `cue_sounds.scroll_read_seconds` 1.12 `[~]`.
 - **Requester 19** (h84 `+0x3fc6 + 19 · 0x70`): Left 33, Top 14, 254 × 172, backfill 6; Borders `0x1b9a` (0, 0) 254 × 172
   and `0x1baa` (1, 1) 252 × 170, pen 2; ReqText ITexts 0x98–0xab pen 0 JAM1 z6font at (8, 8 + 7k); one gadget (h84
   `+0x2e96`, id 1, GRELRIGHT | GRELBOTTOM (−71, −17) 64 × 9 → (182, 154) in the box, Borders 0 / 1 / 4) with IText 8.
@@ -1491,9 +1591,10 @@ Static RE of `game` (hunk-relative offsets; hunk 69 = graphics data at file `0x1
   while any question is up (every remaster question over the map is one of those h86 menus); shots
   `parity/shots/p1-remaster-map-inn-prompt-no-sprite.png`, `-inn-sprite-back.png` (HEARS itself not filmed in the
   remaster: the same prompt path). STYX / OCEAN: built s154 as OK requesters ("Requesters 0, 22 and 14", the sprite off
-  under it); the remaster's own dialogs over the map (cast, inspect, use
-  potion, health, time lag) keep the sprite: their Amiga counterparts (menu-strip picks, h62 `+0x12` / `+0x508`
-  choosers through h86 `+0`) not mapped one by one `[~]`.
+  under it); **s231 (static) `[C]`, the Options picks:** the choosers of h50's handlers all end in h86 `+0`: WHO WILL …?
+  h62 `+0x508` (h50 `+0x20`, `+0x26a`, `+0x794`, `+0x7d6`, `+0xa1c`), the potions h62 `+0x12` (`+0x75a`), the spell list h23
+  `+0x570` (`+0x85a`), the health report `+0x54a`. So under AMIGA SCREENS the sprite is off while any dialog is open over the
+  overworld (the TIME LAG command's too, which the Amiga has not).
 - **Seen on FS-UAE (s128)**, master ADF, six guild members added in Pelnor, OUT1 just outside Pelnor
   (`parity/shots/p1-amiga-map-out01.png`, `p1-amiga-map-out01-town-icon.png`: FS-UAE's 640×400 crop halved; crop row =
   screen row + 5, measured on the town picture): all 56,160 map-rect pixels equal the extracted region with the inn,
@@ -1529,12 +1630,13 @@ Static RE of `game` (hunk-relative offsets; hunk 69 = graphics data at file `0x1
   inventory and bestiary keep the water turning (they stand in for the menu strip), its dialogs (cast, inspect, potion,
   health, …) and the s154 holds stop it. **s156:** a defeat's return redraws too when the party stays in its region
   (`Game1.AnswerPrompt` forgets the last map). Left `[~]`: the first idle poll after a pause steps at once, so the stored colours show only while something else runs.
-- **The clock (s153, static, not built) `[~]`:** h80 `+0xd2a` and requester 23's h80 `+0x546` read Intuition's
+- **The clock (s153, static; built s231):** h80 `+0xd2a` and requester 23's h80 `+0x546` read Intuition's
   CurrentTime (h237 `+0x50` = intuition −0x54), the time of the last input event, which input.device's timer events move
   on about every 0.1 s; h80 `+0x546` reads its start (`+0x570`) before it draws and `Request`s the box (`+0x636`). So a
   box runs short by the start reading's staleness (0–0.1 s) plus its own drawing time, which fits the live boxes
-  0.06–0.14 s under whole seconds (s143), and the cycle's ~0.22 s steps. The remaster times both on the host clock; not
-  modelled.
+  0.06–0.14 s under whole seconds (s143), and the cycle's ~0.22 s steps. s231: pack `message.clock_tick_seconds` 0.1 (`CombatFieldMessage.ClockCut`): a box, a
+  MESS window and Show names count from the clock's last tick, so they end 0–0.1 s early; the box's own drawing time and the
+  cycle's step stay on the host clock.
 - **Keys on the map (s153, static) `[C]`:** the input loop h80 `+0x152` takes RAWKEY (class `0x400`) only under the map's
   menu strip (h81 `+0x270` = `+0x33c`) and only codes `0x4c…0x4f` (the cursor keys → 5…8); MOUSEBUTTONS hit-test the
   screen's buttons (results 10…15, `0x32`), MENUPICK the menus. No function key (F2 = `0x51`) is read anywhere (the only
@@ -1670,8 +1772,14 @@ Hunk 78 (DATA, file 0x20860) holds two TextAttrs and the NewScreen:
   bottom and 2 px at the sides: Info x 0–147 rows 9–24, Options 55–172 rows 9–64, Speed 135–212 rows 9–44; items in
   topaz 8 pen 15 at y 13 + 10k, pen x 14 (Info), 69 (Options), 141 (Speed: " Fast" / "*Normal" / " Slow", the `*` fixed
   text; fitted on the rows clear of the pointer: About Phantasie, Inspect and " Fast" lie partly under it on their shots);
-  the pointed item's row complemented (10 rows from y 12 + 10k) is the fight's s132 capture, no map shot shows a lit item
-  `[~]`. **Look is ghosted outdoors:**
+  no shot shows a lit item, on the map or in the fight. **s231, the MenuItems (static) `[C]`:** h80 `+0x70c(menu, title,
+  items, itexts, n, strings, width, flags)` builds each at LeftEdge 0, TopEdge 10k, Height 8, widths 140 (Info), 110
+  (Options), 70 (Speed), 130 (the fight's Party Options), flags h81 `+0x252` … = `0x52` (ITEMTEXT | ITEMENABLED | HIGHCOMP);
+  its IntuiText is a copy of h81 `+0x36` (pen 15, JAM1, LeftEdge 2, TopEdge 0). Intuition puts the menu's box 4 px round
+  the items (148 / 118 / 78 / 138 wide, the measured boxes), so the text's pen x = box + 4 + 2 (+ 8 for the string's
+  leading blank) = 14 / 69 / 141, and the pointed item is complemented over its own box only: x box + 4, 8 rows from y
+  13 + 10k (not 10 rows from 12, as built s132). Pack `item_select`, `CombatFieldMenu.SelectBox`; the pointer lights and
+  picks an item inside that box only. **Look is ghosted outdoors:**
   Intuition clears its text pixels to pen 0 where x % 4 = 3 on even rows and x % 4 = 1 on odd rows (screen coordinates;
   fitted to `-options`, every pixel). The map's Speed items set h3 (the fight's Speed word, `h65 +0x27e`). **About Phantasie (s156,
   static `[C]`):** h80 `+0x152`'s MENUPICK branch takes menu 0 item 0 (code & 0x1f = 0, (code >> 5) & 0x3f = 0) to
@@ -1708,7 +1816,9 @@ speech, pen 5), h53 `+0xba8` (the fight's line, pen 3, 185) and **h41 `+0x10d8`*
   menus; a map Resurrection (h50 `+0x8f4` → h38 `+0x2ea`) uses the line only in the fight (state 5), else requester 23.
   So "MOVED TO…", blocked moves, refusals and outcomes are the remaster's own lines.
 - The 3× dungeon shot `p1-amiga-dungeon-41` (FS-UAE's own screenshot, not 3× vertically, its OSD over the line) agrees
-  with a line near y 190; no exact ashot of the dungeon line exists `[~]` (the place is the code's).
+  with a line near y 190. s231: the exact ashots `p1-amiga-dungeon-mess-window-gas` and `-event-menu-requester25` show the
+  line's first three rows at 192–194 (the ashot ends there) in pen 3, centred on 320 `[C]` (test
+  `P1MapBarTests.Line_SitsAt192_OnTheLiveShots`).
 - **Built s155 (user s155: "Move the remaster's message line to wherever it sits on the Amiga"):** pack
   `map_message.menu_bar` (the fight's `CombatFieldMenuBar` schema plus `actions`, `ghost_pattern`, `ghosted_outdoors`;
   strings `p1map.*`, Info / Speed and their items shared with the fight's `p1field.*`) and `map_message.line`
@@ -1718,8 +1828,8 @@ speech, pen 5), h53 `+0xba8` (the fight's line, pen 3, 185) and **h41 `+0x10d8`*
   click, a click elsewhere or any key closes it: Esc is used up, another key still runs its command, so nothing moves
   under an open strip, which on the Amiga exists only while the button is held), the pointed item lights, a click takes it: Inspect / Health / Cast Spell /
   Use potions / Look press the command's bound key (Health opens requester 21 as H does; Look only in the dungeon, ghosted
-  and inert outdoors; a click on it closes the strip with no pick, the remaster's reading of a release there, not filmed
-  `[~]`), Speed sets the game's COMBAT SPEED (the fight's word),
+  and inert outdoors: h65 `+0x26` → h80 `+0x942` (OnMenu / OffMenu, item 4); Intuition sends MENUNULL for a release over a
+  disabled item and h80 `+0x27c` loops on it, so a click on it closes the strip with no pick), Speed sets the game's COMBAT SPEED (the fight's word),
   About Phantasie shows requester 27 (s156). The remaster's message goes on the Amiga's line (`UiOverlays.DrawP1MapLine`): z6font,
   pen 3, centred, each row on its pen-0 clear; on the overworld it covers map rows 192–194 while a line shows (the map
   fills 15–194), where the Amiga never prints. Rules for what only the remaster has (`P1MapLineRows`): text is trimmed

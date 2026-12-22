@@ -11,7 +11,7 @@ namespace OpenPhantasie.Core.Tests;
 public class P3CombatModuleTests
 {
     /// <summary>Hands out the given values in order; each must lie in the asked range.</summary>
-    private sealed class Script(params int[] values) : IRandomSource
+    private sealed class Script(params int[] values) : IDosRandomSource
     {
         private int _i;
 
@@ -22,6 +22,8 @@ public class P3CombatModuleTests
             Assert.InRange(v, minInclusive, maxExclusive - 1);
             return v;
         }
+
+        public int NextDosWord() => Next(0, 32768);
 
         public bool Done => _i == values.Length;
     }
@@ -447,6 +449,96 @@ public class P3CombatModuleTests
         caster.MagicCur = 0;
         Assert.Equal("core.p3.magic_too_low", P3CombatModule.CastRefusal(caster, SpellId.FireflashI, null, Manual));
         Assert.Equal(thrust, Cast(SpellId.FireflashI));
+    }
+
+    [Fact]
+    public void Resurrection_InCombat_KeepsThePickedMember_NoRoll_NoSecondStatusTest()
+    {
+        // Root 0xffc6: a member who is not Dead = S437 and Thrust (R1); 0xceec: the picked member rises with no roll.
+        var caster = Hero("CASTER", CharacterClass.Priest);
+        caster.SpellsKnown = new int[57];
+        caster.SpellsKnown[SpellId.Resurrection] = 1;
+        caster.MagicCur = caster.MagicMax = 99;
+        Character Dead(string name)
+        {
+            var d = Hero(name);
+            d.Level = 40; // I's 50 + 5 x (caster - target) would never raise him
+            d.Stats = d.Stats with { Con = 12 };
+            d.Status = CharacterStatus.Dead;
+            return d;
+        }
+        var (first, second) = (Dead("FIRST"), Dead("SECOND"));
+        var (enc, _, _) = Fight(Manual, [caster, first, second], [Cat()]);
+        int Cast(int target) => enc.Modules.Choose(new CombatOrderRequest(caster, enc.Prep[0], CombatChoice.Cast, 0,
+            SpellId.Resurrection, target, enc.Rules, enc), new Script(99));
+
+        Assert.Equal("core.p3.character_not_dead",
+            P3CombatModule.CastRefusal(caster, SpellId.Resurrection, caster, Manual));
+        Assert.Equal(P3CombatModule.Pack(new(P3Action.Thrust, 1)), Cast(0));
+        var packed = Cast(2);
+        Assert.True(CombatAction.TryDecodeCast(packed, out var spell, out var target, out var rank));
+        Assert.Equal((SpellId.Resurrection, 2, 0), (spell, target, rank));
+
+        SpellCaster.ResolveCombatCast(enc, 0, packed, new Script(2), new List<string>());
+        Assert.Equal((CharacterStatus.Ok, 1, 10), (second.Status, second.HpCur, second.Stats.Con));
+        Assert.Equal(CharacterStatus.Dead, first.Status);
+
+        second.HpCur = 9;
+        SpellCaster.ResolveCombatCast(enc, 0, packed, new Script(2), new List<string>());
+        Assert.Equal((1, 8), (second.HpCur, second.Stats.Con));
+    }
+
+    [OriginalDataFact]
+    public void Resurrection_OutsideAFight_ThePickedMember_NotDeadCostsNothing()
+    {
+        // Root 0x8f1f..0x8f85: the cost, the pick, then the status: "This character is not dead." with no magic spent.
+        var caster = Hero("CASTER", CharacterClass.Priest);
+        caster.SpellsKnown = new int[57];
+        caster.SpellsKnown[SpellId.Resurrection] = 1;
+        caster.MagicCur = caster.MagicMax = 99;
+        var (first, second) = (Hero("FIRST"), Hero("SECOND"));
+        second.Stats = second.Stats with { Con = 12 };
+        first.Status = second.Status = CharacterStatus.Dead;
+        var party = new Party();
+        party.Members.AddRange([caster, first, second]);
+
+        var refused = SpellCaster.CastOutOfCombat(party, caster, SpellId.Resurrection, caster, new Script(1), rules: Manual);
+        Assert.False(refused.Success);
+        Assert.Equal("This character is not dead.", refused.Message);
+        Assert.Equal(99, caster.MagicCur);
+
+        var cast = SpellCaster.CastOutOfCombat(party, caster, SpellId.Resurrection, second, new Script(1), rules: Manual);
+        Assert.Equal("This character's life is restored.", cast.Message);
+        Assert.Equal((CharacterStatus.Ok, 1, 11), (second.Status, second.HpCur, second.Stats.Con));
+        Assert.Equal(CharacterStatus.Dead, first.Status);
+        Assert.True(caster.MagicCur < 99);
+    }
+
+    [OriginalDataFact]
+    public void UsePotion_CuresTheBody_ClosesTheList_ADeadMemberKeepsIt()
+    {
+        // Root 0x94a5: Healing Potion n: n² HP and Healing's cure (4 → tier II); Magic Potion n: 3n; the list closes up.
+        var owner = Hero("OWNER");
+        owner.InventoryItemIds.Clear();
+        owner.InventoryItemIds.AddRange([104, 113, 22]);
+        var hurt = Hero("HURT", hp: 40);
+        hurt.HpCur = 5;
+        var body = new P3BodyAreas { [P3BodyArea.Head] = P3AreaState.Broken };
+        hurt.BodyCondition = body.ToCondition();
+        hurt.Status = CharacterStatus.Dead;
+        Assert.False(P3Spells.UsePotion(owner, hurt, 0, Manual).Success);
+        Assert.Equal(3, owner.InventoryItemIds.Count);
+
+        hurt.Status = CharacterStatus.Ok;
+        Assert.Equal("This character's health improves.", P3Spells.UsePotion(owner, hurt, 0, Manual).Message);
+        Assert.Equal(21, hurt.HpCur);
+        Assert.True(P3BodyAreas.Of(hurt).AllOkay);
+        Assert.Equal([113, 22], owner.InventoryItemIds);
+
+        (hurt.MagicCur, hurt.MagicMax) = (1, 30);
+        Assert.Equal("This character's magic restores.", P3Spells.UsePotion(owner, hurt, 0, Manual).Message);
+        Assert.Equal(10, hurt.MagicCur);
+        Assert.Equal([22], owner.InventoryItemIds);
     }
 
     [Fact]

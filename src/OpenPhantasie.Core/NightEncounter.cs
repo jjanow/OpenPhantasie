@@ -75,7 +75,7 @@ public static class NightEncounter
 
         foreach (var m in party.Members)
         {
-            if (m.Status == CharacterStatus.Ok)
+            if (m.Status is CharacterStatus.Ok or CharacterStatus.Down) // Out stays Out (III root 0xee36)
                 m.Status = CharacterStatus.Sleep;
         }
 
@@ -89,7 +89,7 @@ public static class NightEncounter
             return [GameText.F("core.encounter.x_on_watch", "")];
         if (watcher is null || watcher.Status == CharacterStatus.Dead)
             return [];
-        watcher.Status = CharacterStatus.Ok;
+        P3BodyInjuryModule.SetAwake(watcher);
         return [GameText.F("core.encounter.x_on_watch", watcher.Name)];
     }
 

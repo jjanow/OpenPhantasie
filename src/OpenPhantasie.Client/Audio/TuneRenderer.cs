@@ -27,6 +27,9 @@ public abstract class TuneRenderer
     /// <summary>The tune's length in frames (its score's end).</summary>
     public abstract long Length { get; }
 
+    /// <summary>Frames until whatever drives the chip has ended: <see cref="Length"/>, or less when a tone rings on after it.</summary>
+    public virtual long ScriptLength => Length;
+
     public bool Finished => Position >= Length;
 
     /// <summary>Fill up to <paramref name="frames"/> stereo frames (interleaved) and return how many were written.</summary>
@@ -176,8 +179,11 @@ public sealed class DosoundRenderer : TuneRenderer
     {
         _score = score;
         _psg = new Ym2149(clockHz, sampleRate);
-        Length = FrameOf(score.Ticks);
+        Length = FrameOf(score.Ticks) + (long)Math.Round(score.RingSeconds(clockHz) * sampleRate); // the last tone rings out
+        ScriptLength = FrameOf(score.Ticks);
     }
+
+    public override long ScriptLength { get; }
 
     public override long Length { get; }
 

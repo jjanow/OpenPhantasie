@@ -2,8 +2,19 @@
   "_source": "Phase 09 T1.3 rules profile: the constants that differ between the games (09-trilogy-matrix.md §2 rows marked 'each'). Constants that are the same in every game stay in Core code; DOS file-format facts stay in the codecs.",
   "_gold": "Manual p.10: 'A party can carry up to 65,000 GPs' and 'A bank account for a single character can hold a maximum of 65,000 GPs' (D-048). DOS clamps both at 65,535 (COM 0x2e5d); the excess is lost.",
   "_guild": "D-002: the manual's Guild holds 21 characters; DOS fills all 22 GUILD.DAT records, so the roster keeps 22 slots and original 22-character saves still load. Guild numbers slots+1..slots+3 are the elementals.",
-  "_guild_by_platform": "T1.3 rest: what each original platform's Guild held (slots = record slots, max_characters = most characters N)EW fills). The remaster plays guild_slot_count / guild_max_characters above (D-002); this table only records the originals (RulesProfile.ForPlatform applies one). A platform or value no source states is left out [?]: Atari 8-bit, Atari ST, Mac and MSX (the combined I+II rulebook scan has no text layer, the text-layer I+II rulebook's Atari/Mac notes are silent, the Japanese MSX manual's OCR is unreadable), the Amiga's fillable maximum and the C64's slot count.",
+  "_guild_by_platform": "T1.3 rest: what each original platform's Guild held (slots = record slots, max_characters = most characters N)EW fills). The remaster plays guild_slot_count / guild_max_characters above (D-002); this table only records the originals (RulesProfile.ForPlatform applies one). A platform or value no source states is left out [?]: Atari 8-bit, Atari ST, Mac and MSX (the combined I+II rulebook scan has no text layer, the text-layer I+II rulebook's Atari/Mac notes are silent, the Japanese MSX manual's OCR is unreadable).",
   "_starting_gold": "Each new character starts with 256 GP in the bank (OV1 0x0BAC creation; manual: 256 GP each).",
+  "_world": "T1: the world as the shared loop asks for it (WorldFacts). home_town: OV1 0x7dd / 0x1e15(0), Pelnor. transport_towns: the picker COM 0x16a2 lists TWNS records 0..11 (Core ids 1..12); 12 (OLYMPIA) prints blank (0x1887). town_aliases: OUT18 (10,5)'s arg 99 is OLYMPIA (OV2 0x611a). last_ocean_region: OV2 0x618e, past it the River Styx. item_levels: SCROLL 17 (137) drops only on DNG9 (D-031). no_treasure_monsters: BLACK LORD (0-based 72). black_knight_level: DNG9.",
+  "world": {
+    "home_town": 1,
+    "transport_towns": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    "unnamed_transport_towns": [12],
+    "town_aliases": { "99": 12 },
+    "last_ocean_region": 16,
+    "item_levels": { "137": 9 },
+    "no_treasure_monsters": [72],
+    "black_knight_level": 9
+  },
   "game": "p1",
   "party_gold_cap": 65000,
   "bank_gold_cap": 65000,
@@ -46,8 +57,8 @@
   },
   "guild_by_platform": {
     "dos": { "slots": 22, "max_characters": 22, "_source": "[C] GUILD.DAT is 22 x 282 bytes; DOSBox s9 filled 22 and silently refused the 23rd (D-002). The DOS manuals state no DOS number: the SSI US manual carries the Apple rulebook's 37, the WizardWorks manual's 21 is in its C64 section." },
-    "amiga": { "slots": 22, "_source": "[~] inferred from file layout: guild.dat is 7050 bytes = 25 x 282, character records 0-21 plus FIRE/WATER/EARTH elementals at 22-24 (DOS takes the elementals from TWNS.INT instead). Fillable maximum not tested in an emulator [?]." },
+    "amiga": { "slots": 22, "max_characters": 22, "_source": "[C] h5 +0x1a0e looks for a free record among 0-21 and h23 +0x122 greys New with none (s231): guild.dat is 7050 bytes = 25 x 282, character records 0-21 plus FIRE/WATER/EARTH elementals at 22-24 (DOS takes the elementals from TWNS.INT instead)." },
     "apple2": { "slots": 37, "max_characters": 37, "_source": "Rulebook G)UILD: 'As many as 37 characters can be generated' (SSI US, UK and I+II rulebooks; DIFFERENCES.md D-002 note: the sample Guild list numbers the elementals 38-40)." },
-    "c64": { "max_characters": 21, "_source": "C64 supplement (source-of-truth manual, first page; also the UK and WizardWorks C64 sections): 'A maximum of 21 characters can be generated, and not 37 characters as in the Apple version.' Slot count [?]." }
+    "c64": { "slots": 21, "max_characters": 21, "_source": "C64 supplement (source-of-truth manual, first page; also the UK and WizardWorks C64 sections): 'A maximum of 21 characters can be generated, and not 37 characters as in the Apple version.' Slots [C]: TOWNR v1.4 Add (0x2839) takes a pick above 21 as an elemental (s231)." }
   }
 }

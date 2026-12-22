@@ -13,7 +13,18 @@
   "keeps_alone": true,
   "drops_elemental": true,
   "purge": "keeps",
-  "summon_min_members": 6
+  "summon_min_members": 6,
+  "stays_loaded": true
+ },
+ "_combat_magic_floors_at_zero": "The round has no magic test: a cast ordered before MAGIC IS DRAINED works and leaves max(0, magic - cost) (PHANT.PRG 0x857a..0x85d2). FORMAT.md 7.3.",
+ "combat_magic_floors_at_zero": true,
+ "_fallen_cannot_cast": "Field cast 0x6ecc lists members with status 1 only (0x16bba kind 1 -> 0x1697c, test 0x169b2 / 0x16a34). Town cast 0xe3f6 lists every member (0x68e); a dead one picked ends it (0xe434). PHANT.PRG; FORMAT.md 7.4.",
+ "fallen_cannot_cast": true,
+ "_world": "T1: the world as the shared loop asks for it (WorldFacts). home_town: Pippacott. transport_towns: every reachable town (D2-030). last_ocean_region: past it OUT.RSC tree 15, THE RIVER STYX (terrain.md section 1).",
+ "world": {
+  "home_town": 1,
+  "transport_towns": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  "last_ocean_region": 16
  },
  "game": "p2",
  "party_gold_cap": 65000,

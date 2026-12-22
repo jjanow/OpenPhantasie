@@ -59,7 +59,7 @@ public static partial class UiOverlays
         for (var i = 0; i < openMenu.Items.Count; i++)
         {
             var y = openMenu.ItemY + i * openMenu.ItemHeight;
-            var rowBox = new Rectangle(box.X + 2, y, box.Width - 4, openMenu.ItemHeight);
+            var rowBox = ToRect(openMenu.SelectBox(i)); // HIGHCOMP: Intuition complements the item's own box
             var ghosted = P1MapMenuBar.Ghosted(bar, shown, i, outdoors);
             var lit = i == state.Item && !ghosted;
             if (lit)

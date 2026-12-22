@@ -42,6 +42,25 @@ public sealed class DosoundScore : TuneScore
 
     public override double DurationSeconds => (double)Ticks / TickHz;
 
+    /// <summary>
+    /// How long the tone rings on after the script's end: the chip keeps running, so a channel left on the envelope
+    /// (level bit 4) sounds until a one-shot decay (shapes 0-3 and 9) has run out: 32 steps of 8 · period clocks. The BIOS
+    /// bell (EmuTOS <c>bellsnd</c>) is all of it: its script ends on its first tick. 0 for a script that silences its channels.
+    /// </summary>
+    public double RingSeconds(double clockHz)
+    {
+        Span<int> reg = stackalloc int[16];
+        reg.Clear();
+        foreach (var w in Writes)
+            reg[w.Register] = w.Value;
+        var onEnvelope = ((reg[8] | reg[9] | reg[10]) & 0x10) != 0;
+        if (!onEnvelope || (reg[13] & 15) is not (<= 3 or 9))
+            return 0;
+        var shapeTick = Writes.Last(w => w.Register == 13).Tick;
+        var period = Math.Max(1, reg[11] | (reg[12] << 8));
+        return Math.Max(0, 32.0 * 8 * period / clockHz - (double)(Ticks - shapeTick) / TickHz);
+    }
+
     /// <summary>Run the script from <paramref name="start"/> (Dosound's argument) the way the 50 Hz routine does.</summary>
     public static DosoundScore Parse(ReadOnlySpan<byte> data, int start = 0, int maxTicks = 50 * 60 * 30)
     {

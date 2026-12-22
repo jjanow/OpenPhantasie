@@ -306,6 +306,9 @@ public sealed class AssetCatalog : IDisposable
     /// <summary>The overworld party sprite, or null.</summary>
     public Texture2D? GetOverworldParty() => Get(PictureNames.OverworldParty);
 
+    /// <summary>DOS overworld pattern 0–14 (<see cref="MapTileManifest.OverworldPattern"/>), or null.</summary>
+    public Texture2D? GetOverworldPattern(int pattern) => Get(PictureNames.OverworldPattern(pattern));
+
     /// <summary>Dungeon map glyph for glyph id <c>0xe6..0xed</c>, or null.</summary>
     public Texture2D? GetDungeonGlyph(int glyph) => Get(PictureNames.DungeonGlyph(glyph));
 

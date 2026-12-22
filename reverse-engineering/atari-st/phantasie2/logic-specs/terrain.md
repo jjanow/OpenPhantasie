@@ -136,20 +136,23 @@ otherwise:         state 8 = 0xfac2(0):
 
 | Pattern = class | Look (EmuTOS 1.4, Hatari; `../parity/shots/p2-fill-patterns.png`, `p2-out17-terrain.png`) | Reading |
 |---|---|---|
-| 7 | **solid black** (planes all 0) | **Dark Voids** `[~]`: "Dark areas" |
+| 7 | **solid black** (planes all 0) | **Dark Voids** `[C]` (Apple name NETHERWORLD): "Dark areas" |
 | 8 | dense blue / red / grey / green swirl | **Molten Lava** `[C]` (the `L A V A` path) |
-| 11 | **sparse grey dots** on black (pixel value 8 = `0x333`) | **Mist** `[~]`: "an area of … dots" |
+| 11 | **sparse grey dots** on black (pixel value 8 = `0x333`) | **Mist** `[C]` (Apple name MIST): "an area of … dots" |
 | 6 | sparse grey dots, the same look as 11 | path (I's reading) |
 | 9 | orange dashes on black | class 9 (ordinary land, 6 % roll) |
 | 10 | blue waves | water |
 
-- **Mist = class 11 and Dark Voids = class 7** is the reading of the manual's own descriptions ("dots" vs "dark
-  areas") against the ST pictures `[~]` (seen live).
-  - No game text names either class, so the code alone cannot confirm it.
+- **Every class is named by the Apple II's own program `[C]`** (s231): `OUTDOORS2` line 120 holds 13 names, read into
+  `TR$(0..12)` (line 110) and indexed by tile / 10 (line 5070): GRASS 0, FOREST 1, HILLS 2, MOUNTAINS 3, BUILDINGS 4,
+  DUNGEON 5, PATHWAY 6, NETHERWORLD 7, LAVA 8, DESERT 9, WATER 10, MIST 11, ASTRAL PLANE 12. The C64 has the same list,
+  and both hold the ST's grids (a few cells differ, D2-047…D2-049), so the classes mean the same. The Apple draws class `n` in HCOLOR
+  `INT(1 + .51 n)` (line 5040): lava orange, mist blue, class 7 nothing, which are the manual's "orange wave pattern",
+  "blue dots" and "dark areas".
+- **Mist = class 11 and Dark Voids = class 7** in the manual's words. The ST's own text names neither.
   - The manual's colours do not match the ST: its mist is blue and its lava an orange wave, while the ST shows grey dots
     and a blue/red swirl. The ST's only orange pattern is class 9, which the code treats as ordinary land.
-  - So the manual's pictures likely describe another platform (the rulebook covers Apple, C64, Atari 8-bit/ST and Mac)
-    `[~]`. Recorded as D2-014.
+  - So the manual's pictures are the Apple II's (above) `[C]`. Recorded as D2-014.
   - The colours assume that a multi-plane `vsf_udpat` writes pixel values directly, which is what EmuTOS does (water
     comes out blue, as expected). That real TOS 1.0 does the same is `[~]`.
 - **Party marker** `[C][L]`: `0x56d6` draws a yellow cross icon on the party's cell over the picture; towns and dungeon
@@ -219,8 +222,7 @@ damaging cells (+64 harmless digit-0, +1 text).
 
 - `[?]` Whether real TOS draws the multi-plane fill patterns with the same colours as EmuTOS (D2-014). It matters only
   for the picture, not the rules.
-- `[~]` Mist = class 11 and Dark Voids = class 7 rests on the pictures against the manual's words. No ST text names
-  them.
+- Mist = class 11 and Dark Voids = class 7: settled by the Apple II's names (section 5).
 - **First strike in a terrain fight** `[C]` static. The terrain path (`0x6338..0x638e`) sets only the trip flag
   `[0x25b8a]` and `[0x25f60]` = 2, then calls the group builder `0xafb6`. Every writer of the surprise words `[0x25cdc]` /
   `[0x25e9a]` was listed (`0x7664` clear F at round 1; `0x84e8`, `0x8eb2`, `0x8ed6`, `0x8ee2`, `0xa004` H in the round;

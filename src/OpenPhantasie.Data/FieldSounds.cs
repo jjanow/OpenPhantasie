@@ -43,8 +43,11 @@ public sealed record FieldSounds(IReadOnlyDictionary<string, int> Cues, int? Wai
         {
             if (string.IsNullOrWhiteSpace(moment) || delay.HoldMs < 0 || delay.AfterMs < 0)
                 throw new InvalidDataException($"{manifestPath}: field_sounds.cue_delays: bad delay for '{moment}'.");
+            if (delay.AfterMsByMode is { } byMode && byMode.Values.Any(ms => ms < 0))
+                throw new InvalidDataException($"{manifestPath}: field_sounds.cue_delays: bad after_ms_by_mode for '{moment}'.");
             delays[moment] = new FieldCueDelay(delay.HoldMs, delay.PlusSpeed, delay.AfterMs)
             {
+                AfterMsByMode = new Dictionary<string, int>(delay.AfterMsByMode ?? [], StringComparer.Ordinal),
                 BoxPalettes = delay.BoxPalettes is { Count: > 0 } box
                     ? new Dictionary<string, string>(box, StringComparer.Ordinal)
                     : null,
@@ -53,7 +56,7 @@ public sealed record FieldSounds(IReadOnlyDictionary<string, int> Cues, int? Wai
         return new FieldSounds(cues, dto.WaitSpeedMs)
         {
             Defeat = dto.DefeatScene is { } d
-                ? new FieldDefeatSounds(d.SpeedMs, d.Ghosts, d.Door, d.Demon, d.Fate) { GhostsAfterMs = d.GhostsAfterMs }
+                ? new FieldDefeatSounds(d.SpeedMs, d.Ghosts, d.Door, d.Demon, d.Fate) { GhostsAfterMs = d.GhostsAfterMs, DoorAfterMs = d.DoorAfterMs }
                 : null,
             Alerts = alerts,
             Click = dto.Click,
@@ -74,6 +77,7 @@ public sealed record FieldSounds(IReadOnlyDictionary<string, int> Cues, int? Wai
         }
         return new FieldAlerts(a.Sound, lines)
         {
+            Questions = (a.Questions ?? []).ToDictionary(c => c.Key, c => Alert(c.Value)!, StringComparer.Ordinal),
             CueBoxes = (a.CueBoxes ?? []).ToDictionary(c => c.Key, c => Alert(c.Value)!, StringComparer.Ordinal),
             Look = a.Look is { } look ? StAlertLook.FromDto(look, manifestPath) : null,
         };
@@ -110,6 +114,7 @@ public sealed record FieldSounds(IReadOnlyDictionary<string, int> Cues, int? Wai
         [JsonPropertyName("hold_ms")] public int HoldMs { get; set; }
         [JsonPropertyName("plus_speed")] public bool PlusSpeed { get; set; }
         [JsonPropertyName("after_ms")] public int AfterMs { get; set; }
+        [JsonPropertyName("after_ms_by_mode")] public Dictionary<string, int>? AfterMsByMode { get; set; }
         [JsonPropertyName("box_palettes")] public Dictionary<string, string>? BoxPalettes { get; set; }
     }
 
@@ -122,6 +127,7 @@ public sealed record FieldSounds(IReadOnlyDictionary<string, int> Cues, int? Wai
         public int Demon { get; set; } = -1;
         public int Fate { get; set; } = -1;
         [JsonPropertyName("ghosts_after_ms")] public int GhostsAfterMs { get; set; }
+        [JsonPropertyName("door_after_ms")] public int DoorAfterMs { get; set; }
     }
 
     public sealed class AlertsDto
@@ -129,6 +135,8 @@ public sealed record FieldSounds(IReadOnlyDictionary<string, int> Cues, int? Wai
         [JsonPropertyName("_note")] public string? Note { get; set; }
         public int Sound { get; set; }
         public List<AlertLineDto>? Lines { get; set; }
+        /// <summary>Two-button alerts with no line of ours: <c>printout</c>, <c>printer</c>.</summary>
+        public Dictionary<string, string>? Questions { get; set; }
         [JsonPropertyName("cue_boxes")] public Dictionary<string, string>? CueBoxes { get; set; }
         public StAlertLook.Dto? Look { get; set; }
     }
@@ -157,6 +165,10 @@ public sealed record FieldDefeatSounds(int SpeedMs, int Ghosts, int Door, int De
     /// <summary>s141: ms between the defeat page's first line and the ghosts' sound (the line's hold, <c>0x12a7c</c>: 3000
     /// ms or a key; traced 3060 ms). 0 = with the page.</summary>
     public int GhostsAfterMs { get; init; }
+
+    /// <summary>ms the astral line holds before the door's sound and its first step (<c>0x12d6a</c> → <c>0x12a16</c>: 3000 ms
+    /// or a key). 0 = at once.</summary>
+    public int DoorAfterMs { get; init; }
 }
 
 /// <summary>
@@ -174,8 +186,14 @@ public sealed record FieldCueDelay(int HoldMs, bool PlusSpeed, int AfterMs)
     /// </summary>
     public IReadOnlyDictionary<string, string>? BoxPalettes { get; init; }
 
-    /// <summary>The wait in ms at the Speed word <paramref name="speedMs"/> (null: none added).</summary>
-    public int Ms(int? speedMs) => (PlusSpeed ? speedMs ?? 0 : 0) + HoldMs + AfterMs;
+    /// <summary>s231: <see cref="AfterMs"/> of the game modes that differ (the ST's dungeon redraw is one blit: 0).</summary>
+    public IReadOnlyDictionary<string, int> AfterMsByMode { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>What follows the hold in game mode <paramref name="mode"/> (<c>overworld</c>, <c>dungeon</c>), in ms.</summary>
+    public int AfterMsIn(string mode) => AfterMsByMode.TryGetValue(mode, out var ms) ? ms : AfterMs;
+
+    /// <summary>The wait in ms at the Speed word <paramref name="speedMs"/> (null: none added) in <paramref name="mode"/>.</summary>
+    public int Ms(int? speedMs, string mode) => (PlusSpeed ? speedMs ?? 0 : 0) + HoldMs + AfterMsIn(mode);
 }
 
 /// <summary>
@@ -187,6 +205,9 @@ public sealed record FieldAlerts(int Sound, IReadOnlyList<FieldAlertLine> Lines)
 {
     /// <summary>s158: the box a cue opens (II ST: <c>town.cast_done</c> → PHANT.RSC 9 "D O N E !"), by cue name.</summary>
     public IReadOnlyDictionary<string, StAlert> CueBoxes { get; init; } = new Dictionary<string, StAlert>();
+
+    /// <summary>s231: questions asked in a box of their own (II ST PHANT.RSC 13 <c>printout</c>, 14 <c>printer</c>), by name.</summary>
+    public IReadOnlyDictionary<string, StAlert> Questions { get; init; } = new Dictionary<string, StAlert>();
 
     /// <summary>s158: how the boxes are drawn (<see cref="StAlertLook"/>), or null (no box: the beep only).</summary>
     public StAlertLook? Look { get; init; }

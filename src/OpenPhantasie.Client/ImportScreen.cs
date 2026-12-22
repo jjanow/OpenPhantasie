@@ -330,7 +330,7 @@ public sealed class ImportScreen
             }
             _restore.Clear();
             _restoreQueue.Clear();
-            _restoreQueue.AddRange(ImportRunner.RestorableMaps(scanned.Result));
+            _restoreQueue.AddRange(ImportRunner.RestorableMaps(scanned.Result, ImportRoot));
             _pendingScan = scanned.Result;
             Cursor = 0;
             Scroll.Reset();

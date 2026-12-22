@@ -113,4 +113,27 @@ public class P4OriginalSaveSlotsTests
         Assert.Equal(P4ScreenRequest.SaveSlot, s.HandleKeys([Keys.D1]));
         Assert.Equal(("_acgamend.1", P4SystemPage.SelectGameFinal), (s.PanelName, s.SystemPage));
     }
+
+    /// <summary><c>_save</c> (<c>0x1A50</c>): "Now Saving..." in window 34 after a save; no key is read until it goes.</summary>
+    [OriginalDataFact]
+    public void ASave_ShowsNowSaving_AndReadsNoKeyUntilItGoes()
+    {
+        var panels = Pack().CommandPanels!;
+        var saving = panels.NowSaving!.Value;
+        Assert.Equal((68, 66, "p4x.0x3f6ac"), (saving.Text.X, saving.Text.Y, saving.Text.Label));
+        Assert.Equal((4, 64, 128, 16), (saving.BoxX, saving.BoxY, saving.BoxWidth, saving.BoxHeight));
+        Assert.Equal((68, 128), P4DungeonScreen.NowSavingIn(panels, panels.Window.Width));
+        Assert.Equal((79, 150), P4DungeonScreen.NowSavingIn(panels, panels.Window.Width + 22)); // widened: still edge to edge
+        var s = Screen();
+        s.ShowNowSaving(null); // a pack without the window: nothing to wait for
+        Assert.False(s.NowSavingUp);
+        s.ShowNowSaving(panels);
+        Assert.True(s.NowSavingUp);
+        s.HandleKeys([Keys.F5]);
+        Assert.Null(s.SystemPage);
+        s.Tick(P4DungeonScreen.NowSavingHold + 1);
+        Assert.False(s.NowSavingUp);
+        s.HandleKeys([Keys.F5]);
+        Assert.Equal(P4SystemPage.Save, s.SystemPage);
+    }
 }

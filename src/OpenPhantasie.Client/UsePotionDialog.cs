@@ -47,10 +47,13 @@ public sealed class UsePotionDialog : IModalDialog, IPadWheel
 
     public string Help => _step == Step.Closed ? "" : UiText.S("potion.1_9_choose_esc_cancel");
 
-    /// <summary>Members picker mode 1 offers (status OK).</summary>
+    /// <summary>
+    /// Members picker mode 1 offers (status OK). III asks about nobody's status (root <c>0x8cc6</c>): in III everyone, and
+    /// Out or Down (<c>p3.body-part-injury</c>) counts as OK in I / II.
+    /// </summary>
     public static IReadOnlyList<int> Users(GameSession session) =>
         Enumerable.Range(0, session.Party.Members.Count)
-            .Where(i => session.Party.Members[i].Status == CharacterStatus.Ok)
+            .Where(i => session.Game == GameId.P3 || session.Party.Members[i].BaseStatus == CharacterStatus.Ok)
             .ToList();
 
     /// <summary>Inventory slots holding a HEALING (101–110) or MAGIC (111–120) potion.</summary>
@@ -109,7 +112,7 @@ public sealed class UsePotionDialog : IModalDialog, IPadWheel
                     return null;
                 case Step.Target when digit <= session.Party.Members.Count:
                     _step = Step.Closed;
-                    return Magic.UsePotion(_user!, session.Party.Members[digit - 1], _slot).Message;
+                    return session.UsePotion(_user!, session.Party.Members[digit - 1], _slot).Message;
             }
         }
         return null;

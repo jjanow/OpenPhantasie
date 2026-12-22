@@ -64,6 +64,13 @@ public sealed record MapRequestersLayout(IReadOnlyList<string> Palette)
     /// </summary>
     public SheetPage? ScrollText { get; init; }
 
+    /// <summary>s231: the town's windows by name (who_will_shop, mystic, inn_report, hand_out); empty: none.</summary>
+    public IReadOnlyDictionary<string, TownWindowLayout> Windows { get; init; } = new Dictionary<string, TownWindowLayout>(StringComparer.Ordinal);
+
+    /// <summary>s231 (filmed s163): how long the party sprite stands on a refused cell (STYX / OCEAN) before the box opens (h59
+    /// <c>+0xc8</c> moves it, <c>+0xd2</c> reads the tile, <c>+0x408</c> opens the requester); 0: not shown.</summary>
+    public double BlockedVisitSeconds { get; init; }
+
     /// <summary>The inverse of <see cref="PenRemap"/> (h69 <c>+0x1ac</c>, h77 <c>+0x1230</c>): screen pen → stored pen.</summary>
     public IReadOnlyList<int> PenUnmap
     {
@@ -108,6 +115,8 @@ public sealed record MapRequestersLayout(IReadOnlyList<string> Palette)
                 : dto.PenRemap.Count == 16 && dto.PenRemap.Order().SequenceEqual(Enumerable.Range(0, 16)) ? [.. dto.PenRemap]
                 : throw Bad("pen_remap must be a permutation of the 16 pens"),
             TownPalette = dto.TownPalette is null ? null : PaletteOf(dto.TownPalette),
+            Windows = (dto.Windows ?? []).ToDictionary(kv => kv.Key, kv => TownWindowLayout.FromDto(kv.Value, Bad), StringComparer.Ordinal),
+            BlockedVisitSeconds = dto.BlockedVisitSeconds is >= 0 and < 5 ? dto.BlockedVisitSeconds : throw Bad("blocked_visit_seconds: 0 to 5"),
             ScrollText = dto.ScrollText is { } scroll ? SheetPage.FromDto(scroll, Bad) : null,
         };
     }
@@ -128,6 +137,8 @@ public sealed record MapRequestersLayout(IReadOnlyList<string> Palette)
         public SheetRequester.Dto? Sheet { get; set; }
         [JsonPropertyName("pen_remap")] public List<int>? PenRemap { get; set; }
         [JsonPropertyName("town_palette")] public string? TownPalette { get; set; }
+        [JsonPropertyName("blocked_visit_seconds")] public double BlockedVisitSeconds { get; set; }
+        public Dictionary<string, TownWindowLayout.Dto>? Windows { get; set; }
         [JsonPropertyName("scroll_text")] public SheetPage.Dto? ScrollText { get; set; }
     }
 }

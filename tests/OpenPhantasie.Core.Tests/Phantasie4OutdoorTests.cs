@@ -426,6 +426,7 @@ public class Phantasie4OutdoorTests
         Assert.Equal((days, hour), (party.DaysOut, party.Daytime));
         o.Continue();
         Assert.Null(o.InnRows);
+        Assert.DoesNotContain(o.Box, l => l.Contains(GameText.S("p4x.0x3f6f0").Trim(), StringComparison.Ordinal)); // seen on XEiJ, s231
         Assert.Equal((42, 8), (party.DaysOut, party.Daytime)); // 8 + 1000 + 8 hours (arrival, stay, reload)
         Assert.Equal(P4OutdoorPrompt.Confirm, o.Prompt);
     }
@@ -506,6 +507,12 @@ public class Phantasie4OutdoorTests
         // s165: _gatebank writes each gain over its share and waits for SPACE (0x529E) before the aging.
         Assert.Equal(P4TownPrompt.Wait, w.Prompt);
         Assert.Equal([299L, 299L, 299L], w.GateShare!.Gains!);
+        // A save at that wait (through JSON, as the codec writes the town) comes back with the window and its gains.
+        var json = System.Text.Json.JsonSerializer.Serialize(w.Capture());
+        var copy = Town(party);
+        copy.Restore(System.Text.Json.JsonSerializer.Deserialize<P4TownSnapshot>(json)!);
+        Assert.Equal((P4TownPrompt.Wait, 900L), (copy.Prompt, copy.GateShare!.Pool));
+        Assert.Equal([299L, 299L, 299L], copy.GateShare.Gains!);
         w.Continue();
         Assert.Null(w.GateShare);
         Assert.Equal(P4TownPrompt.Menu, w.Prompt);

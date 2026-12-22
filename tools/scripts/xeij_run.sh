@@ -10,6 +10,7 @@
 # (XEiJ 0.26 needs Java 26: default ~/emulators/jdk-26.0.2.1+1/bin/java, an Adoptium JDK 26 unpacked there).
 set -euo pipefail
 work=$(realpath "$1"); disp=$2; d1=$3; shift 3
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/rig_guard.sh" || exit 1; rig_guard "$disp"
 d2=""
 if [[ $# -gt 0 && $1 != -* ]]; then d2=$1; shift; fi
 xeij=${XEIJ_HOME:-$HOME/emulators/XEiJ-0.26.10.08}

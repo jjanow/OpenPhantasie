@@ -1218,6 +1218,28 @@
     ]
    }
   ],
+  "ui.p3.party_fully_assembled": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      96803,
+      29
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      23126,
+      29
+     ]
+    ]
+   }
+  ],
   "core.guild.already_in_party": [
    {
     "from": "p3-dos-1988",
@@ -8012,6 +8034,140 @@
     ]
    }
   ],
+  "core.p3.character_not_dead": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      98362,
+      27
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      24688,
+      27
+     ]
+    ]
+   }
+  ],
+  "core.p3.potion_health_improves": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      102919,
+      33
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      62117,
+      33
+     ]
+    ]
+   }
+  ],
+  "core.p3.potion_magic_restores": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      102953,
+      32
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      62151,
+      32
+     ]
+    ]
+   }
+  ],
+  "core.p3.already_in_this_town": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      98327,
+      34
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      24653,
+      34
+     ]
+    ]
+   }
+  ],
+  "gamemenu.quit_the_game_y_n": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      95965,
+      30
+     ],
+     " (Y/N)"
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      22212,
+      30
+     ],
+     " (Y/N)"
+    ]
+   }
+  ],
+  "core.p3.life_is_restored": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      99878,
+      34
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      26570,
+      34
+     ]
+    ]
+   }
+  ],
   "core.combat.x_hits": [
    {
     "from": "p3-dos-1988",
@@ -9220,6 +9376,96 @@
     ]
    }
   ],
+  "core.p3.report_swims": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      100291,
+      6
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      27439,
+      6
+     ]
+    ]
+   }
+  ],
+  "core.p3.report_sinks_for_x_damage": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      100298,
+      9
+     ],
+     " {0} ",
+     [
+      "MAIN.EXE",
+      90408,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      27446,
+      9
+     ],
+     " {0} ",
+     [
+      "PhantasieIII",
+      120725,
+      7
+     ]
+    ]
+   }
+  ],
+  "core.p3.report_sinks_for_x_damage_and_dies": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      100298,
+      9
+     ],
+     " {0} ",
+     [
+      "MAIN.EXE",
+      90390,
+      16
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      27446,
+      9
+     ],
+     " {0} ",
+     [
+      "PhantasieIII",
+      120707,
+      16
+     ]
+    ]
+   }
+  ],
   "core.p3.report_takes_x_damage": [
    {
     "from": "p3-dos-1988",
@@ -9402,6 +9648,84 @@
       "PhantasieIII",
       52600,
       30
+     ]
+    ]
+   }
+  ],
+  "ui.p3.handout_players": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      103163,
+      34
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      52652,
+      34
+     ]
+    ]
+   }
+  ],
+  "ui.p3.handout_full": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      103305,
+      12
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      52790,
+      12
+     ]
+    ]
+   }
+  ],
+  "ui.p3.handout_sell": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      103271,
+      15
+     ]
+    ]
+   }
+  ],
+  "ui.p3.handout_price": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      103142,
+      20
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      52631,
+      20
      ]
     ]
    }

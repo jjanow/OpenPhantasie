@@ -85,6 +85,12 @@ public sealed class P4Menus
     /// <summary>The member a menu works on (the marker), or null.</summary>
     public int? Marked { get; private set; }
 
+    /// <summary>The member whose item Identify has just appraised, while its text waits for SPACE over his list; else null.</summary>
+    public P4Member? Appraised { get; private set; }
+
+    /// <summary>The command whose menu is open (or was last).</summary>
+    public P4MenuCommand Command { get; private set; }
+
     /// <summary>The open profile: member and page 1–3 (<c>_detail</c>), or null.</summary>
     public (P4Member Member, int Page)? Profile { get; private set; }
 
@@ -115,6 +121,7 @@ public sealed class P4Menus
         _window.Clear();
         Transfer = null;
         ReadingScroll = false;
+        Command = command;
         _screen = (command switch
         {
             P4MenuCommand.Profile => ProfileMenu(),
@@ -139,6 +146,7 @@ public sealed class P4Menus
         Prompt = P4MenuPrompt.Closed;
         Title = null;
         Marked = null;
+        Appraised = null;
         Profile = null;
         HeldItem = 0;
         ReadingScroll = false;
@@ -536,16 +544,21 @@ public sealed class P4Menus
         var title = Title;
         Title = GameText.S("p4x.0x45756");
         var ok = P4Outdoor.IdentifySucceeds(_o, _t.Amounts, _rng, caster.Level);
+        var who = 0; // _ident 0x2E054: the window opens on member 1's items, with no pick first (XEiJ s231)
         while (true)
         {
-            // _ident (s140 [C]): _setident's " SPACE" panel over the member buttons and the item list.
-            yield return Who(m => m.Items.Any(i => i != 0), menu: "_setident");
+            // _ident (s140 [C]): _setident's " SPACE" panel; the item rows and the members with an item are buttons.
+            Marked = who;
+            var m = Party.Members[who];
+            yield return Pick(m.Items.Select(i => new P4Choice(i == 0 ? "-" : _data.Items.Name(i), i != 0, i))
+                .Concat(Party.Members.Select(x => new P4Choice(x.Name, x.Items.Any(i => i != 0)))), menu: "_setident");
             if (_choice < 0)
                 break;
-            var m = Party.Members[_choice];
-            yield return Pick(m.Items.Select(i => new P4Choice(i == 0 ? "-" : _data.Items.Name(i), i != 0, i)), menu: "_setident");
-            if (_choice < 0)
+            if (_choice >= P4Member.CarriedSlots)
+            {
+                who = _choice - P4Member.CarriedSlots;
                 continue;
+            }
             _window.Clear();
             if (!ok)
                 Say("p4x.0x4543c");
@@ -555,7 +568,9 @@ public sealed class P4Menus
                 foreach (var id in S.IdentifyLines[m.Items[_choice]])
                     Say(id);
             }
+            Appraised = m;
             yield return P4MenuPrompt.Wait;
+            Appraised = null;
             break; // _ident (s140 [C]): one item is appraised (_ident_mi, _spc_wait), then the spell ends
         }
         Title = title;

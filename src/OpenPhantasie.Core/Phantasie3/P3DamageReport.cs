@@ -4,13 +4,13 @@ namespace OpenPhantasie.Core;
 /// Which zero-damage line III's Damage Report prints (Amiga <c>0x1d24a</c>'s third argument picks the pair from the dungeon
 /// message table <c>0x23a62</c>, s165 <c>[C]</c> static): 0 → messages 12 / 13 `core.p3.report_avoids_the_trap` / "takes " (a sprung
 /// trap <c>0x1c7b6</c>, event op 16 <c>0x1cc78</c>), 2 or 3 → 16 / 17 `core.p3.report_escapes_unscathed` / "takes " (event ops 1–4
-/// <c>0x1cb00</c>, lava <c>0xa676</c>). 1 → 14 / 15 "swims." / "sinks for " is the swim (<c>0xa6b8</c>), which Core's
-/// own swim does not report through here.
+/// <c>0x1cb00</c>, lava <c>0xa676</c>). 1 → 14 / 15 `core.p3.report_swims` / "sinks for " the swim (<c>0xa6b8</c>).
 /// </summary>
 public enum P3DamageReportKind
 {
     Trap,
     Escape,
+    Swim,
 }
 
 /// <summary>A member's line in III's Damage Report.</summary>
@@ -35,8 +35,14 @@ public sealed record P3DamageReportRow(string Name, P3DamageOutcome Outcome, int
     /// <summary>The text printed after the name (Amiga <c>0x1d54a</c>…<c>0x1d6ce</c>), in III's words.</summary>
     public string Text(P3DamageReportKind kind) => Outcome switch
     {
-        P3DamageOutcome.Unhurt => GameText.S(kind == P3DamageReportKind.Trap ? "core.p3.report_avoids_the_trap"
-            : "core.p3.report_escapes_unscathed"),
+        P3DamageOutcome.Unhurt => GameText.S(kind switch
+        {
+            P3DamageReportKind.Trap => "core.p3.report_avoids_the_trap",
+            P3DamageReportKind.Swim => "core.p3.report_swims",
+            _ => "core.p3.report_escapes_unscathed",
+        }),
+        P3DamageOutcome.Damaged when kind == P3DamageReportKind.Swim => GameText.F("core.p3.report_sinks_for_x_damage", Damage),
+        P3DamageOutcome.Died when kind == P3DamageReportKind.Swim => GameText.F("core.p3.report_sinks_for_x_damage_and_dies", Damage),
         P3DamageOutcome.Damaged => GameText.F("core.p3.report_takes_x_damage", Damage),
         P3DamageOutcome.Died => GameText.F("core.p3.report_takes_x_damage_and_dies", Damage),
         _ => GameText.S("core.p3.report_is_dead"),

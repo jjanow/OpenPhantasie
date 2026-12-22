@@ -32,43 +32,6 @@ public enum DungeonScriptEnd
     Ending,
 }
 
-/// <summary>
-/// Where a script stopped at op 6 (<see cref="DungeonScriptEnd.OfferItem"/>): the interpreter's locals. Plain settable
-/// properties so a save taken at the KEEP IT? prompt can hold it (<c>DungeonSnapshot.ScriptResume</c>).
-/// </summary>
-public sealed class DungeonScriptResume
-{
-    public byte Feature { get; set; }
-
-    /// <summary>Buffer offset of the next op; <see cref="OpsDone"/> = ops run so far (≥ <see cref="DungeonScript.MaxOps"/>: none left).</summary>
-    public int NextOp { get; set; }
-    public int OpsDone { get; set; }
-
-    /// <summary><c>[0x64e6]</c> for the end check (op 5/17 with <c>a = 0</c> before the give).</summary>
-    public int PendingMonster { get; set; }
-    public bool SurpriseFirstRound { get; set; } = SurpriseFlags.Normal.FirstRound;
-    public int SurpriseMonsterHold { get; set; } = SurpriseFlags.Normal.MonsterHold;
-
-    /// <summary>The event cell (op 16 traps it), the event message, the menu choice and the script id.</summary>
-    public int CellX { get; set; }
-    public int CellY { get; set; }
-    public int MessageId { get; set; }
-    public int Choice { get; set; }
-    public int ScriptId { get; set; }
-
-    /// <summary>
-    /// III: the program that ran this one as a sub-square (op 22) and carries on once it ends, or null. Chains as deep as
-    /// the sub-squares go.
-    /// </summary>
-    public DungeonScriptResume? Caller { get; set; }
-
-    /// <summary>
-    /// III: the program stopped at an event text that waits for a key (<see cref="GameSession.DungeonPage"/>); the
-    /// acknowledgement runs on from <see cref="NextOp"/> (none when ≤ 0), then <see cref="Caller"/>.
-    /// </summary>
-    public bool TextWait { get; set; }
-}
-
 /// <summary>Result of one scripted-event cell (OV2 <c>0x24b2</c>).</summary>
 public sealed class DungeonScriptResult
 {
@@ -101,7 +64,7 @@ public sealed class DungeonScriptResult
 
     /// <summary>Op 6's item when <see cref="End"/> is <see cref="DungeonScriptEnd.OfferItem"/>, with the point to resume from.</summary>
     public int? ItemId { get; init; }
-    public DungeonScriptResume? Resume { get; init; }
+    public DungeonScriptStop? Resume { get; init; }
 
     /// <summary>The event (feature byte) a II GOTO EVENT stopped at (<see cref="DungeonScriptEnd.EventMenu"/>).</summary>
     public byte EventFeature { get; init; }
@@ -197,7 +160,7 @@ public static class DungeonScript
 
         // The script id is r[choice + 1]; a 4-option menu reads the next record's r0 (endgame.md §2.1).
         var scriptId = level.GetBufferByte(rec + choice + 1);
-        return Execute(state, level, party, host, rng, new DungeonScriptResume
+        return Execute(state, level, party, host, rng, new DungeonScriptStop
         {
             Feature = feature,
             NextOp = ScriptBase + 2 * scriptId,
@@ -218,7 +181,7 @@ public static class DungeonScript
         Party party,
         IDungeonScriptHost host,
         IRandomSource rng,
-        DungeonScriptResume resume)
+        DungeonScriptStop resume)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(level);
@@ -236,7 +199,7 @@ public static class DungeonScript
         Party party,
         IDungeonScriptHost host,
         IRandomSource rng,
-        DungeonScriptResume at)
+        DungeonScriptStop at)
     {
         var log = new List<string>();
         var moves = new List<ScriptMove>();
@@ -249,7 +212,7 @@ public static class DungeonScript
         var p = at.NextOp;
 
         DungeonScriptResult Finish(DungeonScriptEnd end, int? monster = null, DungeonMoveResult? trap = null,
-            int? item = null, DungeonScriptResume? resume = null) => new()
+            int? item = null, DungeonScriptStop? resume = null) => new()
         {
             End = end,
             MonsterId = monster,
@@ -306,7 +269,7 @@ public static class DungeonScript
                 case 6:
                     // 0x421d (DNG9 takes table entry 0x2725, the same give): the modal KEEP IT? is asked here and the
                     // script goes on after the answer (s58). Stop with the state the loop would carry into the next op.
-                    return Finish(DungeonScriptEnd.OfferItem, item: a, resume: new DungeonScriptResume
+                    return Finish(DungeonScriptEnd.OfferItem, item: a, resume: new DungeonScriptStop
                     {
                         Feature = at.Feature,
                         NextOp = p + 2,
@@ -452,7 +415,7 @@ public static class DungeonScript
         10 => ch.MagicCur,
         11 => ch.HpMax,
         12 => ch.HpCur,
-        13 or 18 => (int)ch.Status,
+        13 or 18 => (int)ch.BaseStatus,
         >= 20 and <= 39 when (id & 1) == 0 => SkillWord(ch, (id - 20) / 2),
         >= 21 and <= 39 => ch.SkillBonuses.ElementAtOrDefault((id - 21) / 2),
         42 => ch.Score,

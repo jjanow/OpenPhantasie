@@ -50,23 +50,6 @@ public partial class P4PanelPromptTests
     }
 
     [OriginalDataFact]
-    public void SkillUpHeader_PutsTheShownTokensOnTheOriginalsPlaces()
-    {
-        var sk = Extras().SkillUp!;
-        static int Width(string t) => 8 * t.Length; // a fixed 8-pixel font for the test
-        // the header row (#, skill, now, ->, after training): # at 16, 技能 at 16 + 8 + 32 = 56, 現在 at 56 + 32 + 32 = 120, -> at 168, 訓練後 at 200.
-        Assert.Equal([(16, "#"), (56, "Skill"), (120, "Now"), (168, "->"), (200, "After")],
-            P4DungeonScreen.SkillUpHeader(sk.Header.Text, "#  Skill    Now -> After", 16, 112, 0, Width));
-        // The now / after columns moved right by 12: the tokens over them go along; one too close keeps a space.
-        Assert.Equal([(16, "#"), (56, "Skill"), (132, "Now"), (180, "->"), (212, "After")],
-            P4DungeonScreen.SkillUpHeader(sk.Header.Text, "#  Skill    Now -> After", 16, 112, 12, Width));
-        Assert.Equal([(16, "#"), (56, "Abilities!!"), (152, "Now"), (184, "->"), (208, "After")],
-            P4DungeonScreen.SkillUpHeader(sk.Header.Text, "# Abilities!! Now -> After", 16, 112, 0, Width));
-        Assert.Equal([(16, "Skill Now After")], // another token count: one string, as the original draws it
-            P4DungeonScreen.SkillUpHeader(sk.Header.Text, "Skill Now After", 16, 112, 0, Width));
-    }
-
-    [OriginalDataFact]
     public void Pack_HoldsTheTrainingHallWindow()
     {
         var hall = Extras().TrainingHall!;
@@ -131,6 +114,10 @@ public partial class P4PanelPromptTests
         var text = P4DungeonScreen.TownGateText(gate, [new P4GateRow(1, "ODO", "p4x.0x3fa89"), new P4GateRow(3, "PIP", "p4x.0x3fa6f")],
             304, s => s.Label == "p4x.0x3fa89" ? " died" : " older", Width);
         Assert.Equal([(8, 24, "ODO died"), (8, 56, "PIP older")], text.Select(r => (r.X, r.Y, r.Text)));
+        // A save at this wait brings the window back with its rows.
+        var loaded = Phantasie4World.RestoreCampaign(game.Capture(), new SeededRandomSource(1));
+        Assert.Equal(P4TownPrompt.Wait, loaded.Town.Prompt);
+        Assert.Equal(rows, loaded.Town.GateRows);
         game.Town.Continue();
         Assert.Null(game.Town.GateRows);
     }
@@ -295,12 +282,105 @@ public partial class P4PanelPromptTests
         s.HandleKeys([Keys.D2]); // W: Withdraw
         Assert.Equal(P4TownPrompt.Number, game.Town.Prompt);
         Assert.True(s.KeypadUp);
-        Assert.Equal(("_bank", true), (s.PanelName, s.PanelInert));
+        Assert.Equal((P4DungeonScreen.EmptyPanelName, true), (s.PanelName, s.PanelInert)); // _withdraw's _wcls(34)
         Assert.True(s.CursorOn); // _numin's block is steady
         s.Keypad('4');
         s.Keypad('2');
         Assert.Equal("42", s.Typed);
         s.HandleKeys([Keys.Back]); // B
         Assert.Equal("4", s.Typed);
+    }
+
+    private static P4DungeonScreen TownScreen(out Phantasie4Campaign game)
+    {
+        game = P4Preview.StartInTown(1, Code);
+        var s = new P4DungeonScreen(game)
+        {
+            Assets = new AssetCatalog(null!, GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P4)).Find("x68000")),
+        };
+        while (game.Town.Prompt == P4TownPrompt.Wait)
+            s.HandleKeys([Keys.Space]);
+        return s;
+    }
+
+    [OriginalDataFact]
+    public void OriginalLetters_EveryIconOfEveryPanelHasAKey()
+    {
+        var s = TownScreen(out _);
+        foreach (var panel in s.Assets!.Pack!.CommandPanels!.Panels.Values)
+            foreach (var icon in panel.Icons)
+                Assert.True(s.PanelPress(panel.Name, icon).Key != Keys.None, $"{panel.Name} {icon.Key}");
+    }
+
+    [OriginalDataFact]
+    public void Cast_LeavesTheStreetUp_UseAndTheProfileCoverIt()
+    {
+        var s = TownScreen(out _);
+        var street = s.SceneName;
+        Assert.StartsWith("p4.street.", street);
+        s.HandleKeys([Keys.C]);
+        Assert.Equal((street, false), (s.SceneName, s.MenuCoversView));
+        s.HandleKeys([Keys.Space]);
+        s.HandleKeys([Keys.U]);
+        Assert.Equal(((string?)null, true), (s.SceneName, s.MenuCoversView));
+        s.HandleKeys([Keys.L]); // L: Done
+        s.HandleKeys([Keys.F]);
+        Assert.False(s.MenuCoversView); // the member pick
+        s.HandleKeys([Keys.D1]);
+        Assert.True(s.MenuCoversView);
+    }
+
+    [OriginalDataFact]
+    public void OriginalLetters_HallAndGuild()
+    {
+        var s = TownScreen(out var game);
+        game.Town.Enter(P4Building.HallOfGlory);
+        Assert.Equal("_hall", s.PanelName);
+        s.HandleKeys([Keys.T]); // T: transfer, _htran's Okay / Cansel
+        Assert.Equal(("_htran", P4TownPrompt.Confirm), (s.PanelName, game.Town.Prompt));
+        s.HandleKeys([Keys.C]); // C: Cansel
+        Assert.Equal("_hall", s.PanelName);
+        s.HandleKeys([Keys.P]); // P: the profile list
+        Assert.Equal("_hprofmenu", s.PanelName);
+        s.HandleKeys([Keys.L]);
+        Assert.Equal("_hall", s.PanelName);
+        s.HandleKeys([Keys.L]);
+        Assert.Equal(P4TownScene.Street, game.Town.Scene);
+
+        game.Town.Enter(P4Building.Guild);
+        s.HandleKeys([Keys.T]); // the text line "T: Training Hall" (no icon)
+        Assert.Equal("_trang", s.PanelName);
+        s.HandleKeys([Keys.E]); // E: End training
+        Assert.Equal("_guildmenu", s.PanelName);
+        s.HandleKeys([Keys.G]);
+        Assert.Equal("_mlistmenu", s.PanelName);
+    }
+
+    [OriginalDataFact]
+    public void OriginalLetters_PressTheirIconOrRow()
+    {
+        var game = P4Preview.StartInTown(2, Code);
+        var s = new P4DungeonScreen(game) 
+        {
+            Assets = new AssetCatalog(null!, GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P4)).Find("x68000")),
+        };
+        while (game.Town.Prompt == P4TownPrompt.Wait)
+            s.HandleKeys([Keys.Space]);
+        game.Party.Gold = 100;
+        game.Party.Members[0].Account = 900;
+        game.Town.Enter(P4Building.Bank);
+        s.HandleKeys([Keys.D]); // D: Deposit
+        Assert.Equal((P4TownPrompt.Shares, P4DungeonScreen.EmptyPanelName), (game.Town.Prompt, s.PanelName));
+        foreach (var _ in game.Party.Members)
+            s.HandleKeys([Keys.D1]);
+        s.HandleKeys([Keys.Space]);
+        s.HandleKeys([Keys.W]); // W: Withdraw
+        Assert.Equal(P4TownPrompt.Number, game.Town.Prompt);
+        Assert.Null(s.OriginalKey(Keys.L)); // typing: no letter is a button
+        foreach (var _ in game.Party.Members)
+            s.HandleKeys([Keys.Enter]);
+        s.HandleKeys([Keys.Space]);
+        s.HandleKeys([Keys.L]); // L: Leave
+        Assert.Equal(P4TownScene.Street, game.Town.Scene);
     }
 }

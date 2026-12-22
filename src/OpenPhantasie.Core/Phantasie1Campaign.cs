@@ -16,9 +16,10 @@ public sealed class Phantasie1Campaign : ICampaign
 
     public static Phantasie1Campaign Instance { get; } = new();
 
-    private Phantasie1Campaign()
-    {
-    }
+    /// <summary>The campaign on the game data's world facts; null = the built-in ones (<see cref="WorldFacts.PhantasieI"/>).</summary>
+    public Phantasie1Campaign(WorldFacts? facts = null) => Facts = facts ?? WorldFacts.PhantasieI;
+
+    public WorldFacts Facts { get; }
 
     /// <summary><c>[0x64ec]</c> of the Fortress of the Black Knights (DNG9).</summary>
     public const int BlackKnightFortressLevel = 9;
@@ -58,26 +59,21 @@ public sealed class Phantasie1Campaign : ICampaign
     // --- World facts the shared loop asks for --------------------------------------------
 
     /// <summary>New game [C] (OV1 <c>0x7dd(1)</c>, branch <c>0x8ae</c>): the town index is 0 = Pelnor (Core town 1).</summary>
-    public int StartTownId => HomeTownId;
-
-    private static readonly IReadOnlyList<int> AllTransportTowns = Enumerable.Range(1, TransportTownCount).ToArray();
+    public int StartTownId => Facts.HomeTown;
 
     /// <summary>The DOS picker lists all 12 TWNS records (s49 [C]); OLYMPIA (12) is the only route to Olympus.</summary>
-    public IReadOnlyList<int> TransportTowns => AllTransportTowns;
+    public IReadOnlyList<int> TransportTowns => Facts.TransportTowns;
 
-    public bool IsUnnamedTransportTown(int townId) => townId == OlympiaTownId;
-
-    private static readonly IReadOnlyDictionary<int, int> TownAliases =
-        new Dictionary<int, int> { [OlympiaFeatureArg] = OlympiaTownId }.AsReadOnly();
+    public bool IsUnnamedTransportTown(int townId) => Facts.UnnamedTransportTowns.Contains(townId);
 
     /// <summary>
     /// [C] (s49) OV2 <c>0x611a</c>: <c>[0x64ee]</c> := arg − 1 (0-based TWNS index), and arg 99 (OUT18 (10,5)) → index 11 =
     /// OLYMPIA. Core town ids are 1-based (arg as-is), so 99 → 12, not 11 (STARVILLE).
     /// </summary>
-    public IReadOnlyDictionary<int, int> OverworldTownAliases => TownAliases;
+    public IReadOnlyDictionary<int, int> OverworldTownAliases => Facts.TownAliases;
 
     /// <summary>[C] OV2 <c>0x618e</c> ([D✓] s65): a blocked step prints "THE RIVER STYX" past region 16, else the ocean.</summary>
-    public string BlockedMessage(int regionId) => regionId > LastSurfaceRegion ? GameText.S("core.overworld.the_river_styx") : GameText.S("core.overworld.that_is_the_ocean");
+    public string BlockedMessage(int regionId) => regionId > Facts.LastOceanRegion ? GameText.S("core.overworld.the_river_styx") : GameText.S("core.overworld.that_is_the_ocean");
 
     private static readonly IReadOnlyList<int> StubMonsters = [0, 1, 2, 3, 4, 5, 6];
 
@@ -89,10 +85,10 @@ public sealed class Phantasie1Campaign : ICampaign
     /// (treasure 135) gave SCROLL 17 anywhere 20 % of the time; the remaster tests the shifted item (user, s34, D-031).
     /// </summary>
     public bool MayDropItem(int itemId, int? dungeonLevelId) =>
-        itemId != WinScrollId || dungeonLevelId == BlackKnightFortressLevel;
+        Facts.MayDrop(itemId, dungeonLevelId);
 
     /// <summary>OV2 <c>0x40e4</c>: a dungeon fight against the BLACK LORD skips the presence roll and drops no item.</summary>
-    public bool WithholdsDungeonTreasure(int firstMonsterId) => firstMonsterId == BlackLordId;
+    public bool WithholdsDungeonTreasure(int firstMonsterId) => Facts.NoTreasureMonsters.Contains(firstMonsterId);
 
     // --- Town: the Mystic ----------------------------------------------------------------
 
@@ -169,8 +165,8 @@ public sealed class Phantasie1Campaign : ICampaign
     public void ResumeDungeonScript(GameSession session)
     {
         var access = session.CampaignAccess;
-        var resume = access.PendingDungeonScript!;
-        access.PendingDungeonScript = null;
+        var resume = (DungeonScriptStop)access.PendingStoppedEvent!;
+        access.PendingStoppedEvent = null;
         var dungeon = access.RequireDungeon();
         var level = access.CurrentDungeonLevel;
         var host = new ScriptHost(session, level, resume.Choice, firstShown: true) { Resumed = true };
@@ -194,7 +190,7 @@ public sealed class Phantasie1Campaign : ICampaign
         {
             case DungeonScriptEnd.OfferItem:
                 access.AddPendingTreasure(result.ItemId!.Value); // 0x421d: "YOU FIND %s. KEEP IT?" now
-                access.PendingDungeonScript = result.Resume;
+                access.PendingStoppedEvent = result.Resume;
                 break;
             case DungeonScriptEnd.Fight:
                 session.BeginDungeonCombat(result.MonsterId, result.Surprise);
@@ -258,7 +254,7 @@ public sealed class Phantasie1Campaign : ICampaign
     // --- Fights ------------------------------------------------------------------
 
     /// <summary>Inside DNG9 every BLACK KNIGHT group uses size factor 4 (OV2 <c>0x387e</c>).</summary>
-    public bool IsBlackKnightSpot(int dungeonLevelId) => dungeonLevelId == BlackKnightFortressLevel;
+    public bool IsBlackKnightSpot(int dungeonLevelId) => dungeonLevelId == Facts.BlackKnightLevel;
 
     /// <summary>The Black Lord killed → state 7, Zeus' victory (endgame.md §1, §3).</summary>
     public void AfterCombatSurvived(GameSession session, CombatEncounter encounter, CombatResult result)
@@ -282,7 +278,7 @@ public sealed class Phantasie1Campaign : ICampaign
         // The slots before GrantVictory: who stands OK is who gets DIVINE I (DOS 0x4d5, Amiga h32 +0x83e: status 1). Each
         // version's screen is its own, so the slots stay DOS's under `apple` too.
         // D-090 apple (user s227): FLASH? 150 instead: every member's score := 100 and the Apple's spell #60 (no toggle).
-        var slots = session.Party.Adventurers.Select(m => new VictorySlot(m.Race, m.Status == CharacterStatus.Ok)).ToList();
+        var slots = session.Party.Adventurers.Select(m => new VictorySlot(m.Race, m.BaseStatus == CharacterStatus.Ok)).ToList();
         var toOlympus = !session.Options.IsDos(RuleOptionRegistry.Victory);
         access.VictoryGuildWrite = Endgame.GrantVictory(session.Party, session.Roster, apple: toOlympus);
         access.PendingVictoryScene = new VictoryScene(slots, Endgame.ZeusSpeech) { ToOlympus = toOlympus };
@@ -307,7 +303,7 @@ public sealed class Phantasie1Campaign : ICampaign
             return;
         }
         session.Overworld.RegionId = 1; // [0x64ea] := 1
-        session.EnterTown(HomeTownId);  // current town [0x63e2] := 1, town loop (OV1 0xb4 → 0x1e15(0))
+        session.EnterTown(session.Campaign.StartTownId);  // current town [0x63e2] := 1, town loop (OV1 0xb4 → 0x1e15(0))
     }
 
     // --- Party defeat: the Astral Plane ----------------------------------------------
@@ -333,7 +329,7 @@ public sealed class Phantasie1Campaign : ICampaign
         {
             // [C] (s41) nobody left: state 1 → 0x1e15(0) → the full town entry 0x1954 (aging no-op on an empty party,
             // Armory restock of town 1).
-            session.EnterTown(HomeTownId);
+            session.EnterTown(Facts.HomeTown);
         }
         return result;
     }

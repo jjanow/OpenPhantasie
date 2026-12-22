@@ -85,38 +85,72 @@ public partial class Game1
             case SlotPickAction.StartThenLoad:
                 StartGame(game); // as F9 after a new game: the save's own rules replace the new game's
                 LoadFrom(slot!.Path);
+                _startedForLoad = _continueDialog.IsOpen; // Esc there goes back to the picker (BackFromStartedLoad)
+                break;
+            case SlotPickAction.UseSource:
+                _withSource?.Invoke(slot!.Path);
                 break;
         }
+    }
+
+    /// <summary>A new game was built only to load a slot picked on the main menu, and the load still asks (D-069).</summary>
+    private bool _startedForLoad;
+
+    /// <summary>What reads the save picked in the picker's Source mode.</summary>
+    private Action<string>? _withSource;
+
+    /// <summary>
+    /// The Continue dialog closed after a main-menu load: when nothing was loaded, the new game built for it goes and the
+    /// picker is back where the player came from. True = the session is gone.
+    /// </summary>
+    private bool BackFromStartedLoad(bool loaded)
+    {
+        var back = SaveSlotRouting.BackToMenu(_startedForLoad, _continueDialog.IsOpen, loaded);
+        if (!_continueDialog.IsOpen)
+            _startedForLoad = false;
+        if (!back)
+            return false;
+        var game = _session!.Game;
+        ReturnToMainMenu();
+        OpenSaveSlots(game, SaveSlotMode.Start);
+        return true;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="then"/> with the save of <paramref name="from"/> a transfer starts on: picked on the slot picker
+    /// when several slots hold one, else the only one (<see cref="ClientSettings.ReadSavePathFor"/>). Esc starts nothing.
+    /// </summary>
+    private void WithSourceSave(GameId from, Action<string> then)
+    {
+        var choice = SaveSlotRouting.SourceChoice(ClientSettings.DataDirectory, from, _settings.Game(from).SaveSlots);
+        if (choice.Count == 0)
+        {
+            then(ClientSettings.ReadSavePathFor(from));
+            return;
+        }
+        _withSource = then;
+        _slotScreen.Open(from, SaveSlotMode.Source, SaveSlots.Describe(choice), PlaceNamer(from));
     }
 
     /// <summary>Writes IV's campaign to <paramref name="path"/> (<paramref name="slot"/>: the slot it is, for the note).</summary>
     private void WriteP4Save(string path, SaveSlot? slot)
     {
-        try
+        if (SaveSlotIo.WriteP4(path, _p4!.Game) is { } error)
         {
-            Directory.CreateDirectory(ClientSettings.DataDirectory);
-            Phantasie4SaveCodec.WriteJsonFile(path, _p4!.Game.Capture());
-            _p4.Note = slot is null ? UiText.S("p4.dungeon.saved") : UiText.F("saveslots.saved_x", SaveSlotScreen.Label(slot));
+            _p4.Note = UiText.F("saveslots.save_failed_x", error); // IV's table has no game.* ids
+            return;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _p4!.Note = UiText.F("saveslots.save_failed_x", ex.Message); // IV's table has no game.* ids
-        }
+        _p4.Note = slot is null ? UiText.S("p4.dungeon.saved") : UiText.F("saveslots.saved_x", SaveSlotScreen.Label(slot));
+        _p4.ShowNowSaving(_assets?.Pack?.CommandPanels);
     }
 
     /// <summary>F9's load of IV's save at <paramref name="path"/> onto the running IV screen.</summary>
     private void LoadP4From(string path)
     {
-        try
-        {
-            _p4!.Replace(Phantasie4World.RestoreCampaign(Phantasie4SaveCodec.ReadJsonFile(path),
-                new SeededRandomSource(Environment.TickCount)));
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException
-                                       or KeyNotFoundException or InvalidOperationException)
-        {
-            _p4!.Note = UiText.F("p4.dungeon.load_failed_x", ex.Message);
-        }
+        if (SaveSlotIo.LoadP4(path, new SeededRandomSource(Environment.TickCount), out var error) is { } saved)
+            _p4!.Replace(saved);
+        else
+            _p4!.Note = UiText.F("p4.dungeon.load_failed_x", error);
     }
 
     /// <summary>
@@ -127,13 +161,29 @@ public partial class Game1
     {
         if (game == GameId.P4)
         {
-            var ids = _p4?.Game.Tables.Service.TownNameIds;
+            var ids = _p4?.Game.Tables.Service.TownNameIds ?? P4TownNameIds();
+            var names = UiText.For(GameId.P4); // over the main menu another game's table (or none) is current
             return (place, n) => place == SavePlace.Town && ids is not null && n is int i && i > 0 && i < ids.Count
-                ? GameText.S(ids[i]) : null;
+                ? names.Get(ids[i]) : null;
         }
         var data = _session?.Game == game ? _data : TryLoadData(game);
         return (place, n) => place == SavePlace.Town && data is not null && n is int id && data.Towns.Any(t => t.Id == id)
             ? data.GetTown(id).Name : null;
+    }
+
+    /// <summary>IV's town name ids from its rule tables (the main menu has no campaign running); null when they can't be read.</summary>
+    public static IReadOnlyList<string>? P4TownNameIds()
+    {
+        try
+        {
+            return Phantasie4RuleTables.Load(Path.Combine(GameDataRepository.DefaultPathFor(GameId.P4), Phantasie4RuleTables.FileName))
+                .Tables.Service.TownNameIds;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+                                       or System.Text.Json.JsonException or KeyNotFoundException)
+        {
+            return null;
+        }
     }
 
     private static GameDataRepository? TryLoadData(GameId game)

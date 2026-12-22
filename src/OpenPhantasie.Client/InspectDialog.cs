@@ -14,7 +14,7 @@ namespace OpenPhantasie.Client;
 /// leaves. Both menus are
 /// DOS cursor menus with memory (<see cref="PromptMenu"/>). Text comes from the COM/OV2 format strings.
 /// </summary>
-public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPadWheel
+public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPadWheel, IListClicks
 {
     /// <summary>Pad fix B7 (s188): the pad wheel on "whom" (the other steps take the D-pad / A) (<see cref="IPadWheel"/>).</summary>
     public string? PadWheel(GameSession session) => _step == Step.Who ? DialogPad.Picks(session.Party.Members.Count) : null;
@@ -89,6 +89,9 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
     /// </summary>
     public int WhoTones { get; private set; }
 
+    /// <summary>II ST's clicks (<see cref="IListClicks"/>): the who list <c>0x1a08</c>, each button of the sheet <c>0x3578</c> and each page's close.</summary>
+    public int ListClicks { get; private set; }
+
     public string Help => _step switch
     {
         Step.Summary => UiText.S("inspect.any_key"),
@@ -149,12 +152,14 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
                     if (key is Keys.Escape or Keys.Back)
                     {
                         WhoTones++;
+                        ListClicks++;
                         return Close();
                     }
                     var d = DialogKeys.Digit(key);
                     if (d >= 1 && d <= session.Party.Members.Count)
                     {
                         WhoTones++;
+                        ListClicks++;
                         _who = session.Party.Members[d - 1];
                         _step = Step.Sheet;
                         _menus.Sync(PageMenu);
@@ -163,6 +168,7 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
                 case Step.Sheet:
                     if (key is Keys.Escape or Keys.Back)
                     {
+                        ListClicks++;
                         if (_sheetOnly)
                             return Close();
                         _menus.Sync(null);
@@ -172,6 +178,7 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
                     if (_menus.HandleKey(PageMenu, key) is { } page)
                     {
                         _menus.Sync(null);
+                        ListClicks++;
                         _page = page - 1;
                         _scroll = 0;
                         AmigaSpellFirst = 0;
@@ -203,6 +210,7 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
                         break;
                     if (key is Keys.Enter or Keys.Escape)
                     {
+                        ListClicks++;
                         _step = Step.Sheet;
                         _menus.Sync(PageMenu);
                     }
@@ -214,6 +222,7 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
                         _scroll = Math.Clamp(_scroll + (key == Keys.Down ? 1 : -1), 0, max);
                         break;
                     }
+                    ListClicks++;
                     _step = Step.Sheet;
                     _menus.Sync(PageMenu);
                     break;
@@ -291,7 +300,8 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
         [UiText.S("inspect.shield"), UiText.S("inspect.armor"), UiText.S("inspect.weapon"), UiText.S("inspect.good_weapon"), UiText.S("inspect.mg_weapon"), UiText.S("inspect.potion"), UiText.S("inspect.scroll"), UiText.S("inspect.treasure"), UiText.S("inspect.good_treasure")];
 
     // COM table 0x6dfe is DEAD / OK / SLEEP; D-064 (user s53): the manual's "OKAY".
-    internal static string[] StatusNames => [UiText.S("inspect.dead"), UiText.S("inspect.okay"), UiText.S("inspect.sleep")];
+    internal static string[] StatusNames => [UiText.S("inspect.dead"), UiText.S("inspect.okay"), UiText.S("inspect.sleep"),
+        InjuryText.Word(CharacterStatus.Out)!, InjuryText.Word(CharacterStatus.Down)!]; // III's two (p3.body-part-injury)
     internal static string[] ClassNames => [UiText.S("inspect.thief"), UiText.S("inspect.monk"), UiText.S("inspect.ranger"), UiText.S("inspect.fighter"), UiText.S("inspect.priest"), UiText.S("inspect.wizard")]; // 0x6d43
 
     internal static string[] RaceNames => // 0x6d77
@@ -354,6 +364,8 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
         bool Has(int i) => i < r.Length && r[i] != 0;
         if (Has(0) || Has(2) || Has(3))
             lines.Add(UiText.S("inspect.runes") + string.Concat(Enumerable.Range(0, RuneNames.Length).Where(Has).Select(i => RuneNames[i])));
+        if (data is not null && data.Game != GameId.P3) // T5 p3.body-part-injury in I / II; III's sheet keeps its own
+            lines.AddRange(InjuryText.SheetLines(ch, SheetWidth));
         return lines;
     }
 
@@ -388,7 +400,7 @@ public sealed class InspectDialog : IModalDialog, IPagedDialog, IPadArrows, IPad
     /// The item's points: the game's table (<c>items.json</c> <c>points</c>; III's <c>DS:0x113c</c>; I's and II's files hold
     /// I's formulas), else <see cref="ItemRules.CombatGate"/>.
     /// </summary>
-    private static int Points(int id, GameDataRepository data) =>
+    internal static int Points(int id, GameDataRepository data) =>
         id <= 0 ? 0 : data.Items.FirstOrDefault(i => i.Id == id)?.Points ?? ItemRules.CombatGate(id).Points;
 
     /// <summary>

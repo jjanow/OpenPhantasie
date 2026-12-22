@@ -45,6 +45,25 @@ public partial class Game1
     /// <summary>True while the leaving line holds the screen (keys and clicks wait: the Amiga is loading the map).</summary>
     private bool LeavingShown => _leavingLine is not null && _updateSeconds < _leavingUntil;
 
+    private bool _leavingHidPointer;
+
+    /// <summary>s231: the pointer is off for the end of the black (<see cref="OpenPhantasie.Data.TownScreenLayout.LeavingPointerOff"/>) and
+    /// back with the map when it was up.</summary>
+    private void UpdateLeavingPointer()
+    {
+        var off = LeavingShown && _assets?.TownScreen is { } layout && layout.LeavingPointerOff(_updateSeconds - _leavingFrom);
+        if (off && IsMouseVisible)
+        {
+            IsMouseVisible = false;
+            _leavingHidPointer = true;
+        }
+        else if (!off && _leavingHidPointer)
+        {
+            IsMouseVisible = true;
+            _leavingHidPointer = false;
+        }
+    }
+
     /// <summary>s154: forgets the hold and the last mode (a load, the main menu).</summary>
     private void ResetLeaving(GameSession? s)
     {

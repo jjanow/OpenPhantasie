@@ -173,7 +173,7 @@ public class PadFixListETests
         AssertTwin(p1, "p3combat.dos_rank_menu_help", "B Two");
         Assert.Contains("B redo", p1.Get("game.1_6_orders_enter_keep_bksp.pad"));
         // the new keyboard lines stay clickable as the old (DrawHud's tokens)
-        var first = PanelMouse.Hotkeys(p1.Get("game.1_6_orders_enter_keep_esc"), commandList: true).Select(h => h.Key).ToList();
+        var first = PanelMouse.Hotkeys(CombatPresenter.OrdersHelp(s, first: true), commandList: true).Select(h => h.Key).ToList();
         Assert.Contains(Keys.Enter, first);
         Assert.Contains(Keys.Escape, first);
         var rank = PanelMouse.Hotkeys(p1.Get("p3combat.dos_rank_menu_help"), commandList: true).Select(h => h.Key).ToList();

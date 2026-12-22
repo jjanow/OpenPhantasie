@@ -105,6 +105,10 @@ internal static class P2StManifest
                 else
                     line.AsObject().Remove("box");
             }
+            var questions = new JsonObject();
+            foreach (var (name, box) in Questions)
+                questions[name] = AlertText(src, box);
+            alerts["questions"] = questions;
             var cues = new JsonObject();
             foreach (var (cue, box) in CueBoxes)
                 cues[cue] = AlertText(src, box);
@@ -113,7 +117,7 @@ internal static class P2StManifest
         return pack;
     }
 
-    // build_st_p2_asset_manifest.py ST_ALERT_BOXES / ST_CUE_BOXES (s158): line key -> (PHANT | OUT .RSC free string n,
+    // build_st_p2_asset_manifest.py ST_ALERT_BOXES / ST_CUE_BOXES (s158) / ST_QUESTIONS (s231): line key -> (PHANT | OUT .RSC free string n,
     // or PRG = a PHANT.PRG image address).
     private static readonly (string Key, (string Kind, int N) Src)[] AlertBoxList =
     [
@@ -125,6 +129,7 @@ internal static class P2StManifest
         ("core.town.you_must_assemble_a_group", ("PHANT", 3)),
         ("core.guild.learn_learned", ("PHANT", 4)),
         ("core.guild.no_one_wise_enough", ("PHANT", 5)),
+        ("core.guild.move_not_in_town", ("PHANT", 6)),
         ("core.guild.learn_no_more", ("PHANT", 7)),
         ("core.magic.x_drinks_healing_x_x", ("PHANT", 9)),
         ("core.magic.x_drinks_magic_x_x", ("PHANT", 9)),
@@ -140,6 +145,9 @@ internal static class P2StManifest
     private static readonly Dictionary<string, (string Kind, int N)> AlertBoxes = AlertBoxList.ToDictionary(e => e.Key, e => e.Src);
 
     private static readonly (string Cue, (string Kind, int N) Src)[] CueBoxes = [("town.cast_done", ("PHANT", 9))];
+
+    /// <summary>s231, ST_QUESTIONS: the printout questions (<c>0x28de</c> / <c>0x2904</c>).</summary>
+    private static readonly (string Name, (string Kind, int N) Src)[] Questions = [("printout", ("PHANT", 13)), ("printer", ("PHANT", 14))];
 
     private static string AlertText(P2StSource src, (string Kind, int N) box) =>
         box.Kind == "PRG" ? src.Phant.CStr(box.N) : RscFreeStrings(src.Read($"{box.Kind}.RSC"))[box.N];

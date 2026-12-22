@@ -1,7 +1,7 @@
 # Phase 8 — DOS Parity Closeout + Inventory QoL
 
 > **Historical package definitions.** 1:1 parity was signed off by the user (s63). The checkboxes below are frozen at
-> 2026-10-10 by design and are not ticked any more: open state lives in `PLAN.md` (section 3).
+> 2026-10-10 by design and are not ticked any more: open state lives in `docs/plan/backlog.md`.
 
 **Goal:** take the M8 remaster to **1:1 behavioural parity with the SSI 1987 IBM PC (DOS) release**, then add a few
 **explicit QoL upgrades** that keep that parity. The headline QoL item is a **per-character inventory**: equip /
@@ -176,7 +176,7 @@ How remaster saves and original DOS saves relate. Format facts: `reverse-enginee
 9. **Entry point:** `OpenPhantasie.Data` API + tests first, then a Client menu entry (title / town Utility) that
    takes a folder path. Export never overwrites a folder without confirmation.
 
-**Work items** (open checkboxes in `PLAN.md` section 3; closed ones in `docs/plan/BOARD-ARCHIVE.md`):
+**Work items** (open checkboxes in `docs/plan/backlog.md`; closed ones in `docs/plan/BOARD-ARCHIVE.md`):
 - Raw-record carry: keep each imported 282-B GUILD record (and the other files' unmapped bytes) through the
   session and its JSON save; `GuildCodec.WriteRecord` overlays known fields instead of `r.Clear()`. Same for
   `@252` lifespan: write the imported DOS value back unless the D-003 band changed it.

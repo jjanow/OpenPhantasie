@@ -201,8 +201,9 @@ public sealed class SoundEffectPlayer : IDisposable
         int sampleRate = TuneRenderer.DefaultSampleRate)
     {
         ArgumentNullException.ThrowIfNull(effects);
-        return effects.Score(image, sound) is { Ticks: > 0 } score
-            ? new DosoundRenderer(score, effects.ClockHz ?? TuneRenderer.StPsgHz, sampleRate)
+        var clock = effects.ClockHz ?? TuneRenderer.StPsgHz;
+        return effects.Score(image, sound) is { } score && (score.Ticks > 0 || score.RingSeconds(clock) > 0)
+            ? new DosoundRenderer(score, clock, sampleRate)
             : null;
     }
 

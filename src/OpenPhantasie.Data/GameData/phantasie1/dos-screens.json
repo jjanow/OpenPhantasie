@@ -2,6 +2,8 @@
   "_schema": "phantasie.dos-screens/v1",
   "_note": "s154: the DOS presentation the remaster's path with AMIGA SCREENS off follows, whatever graphics pack is drawn (so not in a graphics pack: amiga.json's map_message is the Amiga's requesters). Static [C] (reverse-engineering/dos/logic-specs/message-and-text.md 'Text boxes, key waits and timed lines', endgame.md 4 'Timing') + DOSBox-X s154. map_boxes: the string ids whose lines DOS prints in its centred band (OV2 0xda83 / 0xdad1 / 0xdb41 = COM 0x2e5f / 0x2ead / 0x2f1d), each waiting for a key (COM 0x37a0); keys on the overworld, dungeon_keys in the dungeon; splits: an id DOS shows on two rows (0x722f, 0xdad1). Core's own window marks (MESS text, damage reports, location pages) wait too; they need no list. defeat: OV1 0x24c's 0xe81c(500) = COM 0x3bf8(500): each line of the party defeat holds 500 hundredths of a second; a key ends the line's wait early (key_ends_line).",
   "game": "p1",
+  "_font_note": "s231: DOS prints all its text with the disk's own FONT file (PHANTASI.COM opens 'font'), 8 x 8 cells; graphics/fonts/dos-font-8x8.json, written at import.",
+  "font": "dos-font-8x8",
   "map_boxes": {
     "keys": [
       "core.encounter.a_night_encounter",
@@ -47,6 +49,8 @@
   },
   "defeat": {
     "line_hundredths": 500,
-    "key_ends_line": true
+    "key_ends_line": true,
+    "_tune_seconds_note": "s231 [~]: the blocking PC-speaker tunes 0x17 / 0x14 / 0x15 at 4.77 MHz with the CPU-speed scale [0x5ba8] = 1, added up from the 8088's documented clocks (endgame.md 4 'Timing'); not measured on a PC. None with Sound off (COM 0x3263 returns at once).",
+    "tune_seconds": { "astral_plane": 0.43, "great_demon": 1.30, "fate": 0.90 }
   }
 }

@@ -80,6 +80,19 @@ public partial class P2CombatLineRunTests
     }
 
     [OriginalDataFact]
+    public void EndBox_SpotsAnItem_IsASilentOneLineBox()
+    {
+        // s231: 0xa66a -> 0xa25a("%s SPOTS AN ITEM"), Speed + 1000 ms, no sound.
+        var run = Run(Normal, null, "Hero SPOTS AN ITEM");
+        Assert.Equal("Hero SPOTS AN ITEM", run.ActiveBox!.Text);
+        Assert.Empty(run.SoundPlays);
+        run.Advance(10 + 999);
+        Assert.NotNull(run.ActiveBox);
+        run.Advance(1);
+        Assert.True(run.Done);
+    }
+
+    [OriginalDataFact]
     public void EndBox_MonstersRun_IsABoxWithSound2OutsideARound_TheSpellsLineInIt()
     {
         // 0xa056: 0xb80e(2), then 0xa25a("MONSTERS RUN"): the morale check's box. In a round: the spell's line (0x84e0).
@@ -506,14 +519,16 @@ public partial class P2CombatLineRunTests
                     ui.Update(s, 0, fastForward: false);
                     continue;
                 }
-                // Core has left the fight; the presenter keeps playing the last round.
+                // Core has left the fight; the presenter keeps playing the last round, on the whole combat panel.
                 Assert.True(ui.IsPresenting);
+                Assert.True(ui.PanelOwnsScreen(s.Mode));
                 var ends = 0;
                 for (var t = 0; t < 10_000 && ui.IsPresenting; t++)
                     if (ui.Update(s, 10, fastForward: false))
                         ends++;
                 Assert.Equal(1, ends);
                 Assert.Null(ui.P2Run);
+                Assert.False(ui.PanelOwnsScreen(s.Mode)); // the map's bars are back
                 Assert.True(run.Done);
                 if (win != s.Party.Members.Any(m => m.Status != CharacterStatus.Dead))
                     break; // not the outcome this case is about
@@ -529,6 +544,13 @@ public partial class P2CombatLineRunTests
             }
         }
         Assert.Fail("no seed ended the fight that way");
+    }
+
+    [Fact]
+    public void LastRound_ShowsNoMapKeys_ButALineOfItsOwn()
+    {
+        Assert.Equal("", CombatPresenter.LastRoundHelp("N E S W", "N E S W"));
+        Assert.Equal("any key", CombatPresenter.LastRoundHelp("any key", "N E S W"));
     }
 
     [OriginalDataFact]
@@ -669,7 +691,9 @@ public partial class P2CombatLineRunTests
         run.Advance(10);  // the hold; the MISSES line has no pose of its own (0x78e4)
         Assert.Equal(2, run.Printed);
         Assert.Null(run.Sparkle);
-        run.Advance(10);  // MISSES' hold, then 0x18c6c: the rock at (100, 10) for 300 ms
+        run.Advance(10);  // MISSES' hold (to 320 ms), then 0x18c6c: 0xba62's Vsync, on the 20th VBL (333.3 ms)
+        Assert.Null(run.Sparkle);
+        run.Advance(13.4); // the rock at (100, 10) for 300 ms
         Assert.Equal(new P2CombatLineRun.SparkleShown(null, true, 0, 0), run.Sparkle);
         Assert.Equal([3, 4], run.SoundPlays);
         run.Advance(300);
@@ -687,7 +711,7 @@ public partial class P2CombatLineRunTests
             Seconds, hits: hits, roll: () => rolls.Dequeue());
         run.Advance(300); // the silhouette; sound 1 (0.1 s) and the line
         Assert.Equal(1, run.Printed);
-        run.Advance(100); // sound 35 waits for sound 1
+        run.Advance(100); // sound 35 waits for sound 1 (400 ms = the 24th VBL: the Vsync before the sprite adds nothing)
         Assert.Equal(new P2CombatLineRun.SparkleShown(Orc, false, 1000, 2000), run.Sparkle);
         run.Advance(300); // the silence: the second sparkle's sound does not wait for 35's long script
         Assert.Equal(new P2CombatLineRun.SparkleShown(Orc, false, 3000, 4000), run.Sparkle);
@@ -709,6 +733,8 @@ public partial class P2CombatLineRunTests
             P2CombatLineRun.Classify(Paced(), ["Hero THROWS A ROCK", "ORC TAKES 1 DAMAGE"], [], [Hero], hits: hits), Fast,
             _ => 0, hits: hits, roll: () => 0);
         run.Advance(5);
+        Assert.Null(run.Sparkle); // the Vsync before the sprite (0xba62)
+        run.Advance(P2CombatLineRun.VblMs);
         Assert.Equal(new P2CombatLineRun.SparkleShown(Orc, rock, 0, 0), run.Sparkle);
         // A melee hit or a monster's hit has no sparkle.
         CombatHit[] melee = [new(DamageSource.PartyMelee, null, Orc, Line: 1, SpellDamage: 5)];
@@ -871,7 +897,9 @@ public partial class P2CombatLineRunTests
             Assert.Equal(before[emptied].Count, slots[emptied].Count);
             Assert.All(slots[emptied], Assert.Null);
             Assert.Empty(ui.P2RankRows![emptied]);
-            Assert.Same(before[emptied][0], ui.P2RankKinds![emptied]); // its line and slot size
+            Assert.Same(before[emptied][0], ui.P2RankKinds![emptied]); // its slot size
+            Assert.Equal("", UiOverlays.P2RankLine(emptied, 0, before[emptied][0])); // s231: no line, as the ST
+            Assert.NotEqual("", UiOverlays.P2RankLine(emptied, 1, before[emptied][0]));
             return;
         }
         Assert.Fail("no seed erased a whole rank");

@@ -51,7 +51,9 @@ public sealed class Phantasie3CharacterData
     /// <summary><c>+0x8c</c>: once-only flags and evil deeds (soups, statues, the Gem, the Fairy), compared as a number.</summary>
     public int DeedBits { get; set; }
 
-    /// <summary><c>+0x5c</c>: the Phantasie I score a transfer brought (Filmon: "who defeated the Black Lord" at ≥ 100).</summary>
+    /// <summary><c>+0x5c</c>: what a transfer brought of Phantasie I's score. Every known converter writes the sum of I's five runes
+    /// instead, 0 below 5 (<see cref="Phantasie3Campaign.AdmitTransferred"/>), so "who defeated the Black Lord" (Filmon, ≥ 100)
+    /// is never said of a transferred character; the Mystic's "heroes of Gelnor" needs only a value other than 0.</summary>
     public int Phantasie1Score { get; set; }
 
     /// <summary><c>+0x18</c>: the Phantasie II score (Filmon at ≥ 200, the archive altar). DOS's own transfer never writes it.</summary>
@@ -59,6 +61,12 @@ public sealed class Phantasie3CharacterData
 
     /// <summary><c>+0xf0</c> = 57: Divine Aid learned (the wizard in the Gnome catacombs). Not castable; dungeon tests only.</summary>
     public bool DivineAid { get; set; }
+
+    /// <summary>
+    /// Phantasie I's score (its <c>@70</c>) as the transfer found it. DOS III has no place for it; the Japanese III keeps it
+    /// (its <c>+0x28</c>) and IV's Hall of Glory reads it from there, 100 or more = "Completed" (<c>ancestry.md</c> section 15).
+    /// </summary>
+    public int FirstGameScore { get; set; }
 
     /// <summary><c>+0x48</c>: the Fire Bow skill (III's ninth skill; <see cref="CharacterSkills"/> holds the other eight).</summary>
     public int FireBow { get; set; }
@@ -113,6 +121,12 @@ public sealed class Phantasie3CharacterData
             ? 1 << (townId - Phantasie3Campaign.LightTown)
             : null;
 
+    /// <summary>
+    /// Remaster only (no DOS byte; D3-001, <c>p3.transfer-wand</c> = <c>manual</c>): this character brought a Wand of
+    /// Nikademus from the older game, which Distribute doesn't destroy (<see cref="Phantasie3Campaign.DistributeLoss"/>).
+    /// </summary>
+    public bool TransferredWand { get; set; }
+
     public Phantasie3CharacterData Clone() => new()
     {
         SocialClass = SocialClass,
@@ -123,10 +137,12 @@ public sealed class Phantasie3CharacterData
         Phantasie1Score = Phantasie1Score,
         Phantasie2Score = Phantasie2Score,
         DivineAid = DivineAid,
+        FirstGameScore = FirstGameScore,
         FireBow = FireBow,
         SavedAction = SavedAction,
         SavedCast = SavedCast,
         ExperienceShares = ExperienceShares,
         PlaneTownsVisited = PlaneTownsVisited,
+        TransferredWand = TransferredWand,
     };
 }

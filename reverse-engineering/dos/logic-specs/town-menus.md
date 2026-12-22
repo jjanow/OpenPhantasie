@@ -618,7 +618,10 @@ M4 Core wiring (`TownMenus` / `GuildHall` / `LootSack` / `TownState`):
 ## Leaving town — "LEAVING %s" [C] (s154)
 OV1 `0x1e15` (the town loop's wrapper, state 1) returns 2 (overworld) after `0x1e72` and **`0x483e`**: clear row 24
 (`0xb9d1(0, 24, 39, 24)`), print `"LEAVING %s"` (OV1 string `0xc284`) at column 11, row 24 with the town record's name
-(`[0x6368] + 0x117`, TWNS.DAT), then, when `[0x3092]` (Auto save) is set, save (`0x4562`). No wait: the line stays on row
-24 as the overworld opens. Remaster (I, AMIGA SCREENS off): the Client notes "LEAVING <TOWN>" after Exit
-(`game.dos_leaving_x`), so the message line opens on it; the auto-save runs before it (DOS: after) and the column-11
-place is the message line's `[~]`.
+(`[0x6368] + 0x117`, TWNS.DAT), then, when `[0x3092]` (Auto save) is set, save (`0x4562`). No wait. **s231 correction:** the line does
+not stay: the overworld's region load (OV2 `0x530d` → `0x547b`) clears rows 0..24 before it draws the map, so the line shows only
+while the save, the overlay and OUT%d.DAT load. The caller `[C]`: OV1 `0xb4` runs `0x1e15` (2 → `[0x64fc]`) and returns
+`0xfffe` (`0xd3`); COM `0x53` hands that to OV2 `0x000e`, whose `0xfffe` case calls `0x6288([0x64fc])` → `0x5dce` → `0x530d`. At the start
+(`0xffff`, OV1 `0x1c`) OV2 goes through `0x5dad` to the same load. s156's shots, 0.3 s apart, never caught the line.) **Built s231** (I,
+AMIGA SCREENS off): `Game1.UpdateDosLeaving`: "LEAVING <TOWN>" (`game.dos_leaving_x`) at column 11 of row 24 over the town for one drawn
+frame, then the auto-save, then the overworld with an empty message line.

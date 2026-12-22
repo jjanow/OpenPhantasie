@@ -494,7 +494,15 @@ key ends the wait early** (the keyboard is flushed before and after; `message-an
 own wait, so a key skips the current line only. Lines: [original text] (`0x2d8`), YOU HAVE ARRIVED AT THE
 ASTRAL PLANE (`0x397`), [original text] (`0x3b2`), then one fate line per member (`0x1c8` → `0x24c`;
 UNDEAD `0x156` → `0x24c`). Between them: the CEMEN pictures (below, "Pictures"), music
-`0x17` / `0x14` and, before each fate, `0x15` (`0xde87` = COM `0x3263`, the sound dispatcher, a no-op with the sound off `[0x308a]` = 0). **Every tune blocks until it ends `[C]` (static, unpacked COM)**: the dispatcher's table (`0x3313`) sends `0x17` to `0x2354` (two sweeps `0x1d09` and a tone), `0x14` to `0x200c` (20 × three tones), `0x15` to `0x523` (a sweep `0x1bd7`); each plays the PC speaker (PIT channel 2, port `0x61`) and waits in a counted busy loop (`0xa4` / `0x1c7a`: duration × `[0x5ba8]`, a CPU-speed scale) before it returns, so the next line waits for the tune. Their lengths are not timed `[?]`. After the last fate: compaction, the bottom rows cleared, no wait. So the sequence is
+`0x17` / `0x14` and, before each fate, `0x15` (`0xde87` = COM `0x3263`, the sound dispatcher, a no-op with the sound off `[0x308a]` = 0). **Every tune blocks until it ends `[C]` (static, unpacked COM)**: the dispatcher's table (`0x3313`) sends `0x17` to `0x2354` (two sweeps `0x1d09` and a tone), `0x14` to `0x200c` (20 × three tones), `0x15` to `0x523` (a sweep `0x1bd7`); each plays the PC speaker (PIT channel 2, port `0x61`) and waits in a counted busy loop (`0xa4` / `0x1c7a`: duration × `[0x5ba8]`, a CPU-speed scale) before it returns, so the next line waits for the tune. **The scale (s231) `[C]`:** COM `0x3ca1`, called once at start
+(`0x31`), times 10 × 5,751 empty loops on the DOS clock and stores `[0x5ba8]` = int(120.0 / hundredths + 0.5). By the
+8088's documented clocks that loop takes at least 92 hundredths at 4.77 MHz, so **the value is 1** there (it is 1 for anything from 81 to 239) `[~]`. A tone `0xa4(divisor, d)` counts 50 · d · value, `0x1c7a(divisor, d)` d · value, about 249 clocks
+(52 µs) a count, a few per cent more with instruction fetches; the 50 outer passes of `0xa4` add about 15,900 clocks a tone
+(310 each: the failed compare with its `imul`, the resets). `0x17` is 31 tones, 6,250 counts = about **0.43 s**; `0x14` 60 tones, 21,000 counts = about
+**1.30 s**; `0x15` (`0x1bd7(3000, 1000, 2, 10, 12)`) is 10 × 2 × 167 = 3,340 steps of two counts (498 clocks) plus about 790 clocks of
+overhead each (the caller's step with its `imul` 365, `0x1c7a`'s set-up, last compare and return 425) = about **0.90 s**. Least times, not
+measured on a PC `[~]`. **Built s231:** `dos-screens.json` `defeat.tune_seconds`, `P1DosDefeatClock`: each tune's time passes before its line
+(black before the first, then the last picture with row 24 clear; keys then are dropped), 0 with Sound off; the tunes themselves are not played. After the last fate: compaction, the bottom rows cleared, no wait. So the sequence is
 (3 + party size) × 5 s plus the pictures and tunes. Manual: silent on the timing (no conflict).
 **Pictures [C] (static: OV1 `0x2af`/`0x5fe`/`0x6a8`/`0x747`/`0x787`, COM `0x1b9e`/`0x2398`/`0x544`/`0xcf0`..`0xd50`/`0x3abd`).**
 - `0x2c7` calls COM `0x3abd(0)` (INT 10h AH 0Bh, BH 1): **CGA palette 0** (black, light green, light red, yellow at high
@@ -530,10 +538,11 @@ switch:** on this clock the outcome draws one line at a time on the bottom row o
 - **Amiga pack** (the default) on the DOS layout: the Amiga's pictures (`decor.pic`, door, face, ghost, race portraits, its
   row places and pen 5) on DOS's beats: decor with the door shut and the ghosts with line 2, the door gone and the face with
   line 3, each fate before its line `[~]` (the Amiga's 7-s door sink has no place on a 5-s line; no Amiga sounds here).
-- A pack with neither set: the timed text panel. Never CGA art unless the player picked the CGA pack.
-- The defeat box (line 1) stays the remaster's panel with the step's report above "[original text]" (DOS: the
-  line alone on black) `[~]`. The tunes block (above) but their lengths are not timed, so the 5.00-s lines run without them
-  `[?]`.
+- A pack with neither set: the timed text panel, on black. Never CGA art unless the player picked the CGA pack.
+- s231: line 1 stands alone on black as on DOS (row 24, palette 0 with the CGA pack); the step's or fight's report, the
+  remaster's own, comes before it in its panel for a 5.00-s step of its own (a key ends it).
+- s231: every line, over the Amiga pack's pictures too, is DOS's text: its own font (`message-and-text.md` "The font"),
+  centred by columns on row 24 (`P1DosDefeatScene.CentredRows`, `UiOverlays.DrawP1DosCentredLine`).
 
 **[D✓] s63 DOSBox (four defeats: three overworld, one DNG1, two of them from the DNG9 wand explosion too):** the screens run
 by themselves, **no key at any point**, about 5 s each: black screen with "[original text]" on the bottom line →

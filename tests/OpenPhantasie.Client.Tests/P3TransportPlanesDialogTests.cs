@@ -43,17 +43,17 @@ public class P3TransportPlanesDialogTests
         var d = new TransportDialog();
         Cast(s, caster);
         Assert.True(d.OpenIfPending(s));
-        Assert.Equal(15, s.TransportDestinations.Count); // Scandor 2–14, then Light and Death
+        Assert.Equal(16, s.TransportDestinations.Count); // Scandor 1–14, then Light and Death
         var lines = d.Lines(s, P3Data);
         Assert.Equal(1 + TransportDialog.PageRows, lines.Count); // fits the panel's 13 lines
-        Assert.Equal(new ListPage(1, TransportDialog.PageRows, 0, 15), d.Page);
+        Assert.Equal(new ListPage(1, TransportDialog.PageRows, 0, 16), d.Page);
         Assert.StartsWith("> ", lines[1]);
 
         d.HandleKeys([Keys.Up], s); // wraps to the last entry, Death: the page follows the highlight
         lines = d.Lines(s, P3Data);
         Assert.Equal("> Death", lines[^1]);
         Assert.Equal("  Light", lines[^2]);
-        Assert.Equal(3, d.Page!.Offset);
+        Assert.Equal(4, d.Page!.Offset);
         d.HandleKeys([Keys.Enter], s); // the normal town entry
         Assert.Equal(Phantasie3Campaign.DeathTown, s.CurrentTownId);
         Assert.Equal(Phantasie3Campaign.Netherworld, s.Overworld.RegionId);

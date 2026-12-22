@@ -353,7 +353,10 @@ public class P1CombatFieldTests
         var frame = l.SetupFrameSeconds * 1000;
         Assert.Equal(new P1CombatFieldRun.IntroView(true, 0, false), P1CombatFieldRun.Intro(l, 500, 1100, 5, 1));
         Assert.Equal(new P1CombatFieldRun.IntroView(false, 2, false), P1CombatFieldRun.Intro(l, 1100 + 2 * frame + 1, 1100, 5, 1));
-        Assert.Null(P1CombatFieldRun.Intro(l, 1100 + 7 * frame + 1, 1100, 5, 1));
+        // s138 live: the frame 2 video frames after the last picture (the 6th, drawn from step 6), the bar 1 after it.
+        Assert.False(P1CombatFieldRun.Intro(l, 1100 + 7 * frame + 1, 1100, 5, 1)!.Frame);
+        Assert.True(P1CombatFieldRun.Intro(l, 1100 + 8 * frame + 1, 1100, 5, 1)!.Frame);
+        Assert.Null(P1CombatFieldRun.Intro(l, 1100 + 9 * frame + 1, 1100, 5, 1));
         Assert.Equal(new P1CombatFieldRun.IntroView(false, 0, false), P1CombatFieldRun.Intro(l, 0, 0, 5, 1)); // Sound off: no black
     }
 
@@ -390,11 +393,11 @@ public class P1CombatFieldTests
         Assert.True(run.OpensFight);
         Assert.True(run.At(black + 1).FrameHidden);
         var frame = l.SetupFrameSeconds * 1000;
-        Assert.Equal(black + (CombatFieldLayout.SetupSteps(2, 1) + 1) * frame, run.SetupMs, 6); // + the frame's PolyDraw
+        Assert.Equal(black + (CombatFieldLayout.SetupSteps(2, 1) + 2) * frame, run.SetupMs, 6); // + the frame, 2 video frames after the last blit
         Assert.True(run.At(run.SetupMs - frame - 1).FrameHidden);
-        Assert.Equal(3, run.At(run.SetupMs - frame - 1).SetupDrawn); // the fill, two members
+        Assert.Equal(3, run.At(run.SetupMs - 2 * frame - 1).SetupDrawn); // the fill, two members (the monster next)
+        Assert.True(run.At(run.SetupMs - 2 * frame + 1).SetupDrawn == 4 && run.At(run.SetupMs - 2 * frame + 1).FrameHidden);
         Assert.False(run.At(run.SetupMs - frame / 2).FrameHidden); // the whole picture with its frame for one frame
-        Assert.Equal(4, run.At(run.SetupMs - frame / 2).SetupDrawn); // and the monster
         Assert.False(run.At(run.RoundEndSetupMs!.Value + 1).FrameHidden); // the end set-up's fill leaves the frame
         Assert.All(new[] { 0, black + 1, run.SetupMs, run.LengthMs - 1 }, ms => Assert.True(run.At(ms).BarCleared));
         var normal = P1CombatFieldRun.Plan(l, [], [], [A, B], [Orc1], _ => false, 0, Hold);
@@ -671,6 +674,21 @@ public class P1CombatFieldTests
         ui.HandleKey(s, Keys.Enter);
         Assert.NotNull(ui.P1Shown?.Box);
         Assert.Equal(200, ui.P1Run!.LengthMs, 6);  // the 1-s answer box cut at 8 s
+    }
+
+    [OriginalDataFact]
+    public void AResurrection_RelaysTheRow_BeforeItsSoundAndLine() // h38 +0x428 -> h53 +0x46e, then 12 and the line
+    {
+        string[] log = [GameText.F("core.combat.x_hits", "A"), GameText.F("core.magic.x_is_resurrected", "B")];
+        // B was DEAD when the round began: not on the row; the record order puts him first.
+        var run = P1CombatFieldRun.Plan(Layout(), log, [new(0, A, null, CombatSwing.Hit)], [A], [], _ => false, 0, Hold, members: [B, A]);
+        var line = run.Lines.Single(l => l.Raised is not null);
+        Assert.Same(B, line.Raised);
+        Assert.Equal([A], run.At(line.StartMs - 1).RowOf([A], [B, A]));
+        var relaid = run.At(line.StartMs + 1);
+        Assert.Equal([B, A], relaid.RowOf([A], [B, A]));
+        Assert.True(line.PrintMs - line.StartMs >= Hold(12) * 1000); // sound 12 holds the re-laid row before the line shows
+        Assert.NotEqual(line.Text, relaid.Text);
     }
 
     [OriginalDataFact]

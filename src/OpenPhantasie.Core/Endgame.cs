@@ -214,7 +214,7 @@ public static class Endgame
                 LearnAppleDivine(m);
                 continue;
             }
-            if (m.Status == CharacterStatus.Ok)
+            if (m.BaseStatus == CharacterStatus.Ok)
                 m.SpellsKnown[SpellId.DivineI] = 1; // DOS @210 = slot 57; remaster index 54 (data-tables.md, P0.6)
         }
         return guildWrite;

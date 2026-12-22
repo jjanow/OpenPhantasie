@@ -174,8 +174,12 @@ character is dead the party goes to the Astral Plane (section 6). The callers:
 
 The Amiga's `0x1d24a` rolls `rnd % die + add` and its lava the same LCK test: **DOS and Amiga agree** on every
 caller. The manual gives no trap, lava or swim damage figures: not a conflict. Remaster: `Phantasie3Campaign
-.DamageParty(die, add, kind)` follows this (the trap with add 0, lava's LCK test); Core's III swim is not checked
-against the kind-1 line here `[~]`.
+.DamageParty(die, add, kind)` follows this (the trap with add 0, lava's LCK test).
+**The swim uses the same window `[C]` static:** Water calls this routine with kind 1 on both (DOS ovl3 `0x596`, Amiga
+`0xa6b8`), and the routine always ends in the report (DOS `0x2596` → `0x2623`, Amiga `0x1d46e` → `0x1d4ea`): sound 42, "Damage
+Report", one row a member, "swims." / "sinks for n damage." / "sinks for n [original text]" / "is dead.", then a key. It shows on every water step, even
+when all swim. **Built:** `Phantasie3Campaign.DamageParty` with kind Swim (III's own test and
+damage, no loss of CON), the report in window 6 or the text panel.
 
 ## 6. Party death: the Astral Plane `[C]` (root `0x1e71`)
 

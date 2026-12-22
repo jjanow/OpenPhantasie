@@ -37,8 +37,9 @@ public class TownScreenLayoutTests
         Assert.Equal(new TownScreenLayout(bar, nameX, nameY, colour, messageY), pack.TownScreen with
         {
             Doors = null, DoorSeconds = 0, NameCells = null, NameField = null, DimTowns = TownScreenLayout.Default.DimTowns, DimFrom = null,
-            DimPalette = null, DimNameColour = null, LeavingColour = null, LeavingSeconds = 0, LeavingBlackSeconds = 0, // III's cell centring and dim towns: Phantasie3GraphicsPackTests; s154 the leaving line: P1ReportWindowTests
+            DimPalette = null, DimNameColour = null, LeavingColour = null, LeavingSeconds = 0, LeavingBlackSeconds = 0, LeavingPointerOffSeconds = 0, // III's cell centring and dim towns: Phantasie3GraphicsPackTests; s154 the leaving line: P1ReportWindowTests
             NameColours = TownScreenLayout.Default.NameColours, FreshNameX = null, // II's per-town ink: TownName_StColourPerTown
+            DoorPicks = TownScreenLayout.Default.DoorPicks, // II's clickable buildings: P2StFieldScenesTests.TownPicture_*
             Font = null, FontFile = null, // I Amiga's z6font: P1AmigaFontTests.TownName_IsZ6Font_AsOnTheAmigaShot
         });
         var file = pack.Resolve(PictureNames.TownBackdrop);

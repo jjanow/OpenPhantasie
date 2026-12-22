@@ -246,7 +246,7 @@ public sealed partial class Phantasie3Campaign
         RunSquare(session, move.FeatureByte, continuation: null);
     }
 
-    private void RunSquare(GameSession session, int cell, DungeonScriptResume? continuation)
+    private void RunSquare(GameSession session, int cell, P3StoppedProgram? continuation)
     {
         var level = session.CampaignAccess.CurrentDungeonLevel;
         var at = EntryOffset(cell);
@@ -266,9 +266,9 @@ public sealed partial class Phantasie3Campaign
             if (ShowText(session, level, text))
             {
                 // "Press a key": the program runs once the page is acknowledged.
-                session.CampaignAccess.PendingDungeonScript = new DungeonScriptResume
+                session.CampaignAccess.PendingStoppedEvent = new P3StoppedProgram
                 {
-                    Feature = (byte)cell, NextOp = program, Caller = continuation, TextWait = true,
+                    Square = (byte)cell, NextOp = program, Caller = continuation, TextWait = true,
                 };
                 return;
             }
@@ -279,7 +279,7 @@ public sealed partial class Phantasie3Campaign
         var msg = level.Messages.TryGetValue(text, out var m) ? m : new DungeonMessage([], []);
         var options = msg.Options.Count >= n ? msg.Options : PadOptions(msg.Options, n);
         session.CampaignAccess.DungeonEventPrompt = new PendingDungeonEvent((byte)cell, text, msg with { Options = options });
-        session.CampaignAccess.PendingDungeonScript = continuation is null ? null : MenuContinuation(continuation);
+        session.CampaignAccess.PendingStoppedEvent = continuation is null ? null : MenuContinuation(continuation);
         foreach (var line in msg.Lines)
             session.Note(line);
         if (string.Concat(msg.Lines).Length + string.Concat(msg.Options).Length >= 3)
@@ -289,10 +289,10 @@ public sealed partial class Phantasie3Campaign
     private static IReadOnlyList<string> PadOptions(IReadOnlyList<string> given, int n) =>
         Enumerable.Range(1, n).Select(k => k <= given.Count ? given[k - 1] : k.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
 
-    /// <summary>A continuation kept while a menu waits: <see cref="DungeonScriptResume.Choice"/> = −1 marks it.</summary>
-    private static DungeonScriptResume MenuContinuation(DungeonScriptResume c) => new()
+    /// <summary>A continuation kept while a menu waits: <see cref="P3StoppedProgram.AtMenu"/> marks it.</summary>
+    private static P3StoppedProgram MenuContinuation(P3StoppedProgram c) => new()
     {
-        Feature = c.Feature, NextOp = c.NextOp, CellX = c.CellX, CellY = c.CellY, Choice = -1, Caller = c.Caller,
+        Square = c.Square, NextOp = c.NextOp, AtMenu = true, Caller = c.Caller,
     };
 
     public void AnswerDungeonEvent(GameSession session, int choice)
@@ -327,8 +327,8 @@ public sealed partial class Phantasie3Campaign
             Disarm(session, d, level, cell, choice - 1);
             return;
         }
-        var continuation = access.PendingDungeonScript is { Choice: -1 } c ? c : null;
-        access.PendingDungeonScript = null;
+        var continuation = access.PendingStoppedEvent is P3StoppedProgram { AtMenu: true } c ? c : null;
+        access.PendingStoppedEvent = null;
         RunProgram(session, level.GetBufferByte(EntryOffset(cell) + 2 + choice - 1), cell, continuation);
     }
 
@@ -380,15 +380,15 @@ public sealed partial class Phantasie3Campaign
     public void ResumeDungeonScript(GameSession session)
     {
         var access = session.CampaignAccess;
-        var resume = access.PendingDungeonScript!;
-        if (resume.Choice == -1)
+        var resume = (P3StoppedProgram)access.PendingStoppedEvent!;
+        if (resume.AtMenu)
             return; // a menu's caller continuation: only AnswerDungeonEvent carries on from it
-        access.PendingDungeonScript = null;
+        access.PendingStoppedEvent = null;
         Continue(session, resume);
     }
 
     /// <summary>Run a stopped program on from its next op, then the programs that ran it as a sub-square.</summary>
-    private void Continue(GameSession session, DungeonScriptResume? continuation)
+    private void Continue(GameSession session, P3StoppedProgram? continuation)
     {
         if (continuation is null)
             return;
@@ -397,11 +397,11 @@ public sealed partial class Phantasie3Campaign
             Continue(session, continuation.Caller);
             return;
         }
-        var script = new Phantasie3DungeonScript(this, session, continuation.Feature);
+        var script = new Phantasie3DungeonScript(this, session, continuation.Square);
         script.RunFrom(continuation.NextOp, continuation.Caller);
     }
 
-    private void RunProgram(GameSession session, int programIndex, int cell, DungeonScriptResume? continuation) =>
+    private void RunProgram(GameSession session, int programIndex, int cell, P3StoppedProgram? continuation) =>
         new Phantasie3DungeonScript(this, session, cell).RunFrom(Phantasie3DungeonScript.ProgramOffset(programIndex), continuation);
 
     /// <summary>
@@ -438,12 +438,12 @@ public sealed partial class Phantasie3Campaign
     /// <summary>A program stopped at "Keep … ?" (op 6) or at a sub-square's menu (op 22) and carries on afterwards.</summary>
     /// <remarks>
     /// A program that ends at op 6 still resumes through a fresh record (<c>NextOp</c> 0, then its caller): the caller may be
-    /// a menu's continuation (<see cref="DungeonScriptResume.Choice"/> −1), which <see cref="ResumeDungeonScript"/> skips.
+    /// a menu's continuation (<see cref="P3StoppedProgram.AtMenu"/>), which <see cref="ResumeDungeonScript"/> skips.
     /// </remarks>
-    internal static void Suspend(GameSession session, int cell, int nextOp, DungeonScriptResume? caller) =>
-        session.CampaignAccess.PendingDungeonScript =
-            new DungeonScriptResume { Feature = (byte)cell, NextOp = Math.Max(0, nextOp), Caller = caller };
+    internal static void Suspend(GameSession session, int cell, int nextOp, P3StoppedProgram? caller) =>
+        session.CampaignAccess.PendingStoppedEvent =
+            new P3StoppedProgram { Square = (byte)cell, NextOp = Math.Max(0, nextOp), Caller = caller };
 
-    internal void RunSubSquare(GameSession session, int cell, DungeonScriptResume? continuation) =>
+    internal void RunSubSquare(GameSession session, int cell, P3StoppedProgram? continuation) =>
         RunSquare(session, cell, continuation);
 }

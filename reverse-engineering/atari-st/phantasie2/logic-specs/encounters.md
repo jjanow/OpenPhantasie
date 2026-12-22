@@ -316,3 +316,26 @@ the Guild fill was run live (below).
   with every `r` = `rnd100 0x0fd40`. Core: the `TerrainRoll` of `EncounterRules` (`DungeonTraversal.Encounters`, the
   session's `Rules.EncounterRulesOrDefault`, script op 16) is passed to `DungeonTraps` / `DungeonLocks` /
   `Surprise.LockAmbush`; I keeps `Percent`.
+
+## Monster specials 1–4: the target (D-033 on the ST) `[C]` static
+
+`0x92f8` (`0x9310…0x932c`): target = `list[r · W / 100]`, r = `rand/327` (0…100); damage = r' · 12 / 35 / 70 / 120 / 100 for ids 1–4. The
+list `0x2831e` holds the indices of the members not DEAD, in party order; `0xb662` rebuilds it and returns the **last index**.
+
+| Moment | W (`0x24d96`) |
+|---|---|
+| the orders, each round (`0xefce`, no + 1) | last index (living − 1) |
+| before a monster's melee (`0x89e4`), after each hit or miss (`0x8bf2`, `0x8d04`), after each special (`0x8dbe`) | **living count** |
+| SUMMON (`0x840a`) | W + 1, and `list[W]` := 6 |
+| RESURRECTION (`0x925a`) | list rebuilt, W + 1 |
+| a member dies (`0x98c4`) | W − 1 |
+
+So it is I DOS's index-or-count quirk: until the round's first monster attack or special has been made, the **last living member can be hit only on
+r = 100**; after it, every living member is equally likely, and r = 100 (68 in 32,768) reads one entry past the list (a stale index; a DEAD
+target takes nothing and prints nothing, `0x97c4`). **Remaster:** option `p2.monster-spell-target`: `manual` (default: any
+living member, equally likely) or `st` (this table; Original (Atari ST)), `DIFFERENCES-II.md` D-033. The manual names no target rule: not a conflict.
+
+**A fight that opens with no orders (surprise, s231) `[C]` static:** nothing on the way in writes W (all its writers are in the table above plus `combat_victory` `0xa336`), so the round's first special uses the W left before it:
+- after a fight that was survived: `combat_victory` left W = the number of members not DEAD, and a field RESURRECTION since then added its 1; so **every living member is equally likely**, not the index rule;
+- in the first fight of a program run (W still 0 from the cleared BSS) and in the first after a defeat (lost in combat: the last count was 0): always `list[0]`, the **first living member**.
+The list itself is fresh (`0xb4f4` rebuilds it at every encounter), but W is not adjusted when the party changes in town. From the first monster swing on, the table's rule.

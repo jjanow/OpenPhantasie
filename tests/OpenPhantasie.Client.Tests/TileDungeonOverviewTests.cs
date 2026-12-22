@@ -1,3 +1,4 @@
+using OpenPhantasie.Core;
 using Microsoft.Xna.Framework;
 
 namespace OpenPhantasie.Client.Tests;
@@ -9,7 +10,7 @@ namespace OpenPhantasie.Client.Tests;
 /// </summary>
 public class TileDungeonOverviewTests
 {
-    // Game1.DrawTileDungeon on III (DOS CGA and Amiga packs alike): 8 x 5 glyphs, a 160 x 150 view at (4, ContentTop).
+    // A 160 x 150 view at (4, ContentTop) of a 24 x 30 level. (III's own packs now show the whole level, so no box there.)
     private const int GridW = 24, GridH = 30, GlyphW = 8, GlyphH = 5, ViewLeft = 4;
     private static readonly int Cols = Math.Min(GridW, 160 / GlyphW);
     private static readonly int Rows = Math.Min(GridH, (UiOverlays.ContentBottom - UiOverlays.ContentTop) / GlyphH);
@@ -118,5 +119,33 @@ public class TileDungeonOverviewTests
         var shown = new[] { UiOverlays.OverviewFill, stone, floor, UiOverlays.OverviewParty }.Select(palette.Nearest).ToList();
         Assert.Equal(4, shown.Distinct().Count());
         Assert.NotEqual(palette.Nearest(UiOverlays.OverviewFill), palette.Nearest(UiOverlays.OverviewEdge));
+    }
+
+    /// <summary>III's doors, stairs and event squares keep apart from floor and wall in the overview (III DOS and Amiga glyphs).</summary>
+    [Fact]
+    public void OverviewColour_AFeatureOnTheFloor_TakesItsOwnColour()
+    {
+        Color floor = new(255, 85, 85), wall = new(255, 255, 85), green = new(85, 255, 85);
+        Color[] Of(params (Color C, int N)[] runs) => [.. runs.SelectMany(r => Enumerable.Repeat(r.C, r.N))];
+        Assert.Equal(green, UiOverlays.OverviewColour(Of((floor, 16), (wall, 16), (green, 8)), floor, wall)); // DOS door 47
+        Assert.Equal(green, UiOverlays.OverviewColour(Of((floor, 25), (green, 8), (wall, 7)), floor, wall)); // DOS event 49
+        Color brown = new(146, 109, 73);
+        Assert.Equal(brown, UiOverlays.OverviewColour(Of((floor, 20), (brown, 15)), floor, wall));
+        Assert.Equal(wall, UiOverlays.OverviewColour(Of((floor, 20), (wall, 5)), floor, wall)); // nothing else in it
+        Assert.Equal(floor, UiOverlays.OverviewColour(Of((floor, 20)), floor, wall));
+    }
+
+    [Fact]
+    public void SidebarScrollKeys_AreNamedOnlyWhileABoxScrolls_AndFitTheRows()
+    {
+        var field = UiOverlays.FieldCommandsFor(GameMode.Overworld);
+        var dungeon = UiOverlays.FieldCommandsFor(GameMode.Dungeon);
+        Assert.Null(UiOverlays.SidebarScrollKeys(0, party: false, key: false, field[^1]));
+        Assert.Contains("[ ]", UiOverlays.SidebarScrollKeys(0, party: true, key: false, field[^1]));
+        Assert.Contains("[ ]", UiOverlays.SidebarScrollKeys(0, party: true, key: false, dungeon[^1]));
+        Assert.Contains(", .", UiOverlays.SidebarScrollKeys(1, party: true, key: true, field[^2]));
+        Assert.Contains(", .", UiOverlays.SidebarScrollKeys(1, party: true, key: true, UiOverlays.FieldRows(GameMode.Overworld, false, keyScrolls: true)[^2]));
+        Assert.Equal(field.Length, UiOverlays.FieldRows(GameMode.Overworld, false, keyScrolls: true).Length); // no taller than before
+        Assert.Null(UiOverlays.SidebarScrollKeys(1, party: true, key: false, dungeon[^2]));
     }
 }

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using OpenPhantasie.Importer.Containers;
 using OpenPhantasie.Importer.Formats;
 using OpenPhantasie.Importer.Pipelines;
+using OpenPhantasie.Importer.Pipelines.P2Apple2;
 using OpenPhantasie.Importer.Profiles;
 
 namespace OpenPhantasie.Importer;
@@ -170,7 +171,7 @@ public sealed class ImportRunner
                 continue;
             }
             if (d.PlayedFiles.Count > 0)
-                ctx.Warnings.Insert(0, PlayedWarning(d, ctx.RestoreMaps && ctx.WroteOverworld));
+                ctx.Warnings.Insert(0, PlayedWarning(d, ctx.RestoreMaps && ctx.WroteOverworld, tablesKept: CanRestoreMaps(d) && !ctx.WroteOverworld));
             // A re-import of the same version replaces its earlier outputs. A file another version wrote since (DOS I's
             // tables over an Amiga I import's, s201) is that version's now and stays.
             if (manifest["games"]?[d.Profile.Game]?["versions"]?[d.Profile.Id]?["outputs"] is JsonObject previous)
@@ -386,12 +387,24 @@ public sealed class ImportRunner
 
     /// <summary>
     /// The versions of <paramref name="scan"/> the player is asked about (<see cref="CanRestoreMaps"/>). Not one whose
-    /// tables another copy in the same scan gives (the Apple's II after the ST's): its maps are not imported.
+    /// tables another copy gives (the Apple's II after the ST's), in the same scan or in the import already at
+    /// <paramref name="importRoot"/>: its maps are not imported.
     /// </summary>
-    public static IReadOnlyList<Detection> RestorableMaps(ScanResult scan) =>
-        [.. scan.Importable.Where(d => CanRestoreMaps(d) && !scan.Importable.Any(o =>
+    public static IReadOnlyList<Detection> RestorableMaps(ScanResult scan, string? importRoot = null) =>
+        [.. scan.Importable.Where(d => CanRestoreMaps(d) && !TablesStay(d, importRoot) && !scan.Importable.Any(o =>
             o.Profile.Game == d.Profile.Game && o.Profile.Feeds.Contains("tables")
             && PipelineRegistry.For(d.Profile.Id)?.RunsAfter.Contains(o.Profile.Id) == true))];
+
+    /// <summary>The import at <paramref name="importRoot"/> already has tables that win over <paramref name="d"/>'s (II only:
+    /// the Apple's after the ST's, v1.0's after v2.1's).</summary>
+    private static bool TablesStay(Detection d, string? importRoot)
+    {
+        if (importRoot is null || d.Profile.Game != P2Apple2Pipeline.GameId || !d.Profile.Id.StartsWith(P2Apple2Pipeline.Id, StringComparison.Ordinal))
+            return false;
+        var path = Path.Combine(importRoot, "GameData", d.Profile.Game, "game.json");
+        return File.Exists(path)
+               && A2GameData.TablesGivenBy(JsonNode.Parse(File.ReadAllBytes(path)) as JsonObject, d.Profile.Id) is not null;
+    }
 
     /// <summary>The versions the import at <paramref name="importRoot"/> recorded with restored maps (re-runs keep the choice).</summary>
     public static IReadOnlySet<string> RestoredMaps(string importRoot)
@@ -408,8 +421,9 @@ public sealed class ImportRunner
     private static bool IsRegionFile(string f) => f.StartsWith("OUT", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The player-facing warning for a played copy (user decision s158: import as is and say what was lost;
-    /// s205: or restored, when the player chose that).</summary>
-    public static string PlayedWarning(Detection d, bool restored = false)
+    /// s205: or restored, when the player chose that). <paramref name="tablesKept"/>: another copy's tables stayed, so the
+    /// played maps were not imported at all.</summary>
+    public static string PlayedWarning(Detection d, bool restored = false, bool tablesKept = false)
     {
         var outs = d.PlayedFiles.Where(IsRegionFile).ToList();
         var files = string.Join(", ", d.PlayedFiles);
@@ -419,6 +433,9 @@ public sealed class ImportRunner
         if (!d.Profile.Feeds.Contains("tables") || PlayedCopySafe.Contains(d.Profile.Id))
             return $"This copy of {d.Profile.Title} has been played ({files} changed). Only what play leaves as it was " +
                    "is read from those files, so the import is the same as from a fresh copy.";
+        if (tablesKept)
+            return $"This copy of {d.Profile.Title} has been played ({files} changed). Its maps are not imported (the game " +
+                   "data already imported stays), so the import is the same as from a fresh copy.";
         if (restored && CanRestoreMaps(d))
             return $"This copy of {d.Profile.Title} has been played ({files} changed). Its saved map regions " +
                    $"({string.Join(", ", outs)}) were restored as on a fresh copy: the fog is back" +

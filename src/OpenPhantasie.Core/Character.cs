@@ -30,6 +30,13 @@ public class Character
     public Race BirthRace { get; set; }
     public CharacterClass Class { get; set; }
     public CharacterStatus Status { get; set; } = CharacterStatus.Ok;
+
+    /// <summary>
+    /// <see cref="Status"/> as I and II know it (DEAD / OK / SLEEP): III's Out and Down count as OK. What I / II's own rules
+    /// read where III's injury rules (<c>p3.body-part-injury</c>) say nothing.
+    /// </summary>
+    public CharacterStatus BaseStatus =>
+        Status is CharacterStatus.Out or CharacterStatus.Down ? CharacterStatus.Ok : Status;
     public int Level { get; set; } = 1;
 
     public CharacterStats Stats { get; set; } = new(0, 0, 0, 0, 0, 0);
@@ -390,7 +397,7 @@ public class Party
     }
 
     public IEnumerable<Character> LivingMembers =>
-        Members.Where(m => m.Status == CharacterStatus.Ok);
+        Members.Where(m => m.BaseStatus == CharacterStatus.Ok);
 
     /// <summary>
     /// Party slot 7 (DOS record <c>0x624c</c>; <c>[0x62a8]</c> = its <c>@92</c>): the elemental loaded at the Guild for

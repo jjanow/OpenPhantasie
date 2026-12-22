@@ -226,8 +226,7 @@ public class Phantasie4TownServicesTests
         Assert.Equal(20000 - price, party.Gold);
         Assert.Equal(age + 2, m.AgeUnits);
         Assert.True(m.Knows(9)); // rand(100) = 1 < 5 × Int
-        w.Continue();
-        Assert.Equal(P4TownPrompt.Who, w.Prompt); // no open spell left: the member is done
+        Assert.Equal(P4TownPrompt.Who, w.Prompt); // no wait (seen on XEiJ, s231) and no open spell left: the member is done
     }
 
     [OriginalDataFact]
@@ -275,7 +274,6 @@ public class Phantasie4TownServicesTests
             w.TrainingWindow);
         w.Choose(0);
         Assert.Equal(P4LessonResult.Learned, w.TrainingWindow!.Result);
-        w.Continue();
         Assert.Equal(P4TownPrompt.Who, w.Prompt);
         Assert.Equal(P4LessonResult.Learned, w.TrainingWindow!.Result); // window 32 stays up through the member pick
         w.Choose(-1); // E: End training
@@ -925,7 +923,7 @@ public class Phantasie4TownServicesTests
         code.Open(P4MenuCommand.PartyInfo, P4CastPlace.Outdoors, 9);
         Assert.Contains(code.Box, l => l.EndsWith(" 500", StringComparison.Ordinal));
         Assert.Contains(code.Box, l => l.EndsWith(" 37", StringComparison.Ordinal));
-        P4TownRules.Leave(party);
+        P4TownRules.Leave(party, Manual, T.Towns, null);
         Assert.Equal(0, party.GoldSinceTown);
     }
 
@@ -1031,12 +1029,15 @@ public class Phantasie4TownServicesTests
         Assert.Equal((P4MenuPrompt.Who, "_ocast"), (menus.Prompt, menus.IconMenu));
         menus.Choose(0);
         menus.Choose(menus.Choices.ToList().FindIndex(x => x.Text == P4Names.At(Data.Names.Spells, 14)));
-        Assert.Equal((P4MenuPrompt.Who, "_setident"), (menus.Prompt, menus.IconMenu));
-        menus.Choose(1);
-        Assert.Equal((P4MenuPrompt.Pick, "_setident"), (menus.Prompt, menus.IconMenu));
+        // _ident opens on member 1's items; the other members with an item are buttons of the same prompt.
+        Assert.Equal((P4MenuPrompt.Pick, "_setident", 0), (menus.Prompt, menus.IconMenu, menus.Marked));
+        Assert.False(menus.Choices[P4Member.CarriedSlots].Enabled); // M0 carries nothing
+        menus.Choose(P4Member.CarriedSlots + 1);
+        Assert.Equal((P4MenuPrompt.Pick, "_setident", 1), (menus.Prompt, menus.IconMenu, menus.Marked));
         Assert.Equal(0x55, menus.Choices[0].Item);
-        menus.Choose(0); // the potion: its appraisal, _spc_wait
+        menus.Choose(0); // the potion: its appraisal over the list, _spc_wait
         Assert.Equal((P4MenuPrompt.Wait, (string?)null), (menus.Prompt, menus.IconMenu));
+        Assert.Same(party.Members[1], menus.Appraised);
         menus.Continue(); // _ident: one item, then the spell ends; _ocast has no wait of its own (s156)
         Assert.Equal((P4MenuPrompt.Who, "_ocast"), (menus.Prompt, menus.IconMenu));
     }

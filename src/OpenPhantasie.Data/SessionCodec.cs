@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using OpenPhantasie.Core;
 
 namespace OpenPhantasie.Data;
@@ -22,7 +23,25 @@ public static class SessionCodec
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase), new ContentIdJsonConverter() },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { StoppedEventTypes } },
     };
+
+    /// <summary>A stopped event is saved as the type its campaign made, named by <c>kind</c>.</summary>
+    private static void StoppedEventTypes(JsonTypeInfo info)
+    {
+        if (info.Type != typeof(StoppedEvent))
+            return;
+        info.PolymorphismOptions = new JsonPolymorphismOptions
+        {
+            TypeDiscriminatorPropertyName = "kind",
+            UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization,
+            DerivedTypes =
+            {
+                new JsonDerivedType(typeof(DungeonScriptStop), "script"),
+                new JsonDerivedType(typeof(P3StoppedProgram), "p3_program"),
+            },
+        };
+    }
 
     public static string WriteJson(SessionSnapshot snap)
     {
@@ -130,7 +149,7 @@ public static class SessionCodec
                     EventMessageId = snap.Dungeon.EventMessageId,
                     EventLines = snap.Dungeon.EventLines,
                     EventOptions = snap.Dungeon.EventOptions,
-                    ScriptResume = snap.Dungeon.ScriptResume,
+                    StoppedEvent = snap.Dungeon.StoppedEvent,
                     PageLines = snap.Dungeon.PageLines,
                     PageWaits = snap.Dungeon.PageWaits,
                 },
@@ -161,7 +180,7 @@ public static class SessionCodec
             PendingTreasureFinders = snap.PendingTreasureFinders.Any(f => f is not null) ? snap.PendingTreasureFinders : null,
             PartyDefeatPending = snap.PartyDefeatPending,
             OtherParties = snap.OtherParties.Length == 0 ? null : snap.OtherParties.Select(p => ToDto(p, game)).ToList(),
-            Options = snap.Options is { } o ? new OptionsDto { Preset = o.Preset, Values = o.Values, Modules = o.Modules } : null,
+            Options = snap.Options is { } o ? new OptionsDto { Preset = o.Preset, BasePreset = o.BasePreset, Values = o.Values, Modules = o.Modules } : null,
             Treasury = snap.Treasury,
             Towns = snap.Towns.Length == 0
                 ? null
@@ -216,6 +235,7 @@ public static class SessionCodec
                         Defense = m.Defense,
                         AttackPower = m.AttackPower,
                         StatusFlags = (int)m.StatusFlags,
+                        Body = m.Body,
                     }).ToList(),
                 },
         };
@@ -275,7 +295,7 @@ public static class SessionCodec
                     EventMessageId = dto.Dungeon.EventMessageId,
                     EventLines = dto.Dungeon.EventLines,
                     EventOptions = dto.Dungeon.EventOptions,
-                    ScriptResume = dto.Dungeon.ScriptResume,
+                    StoppedEvent = dto.Dungeon.StoppedEvent,
                     PageLines = dto.Dungeon.PageLines,
                     PageWaits = dto.Dungeon.PageWaits,
                 },
@@ -310,6 +330,7 @@ public static class SessionCodec
                 ? new GameOptionsSnapshot
                 {
                     Preset = o.Preset ?? "",
+                    BasePreset = o.BasePreset,
                     Values = o.Values ?? new Dictionary<string, string>(StringComparer.Ordinal),
                     Modules = o.Modules ?? Array.Empty<string>(),
                 }
@@ -364,6 +385,7 @@ public static class SessionCodec
                             Defense = m.Defense,
                             AttackPower = m.AttackPower,
                             StatusFlags = (MonsterStatusFlags)m.StatusFlags,
+                            Body = m.Body,
                         }).ToList(),
                 },
         };
@@ -477,6 +499,11 @@ public static class SessionCodec
     private sealed class OptionsDto
     {
         public string? Preset { get; set; }
+
+        /// <summary>A Custom set's preset it was changed from (D3-040); absent = the manual's.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BasePreset { get; set; }
+
         public Dictionary<string, string>? Values { get; set; }
         public string[]? Modules { get; set; }
     }
@@ -537,7 +564,7 @@ public static class SessionCodec
         public string[]? EventOptions { get; set; }
         // s58: an event script stopped at op 6's KEEP IT? resumes after a load.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public DungeonScriptResume? ScriptResume { get; set; }
+        public StoppedEvent? StoppedEvent { get; set; }
         // III's event-text page: its rows and whether it waits for a key.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string[]? PageLines { get; set; }
@@ -602,6 +629,10 @@ public static class SessionCodec
 
     private sealed class CombatMonsterDto
     {
+        /// <summary>T5 <c>p3.body-part-injury</c>: written only for a monster that was hit with it on.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int[]? Body { get; set; }
+
         public ContentId Id { get; set; }
         public int? Group { get; set; }
         public int HitPoints { get; set; }

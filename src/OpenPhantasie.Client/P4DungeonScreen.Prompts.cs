@@ -22,9 +22,12 @@ public sealed partial class P4DungeonScreen
     /// <summary>
     /// True while the panel up is drawn but takes no clicks (s151): a location map's event waits and typed prompts keep
     /// <c>_dsetup</c>'s panel (window 34 stays; <c>_ewait</c> / <c>_wscan</c> read only their own button or keys), and the
-    /// Bank's withdrawal keeps the Bank's panel under <c>_numin</c>'s keypad (<c>_withdraw</c> ran <c>_clrbtn</c>).
+    /// Bank's withdrawal shows <c>_numin</c>'s keypad in the emptied window (<see cref="EmptyPanelName"/>).
     /// </summary>
-    public bool PanelInert => EventSlotUp || KeypadUp;
+    public bool PanelInert => EventSlotUp || KeypadUp || SkillPicksUp;
+
+    /// <summary>The Training Hall's three skill picks: nothing clears <c>_confirm</c>'s Okay / Cansel then (XEiJ s231), but they take no key.</summary>
+    private bool SkillPicksUp => CoreSkillWindow is not null && W.Prompt == P4TownPrompt.Pick;
 
     /// <summary>A location map's <c>_ewait</c> (Wait) or typed prompt (Letters / Number) is up, outside menus and fights.</summary>
     private bool EventSlotUp => Game.LoopBuilt && Game.Battle is null && !MenuOpen && _system is null
@@ -35,8 +38,19 @@ public sealed partial class P4DungeonScreen
     public bool KeypadUp => Game.LoopBuilt && Game.Battle is null && !MenuOpen && _system is null
         && Game.Place == P4Place.Town && W.Prompt == P4TownPrompt.Number && W.Scene == P4TownScene.Bank;
 
-    /// <summary>The panel shown at the prompts <see cref="PanelInert"/> covers (null at the others).</summary>
-    private string? InertPanel => EventSlotUp ? "_dsetup" : KeypadUp ? "_bank" : null;
+    /// <summary>The Bank's shares are being asked (<c>_deposit</c>; the manual's entry deposit and the share-out have no panel).</summary>
+    private bool DepositSharesUp => Game.LoopBuilt && Game.Battle is null && !MenuOpen && _system is null
+        && Game.Place == P4Place.Town && W.Prompt == P4TownPrompt.Shares && W.BankWindow is { View: P4BankView.Deposit };
+
+    /// <summary>
+    /// The Command window with nothing in it but its title: <c>_deposit</c> and <c>_withdraw</c> run <c>_wcls(34)</c> before
+    /// they ask (XEiJ s231: the Bank's three icons are gone, the withdrawal's keypad stands alone in it).
+    /// </summary>
+    public const string EmptyPanelName = "_wcls.34";
+
+    /// <summary>The panel shown at the prompts <see cref="PanelInert"/> covers and at the deposit's shares (null at the others).</summary>
+    private string? InertPanel => EventSlotUp ? "_dsetup" : KeypadUp || DepositSharesUp ? EmptyPanelName
+        : SkillPicksUp ? "_confirm" : null;
 
     /// <summary>The XOR of a plain button (<c>_xbox(5, …)</c>) under the pointer, else 0.</summary>
     private int BoxXorAt(float x, float y, float w, float h) =>

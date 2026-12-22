@@ -73,7 +73,7 @@ internal static class P4Panels
     private const int NoyesSite = 0x6066, NoyesYes = 0x4733A, NoyesNo = 0x4733E;
     private const int EwaitSetbtn = 0x1883A, EwaitLabel = 0x43796, TypedLetters = 0x437D8, TypedNumber = 0x437DF;
     private const int NuminSite = 0x5538, NuminTable = 0x472AA;
-    private const int DiskSite = 0x1C58, DiskTable = 0x3F5C8, DiskTitle = 0x3F6BA, DiskCaption = 0x3F6C6;
+    private const int DiskSite = 0x1C58, DiskTable = 0x3F5C8, DiskTitle = 0x3F6BA, DiskCaption = 0x3F6C6, SavingText = 0x3F6AC;
     private const int AcgamendSite = 0xEA0, AcgamendTable = 0x3F362, AcgamendTitle = 0x3F4C1;
     private const int TrgTitleText = 0x3FD0C;
     private const int EndHeadText = 0x413C8, EndScoreText = 0x413D5, EndScoreAfterText = 0x413E4, EndCodeText = 0x413EC;
@@ -254,7 +254,11 @@ internal static class P4Panels
         outObj["disk"] = Obj(("site", Site(DiskSite)), ("title", P4xId(DiskTitle)), ("title_text", Text(img, DiskTitle)),
             ("icons", new JsonArray(new[] { 0, 2, 3, 4 }.Select(k => (JsonNode)Icon(img, DiskTable + 32 * k)).ToArray())),
             ("space", Icon(img, DiskTable + 32)),
-            ("caption", Obj(("x", 68), ("y", 308), ("label", P4xId(DiskCaption)), ("text", Text(img, DiskCaption)))));
+            ("caption", Obj(("x", 68), ("y", 308), ("label", P4xId(DiskCaption)), ("text", Text(img, DiskCaption)))),
+            ("_saving", "_save(k) (0x1A50) first clears window 34 (_wcls), prints the text centred on x at y (_wprcen(34, 68, 66, ...)) inside " +
+                "_whole's sunken box (_whole(34, 4, 64, 128, 16)), then writes its files; it stays up while they are written."),
+            ("saving", Obj(("x", 68), ("y", 66), ("label", P4xId(SavingText)), ("text", Text(img, SavingText)),
+                ("box", Obj(("x", 4), ("y", 64), ("width", 128), ("height", 16))))));
 
         outObj["_sklup"] = "s152: _sklup's level-up skill window (FORMAT.md 6.9 'Level-up skill picks'): window 32 at " +
                            "(window.x, window.y), drawn with no fill or frame over _trang's titled window ('under', its grey " +

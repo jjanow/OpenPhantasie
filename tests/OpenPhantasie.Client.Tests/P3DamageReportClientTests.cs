@@ -41,6 +41,7 @@ public class P3DamageReportClientTests
         Assert.Equal((80, 72), w.Text[2]);        // the line: column 10
         Assert.Equal(layout.Heal.Ok, w.Ok);       // slot 1 only (+26 = 1)
         Assert.Equal([9, 15, 9, 10], w.Colours);
+        Assert.Equal("amiga-topaz-8", FontSources.Named(w.Font, w.FontFile)!.Id); // 0x854: the screen font
         // Six members plus an elemental: the last row still ends above OK, so the box never grows and nothing is cut.
         Assert.True(w.Text[1].Y + 8 * 7 + 2 <= w.Ok!.Value.Y);
     }
@@ -127,5 +128,13 @@ public class P3DamageReportClientTests
         Assert.True(row >= 0);
         Assert.Null(dialog.HandleKeys([Keys.D1 + row], s)); // and asks the target first
         Assert.Equal(UiText.S("cast.heal_whom"), dialog.Lines(s, ClientSessions.Data)[0]);
+    }
+
+    [Fact]
+    public void ReportLine_StartsAtColumnTen_PastALongName_InsideTheFrame()
+    {
+        Assert.Equal(80, UiOverlays.ReportLineX(16, 80, 312, 7 * 8, 7 * 8));   // FRANCIS swims.
+        Assert.Equal(88, UiOverlays.ReportLineX(16, 80, 312, 8 * 8, 7 * 8));   // ARENTINO swims.
+        Assert.Equal(88, UiOverlays.ReportLineX(16, 80, 312, 9 * 8, 28 * 8));  // nine letters, "sinks for 5 damage and dies."
     }
 }

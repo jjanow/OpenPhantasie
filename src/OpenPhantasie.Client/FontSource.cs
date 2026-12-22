@@ -112,6 +112,19 @@ public static class FontSources
         return file is null ? null : Load(file);
     }
 
+    /// <summary><see cref="Named"/> with the remaster's font standing in for the glyphs it lacks (s231: I DOS's own font, ASCII only).</summary>
+    public static IFontSource? NamedWithFallback(string? id, string? file)
+    {
+        if (Named(id, file) is not BitmapFont bitmap || ReferenceEquals(bitmap, PixelFont.Remaster5x7))
+            return Named(id, file);
+        lock (Chained)
+        {
+            if (!Chained.TryGetValue((bitmap, PixelFont.Remaster5x7), out var chained))
+                Chained[(bitmap, PixelFont.Remaster5x7)] = chained = new FallbackFont(bitmap, PixelFont.Remaster5x7);
+            return chained;
+        }
+    }
+
     /// <summary>
     /// The font <paramref name="pack"/> names for <paramref name="role"/> (<see cref="GraphicsPack.RoleFonts"/>), with the
     /// pack's own font standing in for the glyphs it lacks; null when the pack names none or its file does not read.

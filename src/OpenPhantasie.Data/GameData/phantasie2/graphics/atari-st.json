@@ -139,7 +139,45 @@
       "11": "#006DB6",
       "12": "#B6B6B6"
     },
-    "fresh_name_x": 151
+    "fresh_name_x": 151,
+    "door_picks": {
+      "guild": [
+        297,
+        144,
+        16,
+        40
+      ],
+      "armory": [
+        210,
+        111,
+        32,
+        36
+      ],
+      "bank": [
+        16,
+        143,
+        16,
+        35
+      ],
+      "inn": [
+        268,
+        125,
+        16,
+        37
+      ],
+      "exit": [
+        146,
+        114,
+        16,
+        21
+      ],
+      "mystic": [
+        72,
+        128,
+        16,
+        26
+      ]
+    }
   },
   "title_sequence": {
     "_note": "START.PRG (reverse-engineering/atari-st/phantasie2/FORMAT.md 10.2): black palette, Dosound(0x1b3) starts the title tune (a YM2149 register script TOS plays at 50 Hz from Timer C, 285 waits, 3231 ticks = 64.6 s, the script [C], TOS's timing [~]; FORMAT.md 7.1), which runs on under both pictures, COVER1 to the screen, the start palette, 251 Vsyncs (dbf from 250), COVER2 over it at line 65 (title-credits.png is the composite), then Pexec PHANT.PRG [C]. No key is read. The credits stay up while PHANT.PRG loads and then until the tune ends: PHANT.PRG's start-up (0xec36) waits at 0xb8f2 (Speed 10 >= 9) on Dosound(-1) until the running script has ended, and only then shows its 'insert your Data Disk' page [C] (s156, static + Hatari trace; atari-st/phantasie2/parity/capture_s156_title.md). So the composite lasts until the tune's end (until_tune_ends, counted from the tune's start) and the tune never plays into PHANT.PRG's screens; in the remaster a key still ends a picture early. The VBL rate is the colour cycle's vbl_hz (60: the US release on a US ST's NTSC TOS, decided s109). s158: the first (blank) step is the 1.96 s START.PRG spends reading COVER1 on the black palette after Dosound has started the tune (Hatari's FDC, EmuTOS US: VBL 217 -> 335, capture_s156_title.md) [~] (emulated floppy timing).",
@@ -170,7 +208,7 @@
     ]
   },
   "sound_effects": {
-    "_note": "0xb80e(n): YM silenced (0xba02), then XBIOS 32 Dosound(table[n]); TOS plays it at 50 Hz, the game goes on (at Speed >= 9 the next sound waits for it, 0xb8f2). 33 is no table entry: 0xb7e6's fixed script 0x21ab0, a click (24 callers, among them the OK form 0xae1a). repeats (s136): 0xb92a builds the script from the body's bytes up to its 0xff, count times, then the tail's 30 bytes (0x21a32). 34 (s139) is no table entry either: 0xb7fa = 0xb8b0(0x21ada), the default script played straight (the wall, every alert's beep; FORMAT.md 7.4). 35 (s156): 0xb9ce = 0xb8b0(0x21c48), the spell sparkle's noise burst (combat_lines.sparkle; 0xb9e2 silences it after the sprite's 300 ms). Wired: the ending's sound 32 and its pages' click, the combat lines (combat_lines), the moments outside combat (field_sounds).",
+    "_note": "0xb80e(n): YM silenced (0xba02), then XBIOS 32 Dosound(table[n]); TOS plays it at 50 Hz, the game goes on (at Speed >= 9 the next sound waits for it, 0xb8f2). 33 is no table entry: 0xb7e6's fixed script 0x21ab0, a click (24 callers, among them the OK form 0xae1a). repeats (s136): 0xb92a builds the script from the body's bytes up to its 0xff, count times, then the tail's 30 bytes (0x21a32). 34 (s139) is no table entry either: 0xb7fa = 0xb8b0(0x21ada), the default script played straight (the wall, every alert's beep; FORMAT.md 7.4). 35 (s156): 0xb9ce = 0xb8b0(0x21c48), the spell sparkle's noise burst (combat_lines.sparkle; 0xb9e2 silences it after the sprite's 300 ms). scripts: Dosound bytes that are not the program's (36: the BIOS bell of EmuTOS 1.4, a click outside an alert box). Wired: the ending's sound 32 and its pages' click, the combat lines (combat_lines), the moments outside combat (field_sounds).",
     "format": "atari-st-dosound",
     "file": "../../unpacked/disk1/PHANT.PRG",
     "clock_hz": 2000000,
@@ -294,6 +332,9 @@
         "tail": "0x21a4e",
         "tail_length": 30
       }
+    },
+    "scripts": {
+      "36": "0034 0100 0200 0300 0400 0500 0600 07fe 0810 0900 0a00 0b00 0c10 0d09 ff00"
     }
   },
   "combat_lines": {
@@ -514,7 +555,8 @@
         "core.combat.monsters_dont_respond",
         "core.combat.monsters_surrender",
         "core.combat.monsters_greet_you",
-        "core.combat.monsters_killed"
+        "core.combat.monsters_killed",
+        "core.treasure.x_spots_an_item"
       ],
       "outside_round_keys": [
         "core.combat.monsters_run"
@@ -551,10 +593,13 @@
     },
     "cue_delays": {
       "field.resurrected": {
-        "_note": "0x92ce 0xa18c: the box (shown ~95 ms after the call), its hold Speed + hold_ms (0x16dce -> 0x16cbe, a key ends it), the party-view redraw 0x17210 (after_ms, measured 355 ms on Hatari s141 [~]), then sound 12 (0x92d8). s165: box_palettes: the line shows in end_boxes' one-line box (tree 40 at (12, 75), 0xa124; 0x92c8 calls only 0xa18c, nothing on the message line), its pens (border 0, fill 3 = VDI 6, text 0) in the palette the mode shows.",
+        "_note": "0x92ce 0xa18c: the box (shown ~95 ms after the call), its hold Speed + hold_ms (0x16dce -> 0x16cbe, a key ends it), the party-view redraw 0x17210 (after_ms, measured 355 ms on Hatari s141 [~]), then sound 12 (0x92d8). s165: box_palettes: the line shows in end_boxes' one-line box (tree 40 at (12, 75), 0xa124; 0x92c8 calls only 0xa18c, nothing on the message line), its pens (border 0, fill 3 = VDI 6, text 0) in the palette the mode shows. after_ms_by_mode (s231): the 355 ms are the overworld's map redraw (0x55ea); a dungeon's is one blit from the screen buffer (0x5f8e), 12 within a few VBL [~].",
         "hold_ms": 1000,
         "plus_speed": true,
         "after_ms": 355,
+        "after_ms_by_mode": {
+          "dungeon": 0
+        },
         "box_palettes": {
           "overworld": "map",
           "dungeon": "map"
@@ -562,13 +607,14 @@
       }
     },
     "defeat_scene": {
-      "_note": "0x12678 sets Speed [0x1fefa] := 20 (restored at 0x127ae): every 0xb80e waits for the running sound. 0x12bea: `core.defeat.your_party_has_been_defeated` (0x12a16: the line, 3000 ms or a key), the ghost row (0x12b5e(0)), ghosts (0x12d5e), `core.defeat.arrived_at_astral_plane` (3000 ms), door (0x12d86) then the door's 90 steps of 4 VBL, (5th defeat: the sign, 3000 ms), 3000 ms, demon (0x12e36), the face, `core.defeat.great_demon_speaks`; then fate (0x126d2) before each member's fate, DESTROYED included. Traced live s141 (Hatari): 23 3060 ms after line 1 (ghosts_after_ms: the line's hold), 22 3090 ms after the astral line, the door 6.87 s (413 VBL at 60 Hz, drawing included), 20 3010 ms after it; each fate line follows its 21 within 15 ms, and 21 waits for the running sound (20 ~5.3 s, 21 ~3.9 s).",
+      "_note": "0x12678 sets Speed [0x1fefa] := 20 (restored at 0x127ae): every 0xb80e waits for the running sound. 0x12bea: `core.defeat.your_party_has_been_defeated` (0x12a16: the line, 3000 ms or a key), the ghost row (0x12b5e(0)), ghosts (0x12d5e), `core.defeat.arrived_at_astral_plane` (3000 ms), door (0x12d86) then the door's 90 steps of 4 VBL, (5th defeat: the sign, 3000 ms), 3000 ms, demon (0x12e36), the face, `core.defeat.great_demon_speaks`; then fate (0x126d2) before each member's fate, DESTROYED included. Traced live s141 (Hatari): 23 3060 ms after line 1 (ghosts_after_ms: the line's hold), 22 3090 ms after the astral line, the door 6.87 s (413 VBL at 60 Hz, drawing included), 20 3010 ms after it; each fate line follows its 21 within 15 ms, and 21 waits for the running sound (20 ~5.3 s, 21 ~3.9 s). door_after_ms: the astral line's own hold (0x12d6a -> 0x12a16 -> 0x16cbe(3000), a key ends it) before 22 and the door.",
       "speed_ms": 20,
       "ghosts": 23,
       "door": 22,
       "demon": 20,
       "fate": 21,
-      "ghosts_after_ms": 3000
+      "ghosts_after_ms": 3000,
+      "door_after_ms": 3000
     },
     "alerts": {
       "_note": "0xb7fa (the default script, 34) before the box; a key matches a shown line from its start, in the modes listed. Matched against the remaster's lines [~]. s158: box = the disks' form_alert string drawn for the line (its printf holes filled from the line's own values, in turn); cue_boxes: a cue's box; look: how the boxes are drawn.",
@@ -743,10 +789,12 @@
         }
       ],
       "look": {
-        "_note": "AES form_alert, measured on EmuTOS 1.4 in Hatari (parity/shots/p2-endgame-wand-improved.png, p2-endgame-wand-unusable.png, p2-train-*.png; EmuTOS's form_alert comes from DRI's GEM AES as TOS's does) [~]: root box (widest line + 2) x (lines + 4) cells, its 1-px border inward, OUTLINED 3 px outside; centred in area (x, y, w, h); lines from cell (1, 1); one blank row, then the buttons (widest label + 1 cells each, button_gap cells apart, the row centred on whole cells), the default button's border 3 px outside. Colours: VDI 0 (fill) = register fill_pen, VDI 1 (lines, text) = register ink_pen of the palette the game mode shows. Font (s160): TOS's 8x8 is not on the disks; EmuTOS's 8x8 (the pack's fonts role p2.alert), one glyph per 8-px cell from its top-left, as the shots pixel for pixel. Only Return / Enter (the default button, EmuTOS fm_keybd) or a click on the button closes the box.",
+        "_note": "AES form_alert, measured on EmuTOS 1.4 in Hatari (parity/shots/p2-endgame-wand-improved.png, p2-endgame-wand-unusable.png, p2-train-*.png; EmuTOS's form_alert comes from DRI's GEM AES as TOS's does) [~]: root box (widest line + 2) x (lines + 4) cells, its 1-px border inward, OUTLINED 3 px outside; centred in area (x, y, w, h); lines from cell (1, 1); one blank row, then the buttons (widest label + 1 cells each, button_gap cells apart, the row centred on whole cells), the default button's border 3 px outside. Colours: VDI 0 (fill) = register fill_pen, VDI 1 (lines, text) = register ink_pen of the palette the game mode shows. Font (s160): TOS's 8x8 is not on the disks; EmuTOS's 8x8 (the pack's fonts role p2.alert), one glyph per 8-px cell from its top-left, as the shots pixel for pixel. Only Return / Enter (the default button, EmuTOS fm_keybd) or a click on the button closes the box. exit_border: an EXIT button that is not the default (the second of a two-button alert; EmuTOS 1.4 aes/gemobjop.c ob_sst: 1 px, 1 more for EXIT, 1 more for DEFAULT). bell: a click outside the box (fm_do: ob_find = NIL -> Bconout(2, 7)), the BIOS bell, sound_effects' script 36.",
         "cell": 8,
         "outline": 3,
         "button_border": 3,
+        "exit_border": 2,
+        "bell": 36,
         "button_gap": 2,
         "area": [
           0,
@@ -768,13 +816,14 @@
     "click": 33
   },
   "transport_fade": {
-    "_note": "0x260a: 0x4082(' ', 6, 15) blanks the message line, sound 22 (0xb80e), registers 0..15 := 0 (XBIOS 7 Setcolor) each followed by out_vbl Vsyncs (XBIOS 37), hold_vbl Vsyncs, registers 0..15 := palette (the town palette 0x23a62) each followed by in_vbl Vsyncs, then 0xb9e2: Dosound(0x21a32) silences sound 22 (385 ticks, 7.7 s, longer than the fade) and waits (0xb8f2). No key is read. Traced live s141 (Hatari, EmuTOS US = 60 Hz VBL, measured against the 200 Hz timer): out 160, hold 100, in 112 VBL, 6180 ms from the first blackout to the silence; 22 starts 2 VBL before the first blackout.",
+    "_note": "0x260a: 0x4082(' ', 6, 15) blanks the message line, sound 22 (0xb80e), registers 0..15 := 0 (XBIOS 7 Setcolor) each followed by out_vbl Vsyncs (XBIOS 37), hold_vbl Vsyncs, registers 0..15 := palette (the town palette 0x23a62) each followed by in_vbl Vsyncs, then 0xb9e2: Dosound(0x21a32) silences sound 22 (385 ticks, 7.7 s, longer than the fade) and waits (0xb8f2). No key is read. Traced live s141 (Hatari, EmuTOS US = 60 Hz VBL, measured against the 200 Hz timer): out 160, hold 100, in 112 VBL, 6180 ms from the first blackout to the silence; 22 starts 2 VBL before the first blackout. redraws_town: 0x4082 first copies the town's picture back over the screen from its buffer (0x3fba: PELNOR.PIC, rows 11..199) and prints the name and the blank line, so the picker is gone before the first register falls.",
     "palette": "town",
     "vbl_hz": 60,
     "out_vbl": 10,
     "hold_vbl": 100,
     "in_vbl": 7,
-    "silences_sound": true
+    "silences_sound": true,
+    "redraws_town": true
   },
   "pictures": {
     "title.cover": "screens/cover1.png",

@@ -43,6 +43,8 @@ public class TownEntrySplitTests
         Assert.Equal(purse + 51, s.Party.GoldCarried);
         Assert.Equal((0, 0), (s.Sack.Experience, s.Sack.Gold));
         Assert.Equal(1, s.Sack.ItemCount); // the hand-out is still the town's Distribute
+        Assert.Equal((25, 50), s.TakeTownEntryShare()); // the Amiga's "EACH SHARE IS:", once
+        Assert.Null(s.TakeTownEntryShare());
     }
 
     [OriginalDataFact]

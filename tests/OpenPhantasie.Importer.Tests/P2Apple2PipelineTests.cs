@@ -453,7 +453,7 @@ public class P2Apple2PipelineTests
         foreach (var id in ownFile.Keys.Where(k => !ownIds.Contains(k)))
             bad.Add($"own wording {id}: not an own-wording id");
         Assert.True(bad.Count == 0, string.Join("\n", bad));
-        Assert.Equal((231, 95, 20), (verbatim, own, fallback)); // s204: the reset's lines (one the Apple holds); s202: the pad / unified-town ids (5 the Apple holds, 1 fallback); s165: p1field.scroll.ok ("O.K.", the ST has it too); s173: p2.terrain_key.party / .dungeon; s174: core.item.bow_damage_x ("POINTS"); s175: the treasury status lines (ui.x_party_x_x and three more, "PARTY") and inspect.constitution_x
+        Assert.Equal((243, 95, 32), (verbatim, own, fallback)); // s204: the reset's lines (one the Apple holds); s202: the pad / unified-town ids (5 the Apple holds, 1 fallback); s165: p1field.scroll.ok ("O.K.", the ST has it too); s173: p2.terrain_key.party / .dungeon; s174: core.item.bow_damage_x ("POINTS"); s175: the treasury status lines (ui.x_party_x_x and three more, "PARTY") and inspect.constitution_x // s231: +10, +8: the Printout's lines (p2.printout.*), two unused treasury ids gone, ui.cmp_nothing a fallback, I's town windows +4, +3
         // One id is in both I's and II's table (two templates): II's template wins in the one file, as in II's chain.
         Assert.Equal(94, ownFile.Count);
     }
@@ -680,6 +680,34 @@ public class P2Apple2PipelineTests
         finally
         {
             GameDataLocator.UseImport(null);
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>The ST imported in an earlier run: the played Apple copy's maps are not imported either, so nobody is asked
+    /// to restore them and the report does not say their fog is lifted.</summary>
+    [RequiresFilesFact(SideA, SideB, "reverse-engineering/atari-st/original-images/phantasie2/phantasie2-v1.0-disk1.stx")]
+    public void AfterAnEarlierStImport_TheMapsAreNotAskedAbout()
+    {
+        var dir = Directory.CreateTempSubdirectory("phantasie-a2st2-").FullName;
+        try
+        {
+            var root = Path.Combine(dir, "import");
+            var runner = new ImportRunner(root, Repo.GameData);
+            var apple = ImportRunner.Scan([Repo.Path(SideA), Repo.Path(SideB)]);
+            Assert.Equal([Profile], ImportRunner.RestorableMaps(apple, root).Select(d => d.Profile.Id)); // nothing imported yet
+            Assert.All(runner.Run(ImportRunner.Scan([
+                Repo.Path("reverse-engineering/atari-st/original-images/phantasie2/phantasie2-v1.0-disk1.stx"),
+                Repo.Path("reverse-engineering/atari-st/original-images/phantasie2/phantasie2-v1.0-disk2.stx")])).Versions,
+                v => Assert.True(v.Ok, v.Error));
+            Assert.Empty(ImportRunner.RestorableMaps(apple, root));
+            var version = Assert.Single(runner.Run(apple).Versions);
+            Assert.True(version.Ok, version.Error);
+            Assert.DoesNotContain(version.Warnings, w => w.Contains("fog is already lifted", StringComparison.Ordinal));
+            Assert.Contains(version.Warnings, w => w.Contains("Its maps are not imported", StringComparison.Ordinal));
+        }
+        finally
+        {
             Directory.Delete(dir, recursive: true);
         }
     }

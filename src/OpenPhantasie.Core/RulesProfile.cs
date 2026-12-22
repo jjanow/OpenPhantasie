@@ -105,6 +105,23 @@ public sealed record RulesProfile
     /// </summary>
     public bool DropGoldShare { get; init; }
 
+    /// <summary>
+    /// A spell ordered in a fight is cast even when a monster has drained the caster below its cost since the order
+    /// (<c>combat_magic_floors_at_zero</c> in rules.json): the round has no magic test and leaves max(0, magic − cost) (II, ST
+    /// <c>0x857a..0x85d2</c> [C]). False = the cast fails.
+    /// </summary>
+    public bool CombatMagicFloorsAtZero { get; init; }
+
+    /// <summary>
+    /// <c>fallen_cannot_cast</c> in rules.json: the field's "who will cast" lists only members who are OK, and a dead member picked
+    /// in a town ends the cast (II, ST <c>0x1697c</c> kind 1 / <c>0xe434</c>). Off: every member is listed and may cast.
+    /// </summary>
+    public bool FallenCannotCast { get; init; }
+
+    /// <summary>The game's world as the shared loop asks for it (<c>world</c> in rules.json, <see cref="WorldFacts"/>): its
+    /// campaign is built from it. Null = the campaign's built-in ones.</summary>
+    public WorldFacts? World { get; init; }
+
     /// <summary>The elemental rules play uses: <see cref="Elementals"/>, or Phantasie I's.</summary>
     public ElementalRules ElementalRulesOrDefault => Elementals ?? ElementalRules.PhantasieI;
 
@@ -142,12 +159,13 @@ public sealed record RulesProfile
         GuildByPlatform = new PlatformGuildTable(new Dictionary<string, PlatformGuildSize>
         {
             ["dos"] = new(SlotCount: 22, MaxCharacters: 22),
-            ["amiga"] = new(SlotCount: 22, MaxCharacters: null),
+            ["amiga"] = new(SlotCount: 22, MaxCharacters: 22),
             ["apple2"] = new(SlotCount: 37, MaxCharacters: 37),
-            ["c64"] = new(SlotCount: null, MaxCharacters: 21),
+            ["c64"] = new(SlotCount: 21, MaxCharacters: 21),
         }),
         Training = TrainingRules.PhantasieI,
         Terrain = TerrainRules.PhantasieI,
+        World = WorldFacts.PhantasieI,
     };
 
     /// <summary>Throws <see cref="ArgumentException"/> when a value is out of range.</summary>
@@ -166,6 +184,7 @@ public sealed record RulesProfile
         Terrain?.Validate();
         TossRock?.Validate();
         Encounters?.Validate();
+        World?.Validate();
         ArgumentNullException.ThrowIfNull(GuildByPlatform);
         foreach (var (platform, size) in GuildByPlatform.Entries)
         {

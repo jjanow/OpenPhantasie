@@ -19,6 +19,15 @@ public sealed record DosScreens
     /// <summary>The party defeat's line timing (OV1 <c>0x24c</c>), or null.</summary>
     public DosDefeatTiming? Defeat { get; init; }
 
+    /// <summary>
+    /// s231: the game's own text font (I DOS's <c>FONT</c> file, 8 × 8) for these screens: the id of a
+    /// <c>graphics/fonts/&lt;id&gt;.json</c> beside this file, or null.
+    /// </summary>
+    public string? Font { get; init; }
+
+    /// <summary>The <see cref="Font"/>'s file, or null when it is not there (an import without the DOS disk).</summary>
+    public string? FontFile { get; init; }
+
     /// <summary>s156: where DOS draws the map's boxes and windows on its 40 × 25 text grid, or null.</summary>
     public DosPagePlaces? Pages { get; init; }
 
@@ -32,7 +41,11 @@ public sealed record DosScreens
     public static DosScreens? TryLoad(string gameFolder)
     {
         var path = Path.Combine(gameFolder, FileName);
-        return File.Exists(path) ? Parse(File.ReadAllText(path), path) : null;
+        if (!File.Exists(path))
+            return null;
+        var screens = Parse(File.ReadAllText(path), path);
+        var font = screens.Font is { } id ? Path.Combine(gameFolder, "graphics", "fonts", id + ".json") : null;
+        return File.Exists(font) ? screens with { FontFile = font } : screens;
     }
 
     /// <summary>Strict: a bad list or a timing ≤ 0 throws <see cref="InvalidDataException"/>.</summary>
@@ -70,7 +83,18 @@ public sealed record DosScreens
         {
             if (d.LineHundredths is not > 0)
                 throw Bad("defeat.line_hundredths must be > 0");
-            defeat = new DosDefeatTiming(d.LineHundredths.Value / 100.0, d.KeyEndsLine ?? false);
+            DosDefeatTunes? Tunes(DefeatDto t)
+            {
+                if (t.Tunes is not { } s)
+                    return null;
+                if (s.AstralPlane is not >= 0 || s.GreatDemon is not >= 0 || s.Fate is not >= 0)
+                    throw Bad("defeat.tune_seconds needs astral_plane, great_demon and fate (>= 0)");
+                return new DosDefeatTunes(s.AstralPlane.Value, s.GreatDemon.Value, s.Fate.Value);
+            }
+            defeat = new DosDefeatTiming(d.LineHundredths.Value / 100.0, d.KeyEndsLine ?? false)
+            {
+                TuneSeconds = Tunes(d),
+            };
         }
         DosPagePlaces? pages = null;
         if (dto.Pages is { } p)
@@ -89,11 +113,12 @@ public sealed record DosScreens
             }
             pages = new DosPagePlaces(p.BandTopRow.Value, p.TextTopRow.Value) { Reports = reports };
         }
-        return new DosScreens { MapBoxes = boxes, Defeat = defeat, Pages = pages };
+        return new DosScreens { MapBoxes = boxes, Defeat = defeat, Pages = pages, Font = string.IsNullOrWhiteSpace(dto.Font) ? null : dto.Font };
     }
 
     private sealed class Dto
     {
+        [JsonPropertyName("font")] public string? Font { get; set; }
         [JsonPropertyName("map_boxes")] public BoxesDto? MapBoxes { get; set; }
         [JsonPropertyName("defeat")] public DefeatDto? Defeat { get; set; }
         [JsonPropertyName("pages")] public PagesDto? Pages { get; set; }
@@ -125,6 +150,14 @@ public sealed record DosScreens
     {
         [JsonPropertyName("line_hundredths")] public int? LineHundredths { get; set; }
         [JsonPropertyName("key_ends_line")] public bool? KeyEndsLine { get; set; }
+        [JsonPropertyName("tune_seconds")] public TunesDto? Tunes { get; set; }
+    }
+
+    private sealed class TunesDto
+    {
+        [JsonPropertyName("astral_plane")] public double? AstralPlane { get; set; }
+        [JsonPropertyName("great_demon")] public double? GreatDemon { get; set; }
+        [JsonPropertyName("fate")] public double? Fate { get; set; }
     }
 }
 
@@ -140,7 +173,19 @@ public sealed record DosMapBoxes(IReadOnlyList<string> Keys, IReadOnlyList<strin
 }
 
 /// <summary>s154: each defeat line holds <paramref name="LineSeconds"/>; <paramref name="KeyEndsLine"/>: a key ends that wait.</summary>
-public sealed record DosDefeatTiming(double LineSeconds, bool KeyEndsLine);
+public sealed record DosDefeatTiming(double LineSeconds, bool KeyEndsLine)
+{
+    /// <summary>s231: the blocking PC-speaker tunes before the outcome's lines, or null.</summary>
+    public DosDefeatTunes? TuneSeconds { get; init; }
+}
+
+/// <summary>s231: seconds of DOS's defeat tunes: 0x17 before the Astral Plane line, 0x14 before the demon's, 0x15 before each fate.</summary>
+public sealed record DosDefeatTunes(double AstralPlane, double GreatDemon, double Fate)
+{
+    /// <summary>The tune before each of the outcome's <paramref name="steps"/> lines.</summary>
+    public IReadOnlyList<double> ForLines(int steps) =>
+        [.. Enumerable.Range(0, Math.Max(0, steps)).Select(i => i == 0 ? AstralPlane : i == 1 ? GreatDemon : Fate)];
+}
 
 /// <summary>
 /// s156: DOS's places for the map's boxes on its 40 × 25 text grid (8 × 8 cells). A band (COM <c>0x2e5f</c> / <c>0x2ead</c>

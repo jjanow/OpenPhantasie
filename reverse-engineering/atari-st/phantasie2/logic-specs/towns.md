@@ -78,12 +78,13 @@ town globals `0x25b94`, `0x25ea0`, `0x24c94`, `0x25e4e`).
   | 4 | (146,114,16,21) | the gate (guard) | leave town `0xdd6e` |
   | 5 | (72,128,16,26) | house with the gold sign | Mystic `0xd798` (`endgame.md` section 2) |
 
+  **Remaster:** clicking a door enters its building (pack `town_screen.door_picks`; `../FORMAT.md` 7.4, "The town picture takes clicks").
   The rectangles match the doors seen live in Pippacott (`../parity/toss-training-live.md` setup) `[C]`.
-- **Town options menu** (`PHANT.RSC` tree 0): Cast spell (6) `0xe3f6`, Use item (7) `0xdfcc`, Show party (8) `0x3a50`,
-  Printout (9) `0x19be`, Save game (10) `0xd610`, Auto save (12) `0x28ac` (`endgame.md` section 11).
+- **Town options menu** (`PHANT.RSC` tree 0): Cast spell (6) `0xe3f6`, Use item (7) `0xdfcc`, Printout (8) `0x3a50`,
+  Show party (9) `0x19be` (names swapped until s231: `0x3a50` writes to the printer, and the resource lists Printout first), Save game (10) `0xd610`, Auto save (12) `0x28ac` (`endgame.md` section 11).
 - **Empty party.** Picks 1–8 need a party; with none, "You must assemble a group" (`0x28cc`). Guild, Printout, Save
   game and Auto save work without one. I only guards the exit (`town-menus.md` §Armory "Town Exit with no party"); on the
-  ST the Armory, Bank, Inn, Mystic and the menu items are guarded too. Presentation of the same rule, not a game change.
+  ST the Armory, Bank, Inn, Mystic and the menu items up to Printout are guarded too. Presentation of the same rule, not a game change.
 - The manual's "Each Gelnorian town operates in exactly the same way" (CB p.4, shared text) agrees.
 
 ## 2. What differs per town: data `[C]`
@@ -170,7 +171,7 @@ if 0 < t < 11:  the party is in town t: counter [0x2831c] := party, town := t, t
 `0xe5fc`, per party member:
 1. If status ≠ DEAD and the cast-since-rest flag `@94` is set: clear it, then `rand/327 < (@14 − @16)·20` → MP max + 1
    (as I).
-2. Print "IS RESTING" (+ "MAGIC INCREASES"), or "IS RESTING IN PEACE" when status ≠ OK.
+2. Print "IS RESTING" (+ "MAGIC INCREASES"), or "[original text]" when status ≠ OK.
 3. **Refill HP and MP only if status ≠ DEAD** (`0xe664: tst @24; beq`).
 
 - **I** refills every member, DEAD too: "the fields are filled, the status stays DEAD" (`town-menus.md` §Town Inn).
@@ -195,7 +196,7 @@ Sources: the combined rulebook's Town Menu pages (Guild, Armory, Bank, Mystic, I
 The towns spec itself is static. Seen live:
 - the Pippacott screen and doors, "You must assemble a group" at the gate, the Guild Add / Training
   / Bank flows (`../parity/roster-live.md`, `toss-training-live.md`), and the Auto save toggle (`endgame.md` section 10);
-- in the endgame run (`../parity/endgame-live.md`): the Inn's "IS RESTING IN PEACE" for a DEAD member, the Inn's
+- in the endgame run (`../parity/endgame-live.md`): the Inn's "[original text]" for a DEAD member, the Inn's
   Distribute pool, and the Mystic.
 - The HP side of section 5 (no refill for the dead) was not measurable in that run: the dead member's HP was already full.
 
@@ -240,11 +241,36 @@ FIRE / WATER / EARTH).
 - **SUMMON** `0x83e2`: still needs a party of six with the elemental in record 6 (`encounters.md` section 4).
 - **Manual:** "The elemental will only serve a party of six adventurers" (Magic, PDF 9): the ST enforces it at SUMMON, not
   at Add: `DIFFERENCES-II.md` D2-051 (DECIDED: the ST's Add stays; SUMMON's six is the limit).
-- `[?]` What the ST does when the party is left with only the elemental and leaves the Guild or the town (not read). The
-  remaster keeps its own guard (town Exit refuses a party with no character).
-- `[?]` Town entry: the remaster's II unloads the elemental on entering a town with I's rule (`Aging.ApplyTownEntry`, DOS
-  OV1 `0x19d3`); no ST write to record 6 outside the Guild and the continue path was found in this read, so the ST may
-  keep it. Unverified.
+- **A party of only the elemental `[C]` static:** the Guild's Exit has no test, so it goes back to the street. In the town loop `0xdb5a`,
+  `0xdb74…0xdc60`: with no character (`0x25eb6` = −1; the elemental is not counted) every pick 1–8, the gate (4)
+  included, gives "You must assemble a group" (`0x28cc`). So it can't leave town, use a shop, cast, use an item or print; Guild, Show party, Save and Auto save
+  work. The remaster's guard (`GameSession.LeaveTown`, `GameSession.cs:995`) matches.
+- **Town entry keeps the elemental `[C]` static:** `0xbb00` (and `0x26cc` before it: only the town's record, palette and name line) never clears record 6. Its age and
+  town loops run over all 7 records, so the elemental gets the age and the town too; the aging tests and the copy-back run to
+  `0x25eb6` (= `0x2831c` on entry, the last character's index: the main loop's `subq` at `0x73b0` / `0x74d2` / `0x7536`), so
+  **every character ages, none is skipped**. The direct writes of @92 (`$5c`) in the text are Guild creation (`0xca46`, `0xcdb4`), `0xd43a`, Drop
+  (`0xd5e2`), Purge (`0xd716`, `0xd77a`) and the compaction of records 0–5 (`0xc1c2`): only Drop clears record 6.
+  **Remaster:** the same for II (`rules.json` `elementals.stays_loaded`, `Aging.ApplyTownEntry`).
+- **Continue loses the elemental (s231) `[C]` static:** `0xbf5a` (called once, at the program's start, `0xecfa`) copies a Guild record into record 6 only when its in-party word @218 is set. Nothing sets that word for
+  rows 22–24 (Add `0xd4a0..0xd4b4` only copies the record; the copy-back covers characters only), and it is 0 in the shipped `TWNS.INT` and in the played `GUILD.DAT`. So after quitting and "Continue" the elemental must be added again.
+  **Remaster differs:** a save keeps it (the snapshot's restore). Open, the user's call. To match: for II, loading a save made in a town or the Guild clears `Party.Elemental` (field and dungeon
+  saves have no ST counterpart).
+- **Defeat keeps the elemental (s231) `[C]` static:** `0x12680` cuts the last index 6 → 5, so a summoned elemental gets no fate, and nothing clears record 6 (`0xc14a` compacts records 0–5 only). It is still loaded in the town or at the
+  temple afterwards, with the HP it had; the next fight's build sets its status to 1 (`0xa7ba`). **Remaster:** the same for II
+  (`elementals.stays_loaded`): it only leaves the member list.
 - **Core:** `phantasie2/rules.json` `elementals` (`ElementalRules`: `min_members` 0, `blocks_add` false,
   `drop_keeps` + `keeps_alone`, `drops_elemental`, `purge` = `keeps`, `summon_min_members` 6) is II's `game` value of the
   every-game options `elemental-load` / `-drop` / `-purge`; `GameSession.TryDropElemental` + the Client's Drop list row.
+
+## 11. Printout `0x3a50` (s231) `[C]` static
+
+"Prepare printer" [O.K. | ABORT] (`0x2904`); ABORT ends it. Then for each character of the party, in party order, never the elemental, to the printer (lines end CR LF):
+
+- two lines of one space, then `%s LEVEL:%d %s %s %s  ORIGIN: %s` (name, level, three words from the tables at `0x1e874` by @256, `0x1e85c` by @220 and `0x1e8b4` by @24 = race, class, status; origin by @284), and one line of one space;
+- `  STRENGTH     %3u    AGE       %7u` (age = @264 / 26, unsigned), then INTELLIGENCE with H.P. current / max, DEXTERITY with M.P. current / max, CONSTITUTION with GOLD (@262), CHARISMA with EXP. (`%10lu`),
+  LUCK with SCORE (@282);
+- a space line, `SKILLS:`, then `ATTACK / SPOT TRAP`, `PARRY / DISARM`, `SWIM / FIND ITEM`, `LISTEN / PICK LOCK`, `TOSS` (each `%3u`);
+- a space line, `SPELLS:`, the known spells' names as `%17s`, four to a line (slots 0–59), and a space line;
+- `ITEMS:`, one `  %s` line per carried item (nine slots), and a space line; `EQUIPMENT:`, then `  WEAPON : %-13.12sPTS: %-2u`, ARMOR and SHIELD the same (points from `0xc366`).
+
+**Remaster:** the layout above (`PartyPrintout.StLines`, strings `p2.printout.*`) after question 14 (`../FORMAT.md` 7.4, "The printout questions"), to a text file.

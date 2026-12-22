@@ -12,12 +12,12 @@ namespace OpenPhantasie.Client;
 /// D-061 (user s53, manual "find the unusual properties of an item") shows <see cref="GameSession.DescribeItem"/>. The
 /// worn weapon / armor / shield are listed after the carried items so their stats can be read too (remaster).
 /// </summary>
-public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
+public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel, IListClicks
 {
     /// <summary>Pad fix B7 (s188): the pad wheel on the item, target and option numbers (the user picker has its cursor) (<see cref="IPadWheel"/>).</summary>
     public string? PadWheel(GameSession session) => _step switch
     {
-        Step.Item when _user is not null => DialogPad.Picks(Rows(_user).Count),
+        Step.Item when _user is not null => DialogPad.Picks(Rows(_user, session.Game == GameId.P3).Count),
         Step.Target => DialogPad.Picks(session.Party.Members.Count),
         Step.Option => DialogPad.Picks(_campaignOptions.Count),
         _ => null,
@@ -29,7 +29,7 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
     /// <summary>Pad fix B8 (s189): the item, member or option the wheel's number picks (<see cref="IPadWheel.PadPickName"/>).</summary>
     public string? PadPickName(GameSession session, GameDataRepository data, int pick) => _step switch
     {
-        Step.Item when _user is not null && Rows(_user) is var rows && pick <= rows.Count => ItemName(rows[pick - 1].ItemId),
+        Step.Item when _user is not null && Rows(_user, session.Game == GameId.P3) is var rows && pick <= rows.Count => ItemName(rows[pick - 1].ItemId),
         Step.Target when pick <= session.Party.Members.Count => session.Party.Members[pick - 1].Name,
         Step.Option when pick <= _campaignOptions.Count => _campaignOptions[pick - 1],
         _ => null,
@@ -97,6 +97,21 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
     /// </summary>
     public bool AmigaTown { get; set; }
 
+    /// <summary>
+    /// s231: II ST (<c>read_scroll 0x292a</c>, set by the Client from the pack): the two questions are PHANT.RSC's alerts 13 and
+    /// 14 (<see cref="P2AlertBox"/>) over the item list, and only their buttons answer (<see cref="AnswerAlert"/>): No or ABORT shows
+    /// the text, O.K. prints it and shows nothing. The ST never tests its printer, so 14 is not asked again.
+    /// </summary>
+    public bool AlertAsks { get; set; }
+
+    private bool? _alertAnswer;
+
+    /// <summary>The alert's answer (true: the first button), taken on the next <see cref="HandleKeys"/>.</summary>
+    public void AnswerAlert(bool first) => _alertAnswer = first;
+
+    /// <summary>Counts the alerts to show (<see cref="AlertAsks"/>).</summary>
+    public int AlertQuestions { get; private set; }
+
     /// <summary>s163: the remaster's printer for a scroll's lines: returns the line to print (a file written), or throws.</summary>
     public Func<IReadOnlyList<string>, string>? Printer { get; set; }
 
@@ -118,6 +133,9 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
     /// </summary>
     public int Tones { get; private set; }
 
+    /// <summary>II ST's clicks (<see cref="IListClicks"/>): the item list <c>0x173c</c> on any answer, a scroll's page <c>0x2a44</c> as it closes, the user (<c>0xdfe2</c>) and potion target (<c>0xe09a</c>) pickers when backed out of; the amulets' form <c>0x2ab0</c> never.</summary>
+    public int ListClicks { get; private set; }
+
     /// <summary>s163: counts the potions drunk (the Amiga's "D O N E !" after each, h8 <c>+0x14ba</c> / <c>+0x1540</c>).</summary>
     public int PotionsDrunk { get; private set; }
 
@@ -126,8 +144,12 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
 
     private int? _scrollItem;
 
+    /// <summary>s231: I Amiga's Use item ends after one item (h8 <c>+0x157e</c>: back to the street, seen live), DOS goes back to the list.</summary>
+    private Step AfterText => AmigaTown ? Step.Closed : Step.Item;
+
     public string Help => _step switch
     {
+        Step.PrintAsk or Step.PrinterAsk when AlertAsks => UiText.S("guild.add_move_alert"),
         Step.Text => UiText.S("useitem.up_down_scroll_any_key_back"),
         Step.PrintAsk => UiText.S("useitem.yes_no_help"),
         Step.PrinterAsk => UiText.S("useitem.ok_abort_help"),
@@ -136,8 +158,18 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
     };
 
     /// <summary>The rows offered for <paramref name="ch"/>: held carried slots (index ≥ 0; empty slots skipped), then worn
-    /// items (index −1).</summary>
-    public static IReadOnlyList<(int Slot, int ItemId, bool Worn)> Rows(Character ch) =>
+    /// items (index −1). III (<paramref name="carriedOnly"/>): its count <c>+0x26</c> and list hold the worn items too
+    /// (<c>town.md</c> section 7), so each carried item is one row, the worn ones (the bow among them) marked.</summary>
+    public static IReadOnlyList<(int Slot, int ItemId, bool Worn)> Rows(Character ch, bool carriedOnly = false)
+    {
+        if (!carriedOnly)
+            return WithWorn(ch);
+        var worn = new List<int> { ch.WornShield, ch.WornArmor, ch.WornBow, ch.WornWeapon };
+        return [.. ch.InventoryItemIds.Select((id, i) => (Slot: i, ItemId: id)).Where(r => r.ItemId != 0)
+            .Select(r => (r.Slot, r.ItemId, worn.Remove(r.ItemId)))]; // one mark per worn slot, a second copy has none
+    }
+
+    private static IReadOnlyList<(int Slot, int ItemId, bool Worn)> WithWorn(Character ch) =>
         [.. ch.InventoryItemIds.Select((id, i) => (i, id, false)).Where(r => r.id != 0),
          .. new[] { ch.WornWeapon, ch.WornArmor, ch.WornShield }.Where(id => id > 0).Select(id => (-1, id, true))];
 
@@ -156,7 +188,7 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
     {
         Step.User => [UserTitle, .. session.Party.Members.Select((m, i) =>
             $"{(i == _members.Clamp(session.Party.Members.Count) ? ">" : " ")}{i + 1} {m.Name}")],
-        Step.Item => [$"{_user!.Name}:", .. Rows(_user).Take(9).Select((r, i) =>
+        Step.Item or Step.PrintAsk or Step.PrinterAsk when _step == Step.Item || AlertAsks => [$"{_user!.Name}:", .. Rows(_user, session.Game == GameId.P3).Take(9).Select((r, i) =>
             $"{i + 1} {ItemName(r.ItemId)}{(r.Worn ? " (worn)" : "")}")],
         Step.Target => [UiText.S("useitem.on_whom"), .. session.Party.Members.Select((m, i) => UiText.F("useitem.x_x_x_x_mp_x", i + 1, m.Name, m.HpCur, m.HpMax, m.MagicCur, m.MagicMax))],
         Step.Text => _text.Skip(_scroll).Take(InspectDialog.MaxLines).ToList(),
@@ -168,6 +200,8 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
 
     public string? HandleKeys(IEnumerable<Keys> newKeys, GameSession session)
     {
+        if (AlertAsks && _step is Step.PrintAsk or Step.PrinterAsk)
+            return TakeAlertAnswer();
         foreach (var key in newKeys)
         {
             if (_step == Step.Text)
@@ -179,7 +213,9 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
                 }
                 if (AmigaTown && _scrollItem is not null)
                     Tones++; // h29 +0x318: the tone after the scroll's requester 19
-                _step = Step.Item; // back to the member's list
+                if (_scrollItem is not null)
+                    ListClicks++;
+                _step = AfterText; // back to the member's list; I Amiga's town: the street
                 return "";
             }
             if (_step == Step.PrintAsk)
@@ -200,7 +236,7 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
                     try
                     {
                         var printed = Printer?.Invoke(_text) ?? throw new InvalidOperationException("no printer");
-                        _step = Step.Item; // printed: no text, no tone (h29 +0x2b6)
+                        _step = AfterText; // printed: no text, no tone (h29 +0x2b6)
                         return printed;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -217,6 +253,8 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
             {
                 if (AmigaTown && _step is Step.User or Step.Item or Step.Target)
                     Tones++; // h23 +0x22a: a member chooser's cancel (WHO WILL USE?, ON WHOM?); h26 +0x16a: the item list's
+                if (_step is not Step.Option)
+                    ListClicks++;
                 _step = Step.Closed;
                 return "";
             }
@@ -232,15 +270,16 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
                 case Step.User when digit <= session.Party.Members.Count:
                     _members.Row = digit - 1; // the shared member-list cursor (s58)
                     _user = session.Party.Members[digit - 1];
-                    if (Rows(_user).Count == 0)
+                    if (Rows(_user, session.Game == GameId.P3).Count == 0)
                     {
                         _step = Step.Closed;
                         return UiText.F("useitem.x_carries_nothing", _user.Name);
                     }
                     _step = Step.Item;
                     return null;
-                case Step.Item when digit <= Math.Min(9, Rows(_user!).Count):
-                    var row = Rows(_user!)[digit - 1];
+                case Step.Item when digit <= Math.Min(9, Rows(_user!, session.Game == GameId.P3).Count):
+                    var row = Rows(_user!, session.Game == GameId.P3)[digit - 1];
+                    ListClicks++;
                     if (AmigaTown)
                         Tones++; // h26 +0x16a: the tone after the item list's answer
                     // The game's own item uses (II: amulets EXAMINE / WEAR / LEAVE, the wand of Filmon).
@@ -272,8 +311,13 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
                     {
                         ScrollReads++;
                         PrintoutBeeps++;
-                        if (AmigaTown && _pictureItem is null)
-                            _step = Step.PrintAsk; // h29 +0x1da: the question before the text
+                        if ((AmigaTown || AlertAsks) && _pictureItem is null)
+                            _step = Step.PrintAsk; // h29 +0x1da: the question before the text; ST 0x2962
+                        if (AlertAsks && _step == Step.PrintAsk)
+                        {
+                            _alertAnswer = null;
+                            AlertQuestions++;
+                        }
                     }
                     return null;
                 case Step.Option when digit <= _campaignOptions.Count:
@@ -281,13 +325,46 @@ public sealed class UseItemDialog : IModalDialog, IPagedDialog, IPadWheel
                     return session.UseCampaignItem(_user!, _campaignItem, digit - 1).Message;
                 case Step.Target when digit <= session.Party.Members.Count:
                     _step = Step.Closed;
-                    var drunk = Magic.UsePotion(_user!, session.Party.Members[digit - 1], _slot);
+                    var drunk = session.UsePotion(_user!, session.Party.Members[digit - 1], _slot);
                     if (drunk.Success)
                         PotionsDrunk++;
                     return drunk.Message;
             }
         }
         return null;
+    }
+
+    /// <summary>The scroll's pages as stored, one after the other (the ST prints their rows with no title, not wrapped).</summary>
+    private IReadOnlyList<string> StoredRows() =>
+        _scrollItem is int id && _data.ScrollItemRecords.TryGetValue(id, out var records)
+            ? [.. records.SelectMany(r => _data.Scrolls.FirstOrDefault(sc => sc.Id == r)?.Lines ?? [])]
+            : _text;
+
+    private string? TakeAlertAnswer()
+    {
+        if (_alertAnswer is not { } first)
+            return null; // the box has the keys
+        _alertAnswer = null;
+        if (!first)
+        {
+            _step = Step.Text;
+            return "";
+        }
+        if (_step == Step.PrintAsk)
+        {
+            _step = Step.PrinterAsk; // 0x296e
+            AlertQuestions++;
+            return null;
+        }
+        _step = Step.Item;
+        try
+        {
+            return Printer?.Invoke(StoredRows()) ?? "";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return UiText.F("game.printer_not_ready_x", ex.Message);
+        }
     }
 
     private string ItemName(int id) => _data.Items.FirstOrDefault(i => i.Id == id)?.Name ?? $"#{id}";

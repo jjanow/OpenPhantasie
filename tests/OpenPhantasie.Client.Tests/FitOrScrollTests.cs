@@ -41,6 +41,26 @@ public class FitOrScrollTests
         Assert.Equal(1, PartyStripLayout.NameLinesNeeded(layout, ["SWAT", "ARENTINO", "LEFTY", "FRANCIS", "FOLNAR", "ZANDOR"]));
     }
 
+    /// <summary>III's dungeon at x 0–191 (Amiga 0x1e47a): six whole cards beside it, a seven-letter name and "255/255" on one line.</summary>
+    [Fact]
+    public void DungeonSidebar_BesideThe24Columns_SixWholeCards_SevenLetters()
+    {
+        Assert.Equal(UiOverlays.FieldPartyArea, UiOverlays.FieldPartyAreaBeside(148)); // C64 III's 24 x 6
+        var area = UiOverlays.FieldPartyAreaBeside(192);
+        Assert.Equal((193, 320), (area.X, area.Right));
+        var layout = PartyStripLayout.Compute(6, area, 52, gap: -1, nameLines: 2, tight: true);
+        Assert.False(layout.Lines);
+        Assert.All(layout.Cards, c => Assert.True(area.Contains(c)));
+        Assert.All(layout.Cards, c => Assert.Equal((43, 2 + 32 + 3 * 8), (c.Width, c.Height)));
+        Assert.Equal(1, PartyStripLayout.NameLinesNeeded(layout, ["FIGHTOS", "WIZARDO"], ["255/255", "1/1"], tight: true));
+        Assert.Equal(2, PartyStripLayout.NameLinesNeeded(layout, ["ARENTINO", "ABCDEFGHI"], ["255/255", "1/1"], tight: true));
+        Assert.True(area.Bottom + 1 + 4 * PartyStripLayout.TightLine <= UiOverlays.ContentBottom);
+        foreach (var row in UiOverlays.FieldCommandsFor(OpenPhantasie.Core.GameMode.Dungeon).Append(UiText.S("ui.field_pad_narrow")))
+            Assert.True(1 + PixelFont.Measure(row) <= area.Width, row);
+        Assert.Equal("[ ]", UiOverlays.SidebarScrollKeys(0, party: true, key: false,
+            UiOverlays.FieldCommandsFor(OpenPhantasie.Core.GameMode.Dungeon)[^1], area.Width));
+    }
+
     [Fact]
     public void HudBand_OneLineEach_AsBefore_LongerOnesGoOnBelow()
     {

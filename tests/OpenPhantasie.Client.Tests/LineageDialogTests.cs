@@ -128,7 +128,7 @@ public class LineageDialogTests
     }
 
     [OriginalDataFact]
-    public void Descendant_BothNew_AsksTheRace_BaseFiveOnly()
+    public void Descendant_BothNew_AsksTheRace_AndRandomGivesIVsList()
     {
         var s = InGuild(GameId.P2);
         var d = new GuildNewDialog(_ => Setup());
@@ -136,9 +136,16 @@ public class LineageDialogTests
         Press(d, s, [Keys.D2, Keys.Enter, Keys.Enter]);
         var race = Lines(d, s);
         Assert.Equal("SELECT RACE", race[0]);
-        Assert.DoesNotContain(race, l => l.Contains("RANDOM", StringComparison.Ordinal));
-        Press(d, s, [Keys.D6]); // no RANDOM here
-        Assert.Equal("SELECT RACE", Lines(d, s)[0]);
+        Assert.Equal("6 RANDOM", race[6]);
+        // ancestry.md section 14: rand(100) picks Ogre and Troll or the eight others; the player picks from the list.
+        Press(d, s, [Keys.D6]);
+        var list = Lines(d, s).Skip(1).Select(l => l[2..]).ToList();
+        string[] rare = ["OGRE", "TROLL"], usual = ["PIXIE", "SPRITE", "GNOLL", "KOBOLD", "ORC", "GOBLIN", "LIZARDMAN", "MINOTAUR"];
+        Assert.Equal(list.Count == 2 ? rare : usual, list);
+        Press(d, s, [Keys.D2, Keys.D4]);
+        Assert.Equal($"FIGHTER {list[1]}", Lines(d, s)[0]);
+        Press(d, s, [Keys.N, Keys.D2, Keys.Enter, Keys.Enter, Keys.D6, Keys.Escape]); // back from the list: the race menu
+        Assert.Equal("6 RANDOM", Lines(d, s)[6]);
         Press(d, s, [Keys.D5, Keys.D2]); // GNOME MONK
         Assert.StartsWith("MONK GNOME", Lines(d, s)[0], StringComparison.Ordinal);
         Press(d, s, [Keys.N]); // N: back to the first question, both ancestors dropped
@@ -160,6 +167,37 @@ public class LineageDialogTests
         var lines = Lines(d, s);
         Assert.Equal(new ListPage(1, GuildNewDialog.AncestorRows, 23 - GuildNewDialog.AncestorRows, 23), d.Page);
         Assert.Equal("> GROK20  ORC FIGHTER  (III)", lines[GuildNewDialog.AncestorRows]);
+    }
+
+    /// <summary>QoL SAVE SLOTS: a game with several saves asks which one, the newest first; the Hall reads the picks.</summary>
+    [OriginalDataFact]
+    public void SeveralSaves_EachGameAsksWhichOne_AndTheHallReadsThePicks()
+    {
+        var s = InGuild();
+        var read = new List<string>();
+        var d = new GuildNewDialog((_, picked) =>
+        {
+            read.Add(string.Join(",", picked.OrderBy(p => p.Key).Select(p => p.Value)));
+            return Setup();
+        }, _ => [new(GameId.P3, ["AUTO GROK", "2 BRAK"], ["a", "b"], 1), new(GameId.P4, ["1 WOOD", "3 ELM"], ["c", "d"], 0)]);
+        d.Open(s);
+        Press(d, s, [Keys.D2]);
+        Assert.Equal(["ANCESTORS FROM WHICH SAVE OF III?", "  AUTO GROK", "> 2 BRAK"], Lines(d, s).Take(3));
+        Press(d, s, [Keys.Up, Keys.Enter]);
+        Assert.Equal(["ANCESTORS FROM WHICH SAVE OF IV?", "> 1 WOOD", "  3 ELM"], Lines(d, s).Take(3));
+        Press(d, s, [Keys.Escape]); // back to III's
+        Assert.Equal("ANCESTORS FROM WHICH SAVE OF III?", Lines(d, s)[0]);
+        Assert.Empty(read);
+        Press(d, s, [Keys.Up, Keys.Enter, Keys.Down, Keys.Enter]);
+        Assert.Equal(["a,d"], read);
+        Assert.Equal("FIRST ANCESTOR", Lines(d, s)[0]);
+        Press(d, s, [Keys.Escape]); // back to the last question asked
+        Assert.Equal("ANCESTORS FROM WHICH SAVE OF IV?", Lines(d, s)[0]);
+        Press(d, s, [Keys.Escape, Keys.Escape]);
+        Assert.Equal("NEW MEMBER", Lines(d, s)[0]);
+        Press(d, s, [Keys.D1]);
+        Assert.Equal("SELECT RACE", Lines(d, s)[0]);
+        Assert.Contains("6 RANDOM", Lines(d, s)); // the plain roll's own menu
     }
 
     [OriginalDataFact]

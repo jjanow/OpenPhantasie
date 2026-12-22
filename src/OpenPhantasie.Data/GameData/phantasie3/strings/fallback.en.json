@@ -10,7 +10,8 @@
    "useitem.scroll_picture": "(A picture: a map of Scandor.)",
    "useitem.scroll_picture_caption": "Map of Scandor",
    "core.p3.party_transported": "The party is carried away.",
-   "core.p3.a_trap": "A trap!"
+   "core.p3.a_trap": "A trap!",
+   "ui.p3.handout_sell": "Esc = Sell It"
   }
  }
 }

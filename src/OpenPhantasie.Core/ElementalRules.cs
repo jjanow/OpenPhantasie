@@ -38,6 +38,10 @@ namespace OpenPhantasie.Core;
 /// Living characters Summon Elemental needs in a fight; null = <see cref="MinMembers"/>. II: 6 (ST <c>0x83e2</c>), though
 /// its Guild Add needs none.
 /// </param>
+/// <param name="StaysLoaded">
+/// The elemental stays loaded through a town entry (every character ages, none is skipped) and a party defeat, until it is
+/// dropped (II, ST <c>0xbb00</c> / <c>0x12680</c> never clear record 6). False = I's: both unload it.
+/// </param>
 public sealed record ElementalRules(
     int MinMembers,
     bool BlocksAdd,
@@ -46,7 +50,8 @@ public sealed record ElementalRules(
     bool DropsElemental = false,
     ElementalPurge Purge = ElementalPurge.Clears,
     ElementalPurge? PurgeOriginal = null,
-    int? SummonMinMembers = null)
+    int? SummonMinMembers = null,
+    bool StaysLoaded = false)
 {
     /// <summary>Phantasie I's: six members first; nobody joins after it; Drop and Purge unload it.</summary>
     public static ElementalRules PhantasieI { get; } = new(Party.MaxMembers, BlocksAdd: true);
@@ -114,8 +119,8 @@ public static class ElementalGuildRules
     /// <summary>
     /// What Guild ▸ Purge does to a party member (<see cref="RuleOptionRegistry.ElementalPurge"/>). Under <c>game</c>: the
     /// game's own rule (<see cref="ElementalRules.Purge"/>), and under the Original preset its
-    /// <see cref="ElementalRules.PurgeOriginal"/> (III: manual and Remaster as-Drop, DOS refused; a Custom save reads the
-    /// manual's side). <c>as-drop</c> follows <paramref name="effective"/>'s Drop.
+    /// <see cref="ElementalRules.PurgeOriginal"/> (III: manual and Remaster as-Drop, DOS refused; a Custom save keeps
+    /// the side of the preset it was changed from, <see cref="GameOptions.BasePreset"/>). <c>as-drop</c> follows <paramref name="effective"/>'s Drop.
     /// </summary>
     public static PurgePartyRule PurgeRule(this GameOptions options, ElementalRules effective)
     {
@@ -124,7 +129,7 @@ public static class ElementalGuildRules
         var rule = options.Is(RuleOptionRegistry.ElementalPurge, "phantasie-i") ? ElementalPurge.Clears
             : options.Is(RuleOptionRegistry.ElementalPurge, "as-drop") ? ElementalPurge.AsDrop
             : options.Is(RuleOptionRegistry.ElementalPurge, "refused") ? ElementalPurge.Refused
-            : options.Preset == OptionPreset.Dos ? effective.PurgeOriginal ?? effective.Purge
+            : options.BasePreset == OptionPreset.Dos ? effective.PurgeOriginal ?? effective.Purge
             : effective.Purge;
         return rule switch
         {

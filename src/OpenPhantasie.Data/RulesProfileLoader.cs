@@ -66,8 +66,21 @@ public static class RulesProfileLoader
                 Terrain = dto.Terrain is null ? null : ParseTerrain(dto.Terrain, source),
                 TossRock = dto.TossRock is null ? null : ParseTossRock(dto.TossRock, source),
                 Encounters = dto.Encounters is null ? null : ParseEncounters(dto.Encounters, source),
+                World = dto.World is not { } world ? null : new WorldFacts
+                {
+                    HomeTown = (int)Require(world.HomeTown, "world.home_town", source),
+                    TransportTowns = world.TransportTowns ?? throw new InvalidDataException($"{source}: world.transport_towns is missing."),
+                    UnnamedTransportTowns = world.UnnamedTransportTowns ?? [],
+                    TownAliases = world.TownAliases ?? [],
+                    LastOceanRegion = (int)Require(world.LastOceanRegion, "world.last_ocean_region", source),
+                    ItemLevels = world.ItemLevels ?? [],
+                    NoTreasureMonsters = world.NoTreasureMonsters ?? [],
+                    BlackKnightLevel = world.BlackKnightLevel,
+                },
                 DungeonSavePerDungeon = dto.DungeonSavePerDungeon ?? false,
                 DropGoldShare = dto.DropGoldShare ?? false,
+                CombatMagicFloorsAtZero = dto.CombatMagicFloorsAtZero ?? false,
+                FallenCannotCast = dto.FallenCannotCast ?? false,
                 Elementals = dto.Elementals is null
                     ? null
                     : new ElementalRules(
@@ -78,7 +91,8 @@ public static class RulesProfileLoader
                         dto.Elementals.DropsElemental ?? false,
                         ParsePurge(dto.Elementals.Purge, "elementals.purge", source) ?? ElementalPurge.Clears,
                         ParsePurge(dto.Elementals.PurgeOriginal, "elementals.purge_original", source),
-                        dto.Elementals.SummonMinMembers),
+                        dto.Elementals.SummonMinMembers,
+                        dto.Elementals.StaysLoaded ?? false),
             }.Validate();
         }
         catch (ArgumentException ex)
@@ -228,6 +242,9 @@ public static class RulesProfileLoader
 
         [JsonPropertyName("summon_min_members")]
         public int? SummonMinMembers { get; set; }
+
+        [JsonPropertyName("stays_loaded")]
+        public bool? StaysLoaded { get; set; }
     }
 
     private sealed class RulesFileDto
@@ -256,6 +273,9 @@ public static class RulesProfileLoader
         [JsonPropertyName("guild_by_platform")]
         public Dictionary<string, PlatformGuildDto?>? GuildByPlatform { get; set; }
 
+        [JsonPropertyName("world")]
+        public WorldDto? World { get; set; }
+
         [JsonPropertyName("elementals")]
         public ElementalsDto? Elementals { get; set; }
 
@@ -264,6 +284,12 @@ public static class RulesProfileLoader
 
         [JsonPropertyName("drop_gold_share")]
         public bool? DropGoldShare { get; set; }
+
+        [JsonPropertyName("combat_magic_floors_at_zero")]
+        public bool? CombatMagicFloorsAtZero { get; set; }
+
+        [JsonPropertyName("fallen_cannot_cast")]
+        public bool? FallenCannotCast { get; set; }
 
         [JsonPropertyName("original_platform")]
         public string? OriginalPlatform { get; set; }
@@ -432,6 +458,33 @@ public static class RulesProfileLoader
 
         [JsonPropertyName("divisor_ffp")]
         public string? DivisorFfp { get; set; }
+    }
+
+    private sealed class WorldDto
+    {
+        [JsonPropertyName("home_town")]
+        public int? HomeTown { get; set; }
+
+        [JsonPropertyName("transport_towns")]
+        public List<int>? TransportTowns { get; set; }
+
+        [JsonPropertyName("unnamed_transport_towns")]
+        public List<int>? UnnamedTransportTowns { get; set; }
+
+        [JsonPropertyName("town_aliases")]
+        public Dictionary<int, int>? TownAliases { get; set; }
+
+        [JsonPropertyName("last_ocean_region")]
+        public int? LastOceanRegion { get; set; }
+
+        [JsonPropertyName("item_levels")]
+        public Dictionary<int, int>? ItemLevels { get; set; }
+
+        [JsonPropertyName("no_treasure_monsters")]
+        public List<int>? NoTreasureMonsters { get; set; }
+
+        [JsonPropertyName("black_knight_level")]
+        public int? BlackKnightLevel { get; set; }
     }
 
     private sealed class EquipmentSlotDto

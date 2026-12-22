@@ -178,6 +178,13 @@ public partial class Game1
                 if (clicked)
                     keys = [Keys.Enter];
                 break;
+            case StAlertTag alert when clicked:
+                if (_p2Alert.Click(alert.Button) && _assets?.Pack?.FieldSounds?.Alerts?.Look?.Bell is int bell)
+                    PlayFieldSound(bell, waits: false); // fm_do's Bconout(2, 7): the BIOS starts its script at once
+                break;
+            case TownPictureTag when clicked:
+                PlayClick();
+                break;
             case BackdropTag when clicked && _combatUi.P1FieldShown:
                 _combatUi.P1Click(); // s138: a click on I Amiga's field during sound 17's black ends it, as a key does
                 break;

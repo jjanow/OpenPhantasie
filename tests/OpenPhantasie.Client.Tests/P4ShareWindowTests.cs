@@ -155,7 +155,9 @@ public class P4ShareWindowTests
         Assert.Contains((208, 224, eq.Headers[4].Text, 15), text); // the placed item's slot: XOR 15
         Assert.Contains((184, 224, eq.Headers[3].Text, 0), text);
         // English headers wider than the 24-pixel step: the step grows, the columns move left to end inside the window.
-        Assert.Equal([172, 199, 226, 253, 280], P4DungeonScreen.EquipmentColumns(eq, 25, 304).Select(c => c.X));
+        Assert.Equal([169, 196, 223, 250, 277], P4DungeonScreen.EquipmentColumns(eq, 25, 304).Select(c => c.X));
+        Assert.Equal(125, P4DungeonScreen.EquipmentClassX(eq, 169, 40)); // the class column makes room for them
+        Assert.Equal(136, P4DungeonScreen.EquipmentClassX(eq, 184, 40)); // the original's place where they fit
         Assert.Equal([184, 208, 232, 256, 280], P4DungeonScreen.EquipmentColumns(eq, 16, 304).Select(c => c.X));
         Assert.Equal("weapon", P4DungeonScreen.SlotName(P4ItemKind.Weapon));
         Assert.Null(P4DungeonScreen.SlotName(P4ItemKind.Other));

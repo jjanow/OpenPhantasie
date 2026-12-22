@@ -166,4 +166,52 @@ public sealed class SaveSlotRoutingTests : IDisposable
             SaveSlotRouting.Reset(false, false, new SaveSlotInfo(slot, when, new SaveSlotPreview(["ALPHA"], SavePlace.Town, 1, 0))));
         Assert.Equal(ResetEntryKind.Picker, SaveSlotRouting.Reset(true, true, null).Kind);
     }
+
+    // --- A transfer's source and a main-menu load ----------------------------------------------------------------------
+
+    [Fact]
+    public void SourceChoice_OnlyTheSlotsWithAFile_AndOnlyWhenThereAreSeveral()
+    {
+        Assert.Empty(SaveSlotRouting.SourceChoice(_dir, GameId.P1, switchOn: true));
+        Touch(SaveSlots.PathOf(_dir, GameId.P1, 0));
+        Assert.Empty(SaveSlotRouting.SourceChoice(_dir, GameId.P1, switchOn: true)); // one save: nothing to ask
+        Touch(SaveSlots.PathOf(_dir, GameId.P1, 4));
+        Assert.Equal([0, 4], SaveSlotRouting.SourceChoice(_dir, GameId.P1, switchOn: true).Select(s => s.Number));
+        Assert.Empty(SaveSlotRouting.SourceChoice(_dir, GameId.P1, switchOn: false)); // the one save, as before
+        Assert.Equal(SlotPickAction.UseSource, SaveSlotRouting.Pick(GameId.P1, SaveSlotMode.Source,
+            Picked(SaveSlotMode.Source, GameId.P1, 4), false, true));
+        Assert.Equal(SlotPickAction.Nothing, SaveSlotRouting.Pick(GameId.P1, SaveSlotMode.Source, null, false, true));
+    }
+
+    [Fact]
+    public void LineageChoices_TheOtherGamesWithSeveralSaves_NewestMarked()
+    {
+        foreach (var (game, slot, hour) in new[] { (GameId.P1, 0, 1), (GameId.P1, 2, 2), (GameId.P2, 0, 1), (GameId.P2, 3, 1),
+                     (GameId.P3, 1, 1), (GameId.P4, 1, 5), (GameId.P4, 3, 4) })
+        {
+            var path = SaveSlots.PathOf(_dir, game, slot);
+            Touch(path);
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, hour, 0, 0, DateTimeKind.Utc));
+        }
+        var asked = SaveSlotRouting.LineageChoices(_dir, GameId.P2, _ => true); // II's own saves are not asked; III has one
+        Assert.Equal([(GameId.P1, 1), (GameId.P4, 0)], asked.Select(c => (c.Game, c.Newest)));
+        Assert.Equal(SaveSlots.PathOf(_dir, GameId.P1, 2), asked[0].Paths[1]);
+        Assert.Equal(asked[0].Paths.Count, asked[0].Rows.Count);
+        Assert.Equal(GameId.P4, Assert.Single(SaveSlotRouting.LineageChoices(_dir, GameId.P2, _ => false)).Game); // IV always has slots
+    }
+
+    [Theory]
+    [InlineData(true, false, false, true)]   // Esc in D-069's question after a main-menu load
+    [InlineData(true, false, true, false)]   // loaded
+    [InlineData(true, true, false, false)]   // still asking
+    [InlineData(false, false, false, false)] // F9 in a running game: Esc keeps that game
+    public void BackToMenu_OnlyWhenTheMainMenusLoadWasCancelled(bool started, bool open, bool loaded, bool back) =>
+        Assert.Equal(back, SaveSlotRouting.BackToMenu(started, open, loaded));
+
+    [OriginalDataFact]
+    public void P4TownNames_AreReadWithNoCampaignRunning()
+    {
+        var ids = Game1.P4TownNameIds()!;
+        Assert.Equal("Pendragon", UiText.For(GameId.P4).Get(ids[1]), ignoreCase: true);
+    }
 }

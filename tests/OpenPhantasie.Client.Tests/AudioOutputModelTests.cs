@@ -217,7 +217,7 @@ public class AudioOutputModelTests
     public void X68000AdpcmFilter_BandFromTheServiceManualValues()
     {
         Assert.Equal(0.964, X68000AdpcmFilter.AnalogueGain(1000), 3);
-        Assert.Equal(0.636, X68000AdpcmFilter.AnalogueGain(4000), 3);
+        Assert.Equal(0.631, X68000AdpcmFilter.AnalogueGain(4000), 3);
         Assert.Equal(0.335, X68000AdpcmFilter.AnalogueGain(100), 3);
         Assert.InRange(X68000AdpcmFilter.AnalogueGain(20000), 0, 0.01);
     }

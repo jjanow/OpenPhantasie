@@ -55,10 +55,10 @@ public static class P4Hall
 
     /// <summary>
     /// <c>_mcopy</c>: a III character as a Hall record in <paramref name="slot"/>. IV copies III's record bytes; the remaster
-    /// maps its III character by meaning (<c>ancestry.md</c> section 8.2): name (10), race (I's numbering = IV's 0–14; an Undead's
-    /// living race <c>[~]</c>), class (III's order = IV's), level, social class (III's Darklord 4 / Superhero 5 are IV's 5 / 4),
-    /// origin (III's order = IV's import list), the five abilities, the I / II / III results (III's I score, II score and
-    /// score; capped at 255 <c>[~]</c>), descendants 0, alive unless Dead.
+    /// maps its III character to the bytes the Japanese III keeps (<c>ancestry.md</c> sections 8.2 and 15): name (10), race
+    /// (<see cref="RaceOf"/>), class (III's order = IV's), level, social class (DOS III's Darklord 4 / Superhero 5 are the
+    /// Japanese III's and IV's 5 / 4), origin (III's order = IV's import list), the five abilities, the I / II / III results
+    /// (I's score, II's quest score, III's score: bytes), descendants 0, alive unless Dead.
     /// </summary>
     public static P4HallPerson FromPhantasieIII(Character c, int slot)
     {
@@ -78,7 +78,7 @@ public static class P4Hall
             slot, c.Name.Length > NameLength ? c.Name[..NameLength] : c.Name, RaceOf(c), (int)c.Class,
             Math.Clamp(c.Level, 0, ByteCap), social, (int)(p3?.Origin ?? Phantasie3Origin.Scandor),
             [s.Str, s.Int, s.Dex, s.Con, s.Cha],
-            [Result(p3?.Phantasie1Score ?? 0), Result(p3?.Phantasie2Score ?? 0), Result(c.Score)],
+            [Result(Math.Max(p3?.FirstGameScore ?? 0, p3?.Phantasie1Score ?? 0)), Result(p3?.Phantasie2Score ?? 0), Result(c.Score)],
             Descendants: 0, DeedsLine: 0, Alive: c.Status != CharacterStatus.Dead);
     }
 
@@ -86,16 +86,18 @@ public static class P4Hall
     public const int SuperHero = 4, DarkLord = 5;
 
     /// <summary>
-    /// The race IV gets: I's numbering 0–14 is IV's. III's Undead (I → III's level-20 Undead, D3-007) has no IV race; the
-    /// remaster gives the living race (<see cref="Character.BirthRace"/>, as the magical pool does) and "?" when there is
-    /// none <c>[~]</c> (which byte the Japanese III writes is not known).
+    /// The race byte IV gets: I's numbering, an Undead's 15 included (the Japanese III writes 15 for a character turned
+    /// Undead and keeps it in a transfer; section 15). IV copies it unchecked: its Hall sheet shows "?"
+    /// (<see cref="SheetRace"/>), everything else reads 15 as IV's own race 15, Hill Giant.
     /// </summary>
     public static int RaceOf(Character c)
     {
         ArgumentNullException.ThrowIfNull(c);
-        var race = c.Race == Race.Undead ? c.BirthRace : c.Race;
-        return race is >= Race.Human and <= Race.Minotaur ? (int)race : UnknownRace;
+        return c.Race is >= Race.Human and <= Race.Undead ? (int)c.Race : UnknownRace;
     }
+
+    /// <summary>The race the Hall sheet names (<c>_dsp_hinfo</c> <c>0xCF12</c>): past 14 it is "?", race 33.</summary>
+    public static int SheetRace(int race) => race > (int)Race.Minotaur ? UnknownRace : race;
 
     private static int Result(int score) => Math.Clamp(score, 0, ByteCap);
 
@@ -103,9 +105,6 @@ public static class P4Hall
 
     /// <summary>A game result: 100 = completed, 1 = played, 0 = not played (<c>_dsp_hinfo</c>'s thresholds, section 8).</summary>
     public const int Completed = 100, Played = 1;
-
-    /// <summary>The social class an I / II character gets in the Hall: Noble, what DOS III writes for every I / II arrival <c>[~]</c>.</summary>
-    public const int EarlierGameSocial = 3;
 
     /// <summary>The deed that completes Phantasie I: slew the Black Lord (<see cref="Endgame.GrantVictory"/>).</summary>
     public static readonly Deed CompletedI = new(Deed.Slew, new ContentId(GameId.P1, Endgame.BlackLordId));
@@ -117,11 +116,12 @@ public static class P4Hall
     /// <c>ancestry.md</c> section 8.4 <c>[~]</c>: a Phantasie I or II character (the remaster's own save of
     /// <paramref name="source"/>) as a Hall record in <paramref name="slot"/>. Name, race, class, level, abilities and alive as
     /// <see cref="FromPhantasieIII"/>; social Noble; origin I Gelnor, II its own (Gelnor / Ferronrah / Netherworld = the
-    /// import list's 0–2); p1 / p2 = 100 with the completing deed, 1 when the character played that game (its save, or the
-    /// record it brought from the other game), else 0; p3 = 0.
+    /// import list's 0–2); p1 / p2 = the game's score (as III hands it on), at least 100 with the completing deed and at least 1
+    /// when the character played that game (its save, or the record it brought from the other game); p3 = 0.
     /// </summary>
-    public static P4HallPerson FromEarlierGame(Character c, GameId source, int slot)
+    public static P4HallPerson FromEarlierGame(P4TransferTables t, Character c, GameId source, int slot)
     {
+        ArgumentNullException.ThrowIfNull(t);
         ArgumentNullException.ThrowIfNull(c);
         if (source is not (GameId.P1 or GameId.P2))
             throw new ArgumentOutOfRangeException(nameof(source), source, "Only Phantasie I or II characters come this way.");
@@ -134,21 +134,37 @@ public static class P4Hall
         var s = c.Stats;
         return new P4HallPerson(
             slot, c.Name.Length > NameLength ? c.Name[..NameLength] : c.Name, RaceOf(c), (int)c.Class,
-            Math.Clamp(c.Level, 0, ByteCap), EarlierGameSocial, origin, [s.Str, s.Int, s.Dex, s.Con, s.Cha],
-            [GameResult(deeds.Contains(CompletedI), playedI), GameResult(deeds.Contains(CompletedII), playedII), 0],
+            Math.Clamp(c.Level, 0, ByteCap), t.EarlierGameSocial, origin, [s.Str, s.Int, s.Dex, s.Con, s.Cha],
+            [
+                GameResult(c.Score, deeds.Contains(CompletedI), playedI),
+                GameResult(c.Phantasie2?.QuestScore ?? 0, deeds.Contains(CompletedII), playedII), 0,
+            ],
             Descendants: 0, DeedsLine: 0, Alive: c.Status != CharacterStatus.Dead);
     }
 
-    private static int GameResult(bool completed, bool played) => completed ? Completed : played ? Played : 0;
+    /// <summary>
+    /// The game's own score as the Japanese III copies it (section 15; 100 or more = completed), raised to 100 by the
+    /// completing deed and to 1 by having played.
+    /// </summary>
+    private static int GameResult(int score, bool completed, bool played) =>
+        Math.Max(Result(score), completed ? Completed : played ? Played : 0);
 
     /// <summary>A Guild member's name length (<c>_mkname</c>, section 1).</summary>
     public const int MemberNameLength = 8;
 
-    /// <summary>Experience a III character brings per level: DOS III's own transfer rule (D3-072), section 8.3 <c>[~]</c>.</summary>
-    public const int JoinXpPerLevel = 100;
+    /// <summary>
+    /// The race a III character joins IV's Guild as (section 8.3): its own, an Undead's living race
+    /// (<see cref="Character.BirthRace"/>, as the magical pool gives back); null when there is none.
+    /// </summary>
+    public static int? JoinRace(Character c)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        var race = c.Race == Race.Undead ? c.BirthRace : c.Race;
+        return race is >= Race.Human and <= Race.Minotaur ? (int)race : null;
+    }
 
     /// <summary>Whether a III character can join IV's Guild: it needs one of IV's races 0–14 (section 8.3).</summary>
-    public static bool CanJoin(Character c) => RaceOf(c) != UnknownRace;
+    public static bool CanJoin(Character c) => JoinRace(c) is not null;
 
     /// <summary>
     /// <c>ancestry.md</c> section 8.3 <c>[~]</c>: a Phantasie III character as a new IV Guild member in <paramref name="slot"/>.
@@ -162,11 +178,10 @@ public static class P4Hall
     {
         ArgumentNullException.ThrowIfNull(t);
         ArgumentNullException.ThrowIfNull(c);
-        if (!CanJoin(c))
+        if (JoinRace(c) is not { } race)
             throw new ArgumentException($"{c.Name} has no Phantasie IV race.", nameof(c));
         if (slot is < 0 or >= P4Party.RosterSlots)
             throw new ArgumentOutOfRangeException(nameof(slot), $"No Guild slot {slot}.");
-        var race = RaceOf(c);
         var st = c.Stats;
         var name = c.Name.Length > MemberNameLength ? c.Name[..MemberNameLength] : c.Name;
         var r = P4CreationRecord.Build(o, t, rng, name, race, (int)c.Class,
@@ -175,7 +190,7 @@ public static class P4Hall
         var hall = FromPhantasieIII(c, FirstImportSlot);
         m.Social = hall.Social;
         m.Account = P4Creation.StartingGold(t.Creation, m.Social);
-        m.Experience = (long)JoinXpPerLevel * Math.Max(0, c.Level);
+        m.Experience = (long)t.Transfer.JoinXpPerLevel * Math.Max(0, c.Level);
         if (c.Phantasie3?.DivineAid == true)
             m.Spells[t.Creation.DivineAidSpell - 1] = 1;
         m.Origin = SameNamedOrigin(c.Phantasie3?.Origin) ?? m.Origin;

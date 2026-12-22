@@ -98,5 +98,8 @@ public sealed record P4BattleData(
     IReadOnlyList<P4MonsterType> Monsters, IReadOnlyDictionary<int, P4ItemStats> Items, P4BattleTables Tables,
     IReadOnlyList<P4ElementalTemplate>? Elementals = null)
 {
+    /// <summary>The spells' names, 1 first (the campaign's; empty: a cast is called by its number).</summary>
+    public IReadOnlyList<string> SpellNames { get; init; } = [];
+
     public P4ItemStats? Item(int id) => Items.TryGetValue(id, out var s) ? s : null;
 }

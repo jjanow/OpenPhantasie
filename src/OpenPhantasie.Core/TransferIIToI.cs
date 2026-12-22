@@ -14,12 +14,11 @@ public static class TransferIIToI
     public const int CharacterSlots = TransferIToII.CharacterSlots;
 
     /// <summary>
-    /// I's town after the transfer. The converter writes byte 255 := 1 (live: <c>@254</c> = 1 on every run C record), and
-    /// I's <c>@254</c> is 0-based (DOS <c>GuildCodec.TownFromDos</c>; the ST I's record follows the DOS layout <c>[~]</c>), so Core town
-    /// 2, PINEVILLE. A new I game starts in Pelnor, so Guild → Add there asks the move question and ages the member
-    /// (<see cref="GuildHall.AddNeedsMoveConfirm"/>), as I's own code does for any member of another town.
+    /// I's town after the transfer: PELNOR, where the new I game starts, so Guild → Add there asks no move question. The
+    /// converter writes byte 255 := 1 (live: <c>@254</c> = 1 on every run C record), and the ST I's <c>@254</c> is 1-based
+    /// (v2.0 <c>0xb272</c>, <c>0x26f2</c>, <c>0xc6de</c>; unlike DOS's, <c>GuildCodec.TownFromDos</c>), as Core's towns are.
     /// </summary>
-    public const int StartTown = 2;
+    public const int StartTown = 1;
 
     /// <summary>One character, II → I.</summary>
     public static Character Convert(Character fromII)

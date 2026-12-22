@@ -13,7 +13,13 @@ public static class Phantasie3World
     public static ICampaign CreateCampaign(this GameDataRepository data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        return data.Game == GameId.P3 ? new Phantasie3Campaign(data.BuildPhantasie3World()) : Campaigns.For(data.Game);
+        return data.Game switch
+        {
+            GameId.P1 => new Phantasie1Campaign(data.Rules.World),
+            GameId.P2 => new Phantasie2Campaign(data.Rules.World),
+            GameId.P3 => new Phantasie3Campaign(data.BuildPhantasie3World(), data.Rules.World),
+            _ => Campaigns.For(data.Game),
+        };
     }
 
     private static readonly IReadOnlyDictionary<string, P3Skill> SkillIds = new Dictionary<string, P3Skill>
@@ -72,7 +78,8 @@ public static class Phantasie3World
                 rt.TrainingXpCurve.Skip(1).ToArray(),
                 rt.TrainingGoldCurve.Skip(1).ToArray(),
                 rt.HpDice.ToDictionary(kv => Class(kv.Key), kv => kv.Value),
-                skills);
+                skills,
+                rt.LevelZeroTraining);
         }
 
         var coreRaces = rt.CoreRace;

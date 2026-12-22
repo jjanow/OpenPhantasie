@@ -16,9 +16,8 @@ namespace OpenPhantasie.Core;
 /// its meaning. A death (<c>0x12f4</c>) subtracts 1. Summon Elemental (<c>0x8e1</c>) adds 1 and writes slot 6 at the new
 /// word. Out of combat the step handler (<c>0x432a</c>), dungeon event damage (<c>0x26d0</c>), traps (<c>0x31e1</c>) and
 /// swimming (<c>0x695c</c>) rebuild the list without touching the word. OV1 and the COM never touch either.</para>
-/// <para>[?] The list and word at start-up: both are in the COM's BSS (DS <c>0x64a2</c> lies past the unpacked image),
-/// so their first value is whatever memory held. Core starts with no entries and word 0; an entry never written gives no
-/// target.</para>
+/// <para>At start-up both are 0 [C] (s231): the C start-up (COM <c>0x4f94</c>…<c>0x4fa6</c>) zeroes DS
+/// <c>0x3244</c>…<c>0xb8ef</c>, so an entry never written names slot 0.</para>
 /// </remarks>
 public sealed class DosLivingList
 {
@@ -28,15 +27,15 @@ public sealed class DosLivingList
     /// <summary>The elemental's party slot (index 6).</summary>
     public const int ElementalSlot = Party.MaxMembers;
 
-    private readonly int?[] _entries = new int?[Capacity];
+    private readonly int[] _entries = new int[Capacity];
 
     /// <summary><c>[0x6490]</c>: the last living index after the orders phase, the living count after a monster turn.</summary>
     public int Word { get; set; }
 
-    /// <summary>The list entries (party slot numbers; null = never written).</summary>
-    public IReadOnlyList<int?> Entries => _entries;
+    /// <summary>The list entries (party slot numbers; 0 until written).</summary>
+    public IReadOnlyList<int> Entries => _entries;
 
-    /// <summary>Entry <paramref name="index"/>, or null when it is outside the list or was never written.</summary>
+    /// <summary>Entry <paramref name="index"/>, or null when it is outside the list.</summary>
     public int? Entry(int index) => (uint)index < Capacity ? _entries[index] : null;
 
     /// <summary>
@@ -80,19 +79,26 @@ public sealed class DosLivingList
     {
         if (Word != Party.MaxMembers - 1 || !elementalLoaded)
             return false;
-        Word++;
-        _entries[Word] = ElementalSlot;
+        Summoned();
         return true;
     }
 
-    /// <summary>Restores a saved list (a remaster save; DOS saves don't hold it).</summary>
+    /// <summary>A summon's list write (DOS <c>0x8e1</c>, ST <c>0x840a..0x841e</c>): word + 1, the entry at the new word := slot 6.</summary>
+    public void Summoned()
+    {
+        Word++;
+        if ((uint)Word < Capacity) // [?] past the list: a second summon late in a round
+            _entries[Word] = ElementalSlot;
+    }
+
+    /// <summary>Restores a saved list (a remaster save; DOS saves don't hold it); a null or missing entry is 0.</summary>
     public void Restore(IReadOnlyList<int?>? entries, int word)
     {
         Array.Clear(_entries);
         if (entries is not null)
         {
             for (var i = 0; i < Math.Min(entries.Count, Capacity); i++)
-                _entries[i] = entries[i];
+                _entries[i] = entries[i] ?? 0;
         }
         Word = word;
     }

@@ -39,7 +39,7 @@ public sealed class HealthDialog : IModalDialog
         {
             CharacterStatus.Dead => UiText.S("health.dead"),
             CharacterStatus.Sleep => UiText.S("health.sleep"),
-            _ => UiText.S("health.okay"), // D-064: the manual's party table (DOS "OK")
+            _ => InjuryText.Word(ch.Status) ?? UiText.S("health.okay"), // D-064: the manual's party table (DOS "OK")
         };
         return UiText.F("health.x_x_hp_x_x_mp", name, status, ch.HpCur, ch.HpMax, ch.MagicCur, ch.MagicMax);
     }

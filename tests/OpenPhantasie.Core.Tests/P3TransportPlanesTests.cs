@@ -48,14 +48,14 @@ public class P3TransportPlanesTests
         s.EnterTown(16);
         Assert.True(s.Party.Members[0].P3.HasVisitedPlaneTown(16)); // recorded whatever the option says
         s.EnterTown(1);
-        Assert.Equal(Scandor.Where(t => t != 1), s.TransportDestinations);
+        Assert.Equal(Scandor, s.TransportDestinations);
     }
 
     [OriginalDataFact]
     public void Visited_NoVisitYet_ScandorOnly()
     {
         var s = Visited();
-        Assert.Equal(Scandor.Where(t => t != 1), s.TransportDestinations);
+        Assert.Equal(Scandor, s.TransportDestinations);
     }
 
     [OriginalDataFact]
@@ -66,7 +66,24 @@ public class P3TransportPlanesTests
         s.EnterTown(15);
         Assert.Equal([.. Scandor, 17], s.TransportDestinations); // cast in Light: Light itself left out
         s.EnterTown(1);
-        Assert.Equal([.. Scandor.Where(t => t != 1), 15, 17], s.TransportDestinations);
+        Assert.Equal([.. Scandor, 15, 17], s.TransportDestinations);
+    }
+
+    [OriginalDataFact]
+    public void TheCurrentTown_IsListed_AndRefusedAtNoCost()
+    {
+        // Root 0x8e50: "The party is already in this town." (string 436), no magic spent.
+        var s = WithParty();
+        s.EnterTown(1);
+        var caster = s.Party.Members[0];
+        caster.SpellsKnown = new int[57];
+        caster.SpellsKnown[SpellId.Transportation] = 1;
+        caster.MagicCur = caster.MagicMax = 50;
+        Assert.True(s.CastSpell(caster, SpellId.Transportation).Success);
+        Assert.True(s.ChooseTransportDestination(1));
+        Assert.Equal("The party is already in this town.", s.LastMessage);
+        Assert.Equal((50, 1), (caster.MagicCur, s.CurrentTownId!.Value));
+        Assert.False(s.TransportationPending);
     }
 
     [OriginalDataFact]
@@ -156,13 +173,13 @@ public class P3TransportPlanesTests
         s.LeaveGuild();
         elemental = s.Party.Elemental!;
         elemental.P3.MarkPlaneTownVisited(15); // a bit only the elemental has
-        Assert.Equal([.. Scandor.Where(t => t != 1), 17], s.TransportDestinations);
+        Assert.Equal([.. Scandor, 17], s.TransportDestinations);
         s.Party.Members.Add(elemental); // summoned: in the members, still not counted
         Assert.True(s.Party.ElementalSummoned);
-        Assert.Equal([.. Scandor.Where(t => t != 1), 17], s.TransportDestinations);
+        Assert.Equal([.. Scandor, 17], s.TransportDestinations);
         s.Party.DismissElemental();
         newcomer.P3.MarkPlaneTownVisited(15);
-        Assert.Equal([.. Scandor.Where(t => t != 1), 15, 17], s.TransportDestinations);
+        Assert.Equal([.. Scandor, 15, 17], s.TransportDestinations);
     }
 
     [OriginalDataFact]

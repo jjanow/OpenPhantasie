@@ -81,13 +81,13 @@ public partial class Game1
             due = starts[_p1DefeatSoundsStarted++].Sound;
         if (due is int sound && _settings.Sound)
             _effects.Play(effects, sound);
-        else if (_p1DefeatSoundsStarted > 0 && _effects.Playing
+        else if (_p1DefeatSoundsStarted > 0 && _effects.Playing && _p1Defeat.SoundCut(_p1DefeatSoundsStarted - 1)
                  && elapsed >= starts[_p1DefeatSoundsStarted - 1].End - (effects?.CallOverheadSeconds ?? 0))
             _effects.Stop(); // a key ended the sound at a step
         _effects.Update();
         if (_p1Defeat.At(elapsed).Done)
         {
-            StopEffects();
+            StopEffects(); // the last wait is over (300 polls after the last fate), no sound left
             _p1Defeat = null;
             AnswerPrompt(prompt, 1);
         }

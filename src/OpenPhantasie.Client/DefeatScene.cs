@@ -429,9 +429,24 @@ public sealed class DefeatSceneClock
 {
     private SessionPromptKind? _last;
     private double _start = double.NaN;
+    private bool _cut;
 
-    /// <summary>The frame for the prompt <paramref name="kind"/> shown at <paramref name="now"/> seconds.</summary>
-    public DefeatSceneFrame Observe(SessionPromptKind kind, double now)
+    /// <summary>The astral line's own hold runs (<c>0x12d6a</c> → <c>0x12a16</c>): the door is still shut, its sound to come.</summary>
+    public bool HoldRunning { get; private set; }
+
+    /// <summary>A key or a click ends the astral line's hold (<c>0x16cbe</c>); the door starts with the next frame.</summary>
+    public void EndHold() => _cut = HoldRunning;
+
+    /// <summary>The frame for the prompt <paramref name="kind"/> shown at <paramref name="now"/> seconds; the door starts
+    /// <paramref name="holdSeconds"/> after the page shows (the astral line's hold).</summary>
+    public DefeatSceneFrame Observe(SessionPromptKind kind, double now, double holdSeconds = 0)
+    {
+        var frame = Frame(kind, now, holdSeconds);
+        HoldRunning = kind is SessionPromptKind.DefeatDemonSign or SessionPromptKind.DefeatOutcome && now < _start;
+        return frame;
+    }
+
+    private DefeatSceneFrame Frame(SessionPromptKind kind, double now, double holdSeconds)
     {
         var previous = _last;
         _last = kind;
@@ -442,9 +457,12 @@ public sealed class DefeatSceneClock
                 return new DefeatSceneFrame(DefeatScene.DoorHeightClosed, false);
             case SessionPromptKind.DefeatDemonSign or SessionPromptKind.DefeatOutcome:
                 if (previous == SessionPromptKind.PartyDefeat)
-                    _start = now;
+                    _start = now + holdSeconds;
+                else if (_cut)
+                    _start = Math.Min(_start, now);
                 else if (previous != kind)
                     _start = double.NaN; // sign → outcome: the door is open and the face shows at once
+                _cut = false;
                 if (double.IsNaN(_start))
                     return new DefeatSceneFrame(0, true);
                 var t = now - _start;

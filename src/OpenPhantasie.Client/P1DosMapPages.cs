@@ -44,12 +44,15 @@ public sealed class P1DosMapPages
     /// <summary>
     /// s156: what the message line (DOS's row 24) shows while and after the pages: the last line on no page, else the line
     /// that was there before the step (<paramref name="before"/>; DOS clears row 24 only for a new row-24 line, the boxes
-    /// restore the screen under them), else blank.
+    /// restore the screen under them), else blank. s231: op 12's move blanks the row (OV2 <c>0x27f0</c>).
     /// </summary>
-    public string MessageLine(string? before) => BarLine ?? before ?? "";
+    public string MessageLine(string? before) => BarLine ?? (_moved ? "" : before ?? "");
 
-    private P1DosMapPages(IReadOnlyList<Page> pages, IReadOnlySet<string> paged, string? bar)
+    private readonly bool _moved;
+
+    private P1DosMapPages(IReadOnlyList<Page> pages, IReadOnlySet<string> paged, string? bar, bool moved)
     {
+        _moved = moved;
         Pages = pages;
         PagedLines = paged;
         BarLine = bar;
@@ -72,6 +75,7 @@ public sealed class P1DosMapPages
         var pages = new List<Page>();
         var paged = new HashSet<string>(StringComparer.Ordinal);
         string? bar = null;
+        var moved = false;
         for (var i = 0; i < lines.Count; i++)
         {
             if (spans.TryGetValue(i, out var span))
@@ -106,11 +110,13 @@ public sealed class P1DosMapPages
             {
                 pages.Add(new Page(bandRows, LogWindowKind.Box) { PartyAt = partyAt?.Invoke(i) });
                 paged.Add(text);
+                if (dungeon && text == GameText.S("core.script.the_party_is_moved").Trim())
+                    (bar, moved) = (null, true);
                 continue;
             }
             bar = text;
         }
-        return pages.Count == 0 ? null : new P1DosMapPages(pages, paged, bar);
+        return pages.Count == 0 ? null : new P1DosMapPages(pages, paged, bar, moved);
     }
 
     /// <summary>

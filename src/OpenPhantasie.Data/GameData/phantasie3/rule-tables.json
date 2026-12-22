@@ -1868,6 +1868,12 @@
   "dos_undead_level": 20,
   "wand_item": 180,
   "wand_quest_bit": 2,
-  "wand_score_above": 99
+  "wand_score_above": 99,
+  "level_zero": {
+   "_note": "Training at level 0 (D3-016, training.md section 2.1). DOS has no such row; the Japanese III (PC-98 Program disk, disk image 0x88c4-0x89b0) computes its curves at 0 and credits 3333 [C]: G[0] = 100 * 1.8^0, T[0] = 0^2.2.",
+   "xp_factor": 100,
+   "cost_factor": 0,
+   "xp_credit": 3333
+  }
  }
 }

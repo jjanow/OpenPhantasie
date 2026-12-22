@@ -26,6 +26,9 @@ public sealed record P3TransferRules(bool KeepWand, bool KeepDivine, bool EraseR
 
 public sealed partial class Phantasie3Campaign
 {
+    /// <summary>The least sum of I's five runes the transfer writes to <c>+0x5c</c>.</summary>
+    private const int AllRunes = 5;
+
     /// <summary>
     /// D3-001: the transfer keeps the wand for everyone when any character of the source roster held it (Apple III line
     /// 1001 counts the whole roster): a Phantasie I score above <see cref="P3TransferRule.WandScoreAbove"/>, the flag every
@@ -45,8 +48,8 @@ public sealed partial class Phantasie3Campaign
     /// order: HP (before or after the attributes as <c>p3.hit-points</c> says; no attributes are rolled), the social-class
     /// roll whose gold goes into the bank, the age roll (drawn, then overwritten). Fresh: the class kit worn, the first
     /// spell, magic at 75 % of the level-1 ceiling, the nine skills, all body areas Okay, rank Front. Then DOS's ovl1
-    /// writes: social class Noble, XP = 100 × old level, bank gold += old ÷ 35, town Pendragon, the I score at
-    /// <c>+0x5c</c>, and the origin.
+    /// writes: social class Noble, XP = 100 × old level, bank gold += old ÷ 35, town Pendragon, the sum of
+    /// I's five runes at <c>+0x5c</c> (0 below 5), and the origin.
     /// <para>
     /// The manual's rules (<see cref="P3TransferRules"/>): level 0 for all (D3-007; DOS 1, Undead 20); DIVINE I / II become
     /// Divine Aid (D3-002, the manual's "#57 and above"; DOS none); the wand item and quest bit 2 for
@@ -126,19 +129,23 @@ public sealed partial class Phantasie3Campaign
             session.Party.BankGoldCap);
         c.CurrentTown = HomeTownId;
         p3.SocialClass = t.SocialClass;
-        p3.Phantasie1Score = from.Score;
+        // +0x5c is not I's score: the five runes @72…@80 summed, 0 below 5 (DOS ovl1 0x2eb…0x31b, Amiga 0x205a4…0x205f2).
+        var runes = from.Phantasie1.Runes.Sum();
+        p3.Phantasie1Score = runes < AllRunes ? 0 : runes;
         p3.Origin = source == GameId.P2 && from.Phantasie2?.Origin != Phantasie2Origin.Gelnor
             ? Phantasie3Origin.Ferronrah
             : Phantasie3Origin.Gelnor;
         if (source == GameId.P2)
             p3.Phantasie2Score = from.Phantasie2?.QuestScore ?? 0;
 
+        p3.FirstGameScore = from.Score; // for IV's Hall: the Japanese III hands I's score on whole (ancestry.md section 15)
         if (rules.KeepDivine && (Magic.KnowsSpell(from, SpellId.DivineI) || Magic.KnowsSpell(from, SpellId.DivineIi)))
             p3.DivineAid = true;
         if (rules.KeepWand && wand)
         {
             c.InventoryItemIds.Add(t.WandItem);
             p3.QuestBits |= 1 << t.WandQuestBit;
+            p3.TransferredWand = true;
         }
         MarkLearnableSpells(session, c);
         return c;

@@ -125,6 +125,21 @@ public static class CombatAction
     /// </summary>
     public const int CastRankTwoBase = 7000;
 
+    /// <summary>
+    /// First packed value of Phantasie III's Resurrection order, which keeps the member picked for it (record
+    /// <c>+0x66</c>, root <c>0xffd4</c>): <c>ResurrectBase + member index</c>. I's and II's Resurrection picks no member
+    /// and packs as <see cref="CastSpell"/>.
+    /// </summary>
+    public const int ResurrectBase = 8000;
+
+    /// <summary>III's Resurrection on member <paramref name="targetMemberIndex"/>.</summary>
+    public static int CastResurrection(int targetMemberIndex)
+    {
+        if (targetMemberIndex is < 0 or > 99)
+            throw new ArgumentOutOfRangeException(nameof(targetMemberIndex));
+        return ResurrectBase + targetMemberIndex;
+    }
+
     /// <summary>A non-HEALING spell cast at monster rank 2 (0-based <paramref name="rankIndex"/> 1); rank index 0 is <see cref="CastSpell"/>.</summary>
     public static int CastSpellAtRank(int spellIndex, int rankIndex)
     {
@@ -141,12 +156,12 @@ public static class CombatAction
     public static bool TryDecodeCast(int packed, out int spellIndex, out int healTargetIndex, out int rankIndex)
     {
         var ok = TryDecodeCast(packed, out spellIndex, out healTargetIndex);
-        rankIndex = ok && packed >= CastRankTwoBase ? 1 : 0;
+        rankIndex = ok && packed is >= CastRankTwoBase and < ResurrectBase ? 1 : 0;
         return ok;
     }
 
     /// <summary>
-    /// Decode a cast packed word into 0-based spell index + optional HEALING target (III's rank-2 casts too, rank dropped:
+    /// Decode a cast packed word into 0-based spell index + optional HEALING (III: Resurrection too) target (III's rank-2 casts too, rank dropped:
     /// <see cref="TryDecodeCast(int, out int, out int, out int)"/> reads it).
     /// </summary>
     public static bool TryDecodeCast(int packed, out int spellIndex, out int healTargetIndex)
@@ -156,6 +171,12 @@ public static class CombatAction
         if (packed - CastRankTwoBase is >= 4 and < SpellSlots.MaxCount)
         {
             spellIndex = packed - CastRankTwoBase;
+            return true;
+        }
+        if (packed is >= ResurrectBase and < ResurrectBase + 100)
+        {
+            spellIndex = SpellId.Resurrection;
+            healTargetIndex = packed - ResurrectBase;
             return true;
         }
         if (packed < 105)
@@ -260,6 +281,7 @@ public static class CombatOrders
                 {
                     return spellIndex <= 3
                         ? CombatAction.CastHealing(spellIndex, healTargetIndex)
+                        : SpellCaster.AsksMember(spellIndex, rules) ? CombatAction.CastResurrection(healTargetIndex)
                         : CombatAction.CastSpell(spellIndex);
                 }
                 return ParryRoll(ch, rng);

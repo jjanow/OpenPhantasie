@@ -19,6 +19,12 @@
  "_drop_gold_share": "Guild Drop Member pays the dropped character party_gold / characters (32-bit divide, the count taken before the Drop, the elemental not counted) into his bank account and takes it from the party gold: DOS ovl2 0x3c92 and Amiga 0xd448 [C] (s98). Apple II's Drop (town lines 3500-3520) moves no gold. The manual is silent (Guild: 'Drop From Party'), so not a conflict. logic-specs/town.md section 2.",
  "drop_gold_share": true,
  "original_platform": "dos",
+ "_world": "T1: the world as the shared loop asks for it (WorldFacts). home_town: Pendragon. transport_towns: Scandor's 14 (root 0x8e50, D3-035). last_ocean_region: region 0 = Scandor, the other planes have the River Styx (ovl3 0x92c, planes.md section 5).",
+ "world": {
+  "home_town": 1,
+  "transport_towns": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+  "last_ocean_region": 0
+ },
  "game": "p3",
  "party_gold_cap": 65000,
  "bank_gold_cap": 65000,

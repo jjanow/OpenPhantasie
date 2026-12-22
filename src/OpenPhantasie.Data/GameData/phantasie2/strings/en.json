@@ -112,6 +112,24 @@
     "p2.terrain_key.river_lake": "RIVER/LAKE",
     "p2.terrain_key.molten_lava": "MOLTEN LAVA",
     "p2.terrain_key.mist": "MIST",
-    "p2.terrain_key.dark_voids": "DARK VOIDS"
+    "p2.terrain_key.dark_voids": "DARK VOIDS",
+    "p2.printout.header": "{0} ...{1} {2} {3} {4}  ... {5}",
+    "p2.printout.strength": "  ...     {0,3}    AGE       {1,7}",
+    "p2.printout.intelligence": "  ... {0,3}    ...      {1,3}/{2,3}",
+    "p2.printout.dexterity": "  ...    {0,3}    ...      {1,3}/{2,3}",
+    "p2.printout.constitution": "  ... {0,3}    ...      {1,7}",
+    "p2.printout.charisma": "  ...     {0,3}    ...   {1,10}",
+    "p2.printout.luck": "  ...         {0,3}    ...     {1,7}",
+    "p2.printout.skills": "...",
+    "p2.printout.attack": "  ...  {0,3}    ... {1,3}",
+    "p2.printout.parry": "  ...   {0,3}    ...    {1,3}",
+    "p2.printout.swim": "  ...    {0,3}    ... {1,3}",
+    "p2.printout.listen": "  ...  {0,3}    ... {1,3}",
+    "p2.printout.toss": "  ...    {0,3}",
+    "p2.printout.items": "...",
+    "p2.printout.equipment": "...",
+    "p2.printout.weapon": "  ... {0,-13}... {1,-2}",
+    "p2.printout.armor": "  ... {0,-13}... {1,-2}",
+    "p2.printout.shield": "  ... {0,-13}... {1,-2}"
   }
 }

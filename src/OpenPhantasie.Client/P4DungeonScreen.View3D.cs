@@ -73,6 +73,8 @@ public sealed partial class P4DungeonScreen
                             Pic(NorthWallPicture(P4DungeonView.North(cell)), x, y);
                         if (P4DungeonView.West(cell) < P4DungeonView.NoWest)
                             Pic(WestWallPicture(P4DungeonView.West(cell)), x, y);
+                        if (Assets.Get(FloorPicture(P4DungeonView.Floor(cell))) is null) // an off-map word past a grate
+                            Box(x + FloorDx, y + FloorDy, ViewCell, ViewCell, black);
                         Pic(FloorPicture(P4DungeonView.Floor(cell)), x + FloorDx, y + FloorDy);
                         if ((cell & P4DungeonView.EastMark) != 0)
                         {

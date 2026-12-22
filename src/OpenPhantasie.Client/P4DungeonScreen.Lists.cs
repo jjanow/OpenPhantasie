@@ -176,18 +176,31 @@ public sealed partial class P4DungeonScreen
         }
         var font = FontSources.ForRole(Assets?.Pack, MysticFontRole); // P4.X font 0 (the lists' _wfinit(0))
         int Measure(string s) => font is not null ? PixelFont.Measure(s, font) : (int)Math.Ceiling(PixelFont.Measure(s) / k);
+        var ink = black;
         void Text(float x, float y, string s)
         {
             if (font is not null)
-                PixelFont.DrawScaled(batch, pixel, body + new Vector2(x * k, y * k), s, black, k, font);
+                PixelFont.DrawScaled(batch, pixel, body + new Vector2(x * k, y * k), s, ink, k, font);
             else
-                PixelFont.Draw(batch, pixel, (int)Math.Round(body.X + x * k), (int)Math.Round(body.Y + y * k), s, black);
+                PixelFont.Draw(batch, pixel, (int)Math.Round(body.X + x * k), (int)Math.Round(body.Y + y * k), s, ink);
         }
         var r = layout.Rows;
         var buttonWidth = Math.Max(r.ButtonWidth, w - r.ButtonX); // a strip widened for English keeps whole-row buttons
+        // Each row's button is a plain one (_setbtn type 64: _splist 0x2B9E8, _spelltop 0x2B7AA, _cast_47 0x2D186, the
+        // creation menus): under the pointer every pixel's colour ^ 5.
+        void Light(int y, bool button)
+        {
+            var xor = button ? BoxXorAt(body.X + r.ButtonX * k, body.Y + y * k, buttonWidth * k, r.ButtonHeight * k) : 0;
+            ink = Pal(xor, Color.Black);
+            if (xor == 0)
+                return;
+            var x0 = Math.Max(r.ButtonX, 1);
+            Box(body, x0, y, Math.Min(r.ButtonX + buttonWidth, w - 1) - x0, r.ButtonHeight, Pal(PanelBackColour ^ xor, Color.DimGray));
+        }
         void Button(int y, int choice, int index)
         {
-            var (key, line) = ListPress(choice);
+            // In the fight's spell list the digits are its pages: a click presses Return on its line.
+            (Keys key, int? line) = FightSpellListOpen ? (Keys.Enter, choice) : ListPress(choice);
             UiOverlays.Hits?.Add(new HitRegion(new Rectangle((int)(body.X + r.ButtonX * k), (int)(body.Y + y * k),
                 (int)Math.Ceiling(buttonWidth * k), (int)Math.Ceiling(r.ButtonHeight * k)),
                 new P4PanelIconTag(list.Name, index, line)) { Click = [key] });
@@ -195,10 +208,12 @@ public sealed partial class P4DungeonScreen
         for (var i = 0; i < layout.Head.Count; i++)
         {
             var h = layout.Head[i];
+            Light(h.Y, i < list.HeadChoices.Count);
             Text(h.X, h.Y, PanelText(h.Label, h.Text));
             if (i < list.HeadChoices.Count)
                 Button(h.Y, list.HeadChoices[i], -1 - i);
         }
+        ink = black;
         foreach (var c in layout.Centred)
         {
             var s = PanelText(c.Label, c.Text);
@@ -210,6 +225,7 @@ public sealed partial class P4DungeonScreen
         {
             var row = list.Rows[i];
             var y = r.YOf(i);
+            Light(y, row.Choice is not null);
             Text(r.KeyX, y, r.KeyOf(i).ToString());
             if (row.Text is { } t)
                 Text(r.TextX, y, t);

@@ -7,6 +7,9 @@ The selection rules are shipped as data in `src/OpenPhantasie.Data/GameData/phan
 > **These CGA images are drawn only by the `dos-cga` art pack** (the Amiga set is the default, `../../amiga/FORMAT.md`
 > section map graphics). The dungeon cell → glyph rule (`0x21df`) is used by every pack.
 
+Remaster: `Game1.CellMaps.cs`. F2's full screens use DOS's places, the overworld at (0, 0) and the dungeon from column 72,
+except that the dungeon starts at row 14, not 24, to stay clear of the remaster's message band.
+
 ## Screen + palette
 
 - CGA 320×200 4-colour mode, 2 bits/pixel, MSB pixel first; even rows at `B800:0000`, odd rows at `BA00:0000`

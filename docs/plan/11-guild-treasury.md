@@ -155,11 +155,12 @@ and also have a QoL value (e.g. `p1.gold-cap` `lifted`, `p1.rename-party`) stay 
 
 - **Treasury window looks:** III under AMIGA SCREENS draws it in window 9 (with a page bar); IV in the bank's grey area
   with its sunken frame. I (Amiga and DOS look), II (every look) and III without AMIGA SCREENS use the remaster's text
-  panel `[~]`. The window 9 page bar and IV's window are not seen live (short ledgers, no XEiJ-style run) `[~]`.
-- **Gold line:** the status line drops the mode word, then the trip part, when the full line is wider than its band;
-  a menu bar's free end too narrow for the trip part shows the spendable total alone `[~]`. III's DOS-look town picture
-  has no free rows (it runs to the bottom under a full-width bar), so its gold line sits on a small veil of its own at
-  the bottom-right corner, the town messages keeping left of it `[~]`. The I Amiga sheet's bank cell is left blank.
+  panel: no original has a treasury, so there is no window of theirs to copy. The window 9 page bar and IV's window are not seen live (short ledgers, no XEiJ-style run) `[~]`.
+- **Gold line:** a status line wider than its band slides in it (`UiOverlays.Slide`: it rests at the start, moves to the
+  end, rests and moves back), so no word is dropped; a menu bar's free end too narrow for the trip part slides the same
+  way. III's DOS-look town picture has no free rows (it runs to the bottom under a full-width bar), so its gold line
+  shows only beside a town message or the key help (the pointer on the bottom rows) and never covers the picture on its
+  own. The I Amiga sheet's bank cell is left blank.
   Checked on Xvfb (s175): I Amiga and DOS (wilderness, dungeon, map-only, town, Guild), II ST (incl. the terrain key,
   map-only, town), III Amiga and DOS (wilderness, dungeon, town, Guild) and the remaster's combat screen.
 - **Trips:** Transportation from town to town (section 3) sweeps the party's gold, raises the trip number and puts the
@@ -173,7 +174,6 @@ and also have a QoL value (e.g. `p1.gold-cap` `lifted`, `p1.rename-party`) stay 
   original (`logic-specs/events.md` section 4). With the treasury on, TAKEGOLD takes at most the spendable gold (purse,
   then treasury; neither goes below zero). Off: CMPGOLD 0 / TAKEGOLD 0 cut the typed amount to its low 16 bits (under
   every option), and with `p4.gold-cap` = `uncapped` (the X68000 preset) the purse wraps as the original's u32; under
-  the manual 65,000 cap it takes at most what the purse holds (DIFFERENCES-IV D4-031, user s206). Only TAKEGOLD wraps:
-  a gain after a wrap (e.g. GIVEGOLD) can take Core's long past 2^32 where the original's u32 would wrap again, so a
-  wrapped purse's later values can differ from the original's `[~]` (reachable only after an overdraw).
+  the manual 65,000 cap it takes at most what the purse holds (DIFFERENCES-IV D4-031, user s206). Gains
+  after a wrap follow the original's u32 too (s231, `logic-specs/towns.md` section 5).
 - **Not unit-tested:** the I–III Bank routing in `Game1` (checked live on Xvfb for I, II and III) and III's window 22.

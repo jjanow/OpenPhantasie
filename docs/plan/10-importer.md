@@ -288,7 +288,7 @@ game rewrites. II's pipeline already avoids this (both ST sets are played copies
 | III Amiga | `gamesave.dat` (`0x1faf0`) and the dungeon map saves `D/DNG<c>` / `D/DNP<c>` (loader `0x1f5d8` in mode 0, `0x1be22` / `0x1bdf8`); every other open is read-only, and the disk check's write into `D/PLN3` is never called `[C]` (7.9) | no | not needed: a played copy loses nothing (the reference ADF is played: saves dated 1988, every file read dated 03.09.1986) |
 | III Apple | `CHAR3`, `TWN31`–`TWN317` (town Save, `BACKUP`), `DNGSAV` / `DNGCHK` / `PIC` (`DNGOUT3`) `[C]` (every `& STORE` of both sides) | no (`TF3` is read for towns) | v3.0's unplayed factory files give the pristine sha1s (`mutable_files`); the [cr] sides are played (`CHAR3`, `TWN31`, `TWN317`): the import is the same and the note says so |
 | III DOS | only the dungeon map saves `DNP<c>` / `DNG<c>` (ovl4 `0x90a` / `0x93a`, root `0x7bff` in write mode) and `gamesave.dat` (armory stock); `DNGS.DAT` / `PLNS.DAT` are read in read mode, `WORLD.DAT` / `CREATURE.DAT` / `INITARMS.DAT` opened read-only by the start-up loader (root `0x7e08`) `[C]` | `DNGS.DAT`, `WORLD.DAT`, `PLNS.DAT`, `INITARMS.DAT`, `SCROLLS.DAT` | not needed: a played copy loses nothing |
-| IV X68000 | saves go to disk 2 (`FORMAT.md`), which also holds `DATM`, `MOUT`, `IND*.PDT`; whether those are rewritten is `[?]` | yes | hash per file, not per image |
+| IV X68000 | saves go to disk 2 (`FORMAT.md`), which also holds `DATM`, `MOUT`, `IND*.PDT`; the game never rewrites those `[C]` (`FORMAT.md` 6.1 "What the program writes") | yes | not needed: play changes only the six save files; hash per file, not per image |
 
 ---
 

@@ -45,15 +45,16 @@ public static class GuildHall
             return false;
         }
 
-        if (party.Members.Count >= Party.MaxMembers)
-        {
-            error = GameText.S("core.guild.party_is_full");
-            return false;
-        }
-
+        // III (ovl2 0x3a0a) tests this before the six; I and II list no party member.
         if (party.Members.Contains(member))
         {
             error = GameText.S("core.guild.already_in_party");
+            return false;
+        }
+
+        if (party.Members.Count >= Party.MaxMembers)
+        {
+            error = GameText.S("core.guild.party_is_full");
             return false;
         }
 

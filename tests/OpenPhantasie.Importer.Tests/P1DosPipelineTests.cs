@@ -33,6 +33,7 @@ public class P1DosPipelineTests
     [
         "dungeons.json", "elementals.json", "item-descriptions.json", "items.json", "messages.json", "monsters.json",
         "names.json", "overworld.json", "scrolls.json", "spells.json", "towns.json",
+        "graphics/fonts/dos-font-8x8.json",
     ];
 
     public static readonly TheoryData<string> Tables = new(TableFiles);

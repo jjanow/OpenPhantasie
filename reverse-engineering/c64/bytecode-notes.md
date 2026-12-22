@@ -5,7 +5,7 @@ Extract: `python3 tools/scripts/extract_c64_d64.py` → `extracted/side_{a,b}/` 
 BASIC ROM, loaded at `$A000`). PRINT/DEF FN/SYS lines stay as plain tokenized BASIC (readable with `strings`).
 
 Opcodes decoded so far (RPN, operands pushed first) `[~]` = inferred from patterns:
-- `80..8f` small int 0..15 · `89 nn` byte const · `8d lo hi` word · `88 xx×5` float
+- `80..8f` small int 0..15 · `89 nn` byte const · `8d hi lo` word (signed; s231: `8d ff e7` = −25) · `88 xx×5` float
 - `90 vv` / `94 hh ll` push var · `d0 vv` / `d4 hh ll` store var
 - `b4 hh ll` call DEF FN (arg on stack) · `b8 nn` builtin `0xb4+nn` (00 SGN, 01 INT, 07 RND, 0e PEEK)
 - `01` + · `02` − · `03` × · `04` / `[~]` · `06` AND · `07` OR · `50` POKE (addr, value)

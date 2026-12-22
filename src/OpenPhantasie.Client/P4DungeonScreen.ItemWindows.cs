@@ -30,9 +30,17 @@ public sealed partial class P4DungeonScreen
         int? marked = null;
         if (MenuOpen && M!.Prompt == P4MenuPrompt.Pick && M.IconMenu is "_setuse" or "_setident" or "_trade")
             (key, choices, marked) = (M.IconMenu, M.Choices, M.Marked);
+        else if (MenuOpen && M!.Prompt == P4MenuPrompt.Wait && M.Appraised is { } appraised)
+        {
+            // _ident_mi's text goes over the item window (window 33); the list stays.
+            (key, marked) = ("_setident", M.Marked);
+            choices = [.. appraised.Items.Select(i => new P4Choice("", i != 0, i))];
+        }
         else if (!MenuOpen && Game.Place == P4Place.Town && W.Prompt == P4TownPrompt.Pick
                  && W.IconMenu is "_armory" or "_trade" or "_distribute")
             (key, choices, marked) = (W.IconMenu, W.Choices, W.Marked);
+        else if (!MenuOpen && Game.Place == P4Place.Town && W.Prompt == P4TownPrompt.Wait && W.ShareOutDone)
+            key = "_distribute"; // _distribute's _spc_wait comes before its _wclose
         if (key is null || Extras.Titled?.ContainsKey(key) != true)
             return null;
         var members = Game.Party.Members;
@@ -59,7 +67,7 @@ public sealed partial class P4DungeonScreen
                 break;
             }
             case "_distribute":
-                foreach (var (item, i) in new[] { W.HeldItem }.Concat(W.Queue).Take(DistributeRows).Select((x, i) => (x, i)))
+                foreach (var (item, i) in new[] { W.HeldItem }.Concat(W.Queue).Where(x => x != 0).Take(DistributeRows).Select((x, i) => (x, i)))
                     rows.Add(new(item, null, s.Items.Name(item), item is >= 1 and <= 84 ? PaddedAmount(Points(item), 3) : null,
                         null, Users(item), Lit: i == 0));
                 break;
@@ -151,6 +159,7 @@ public sealed partial class P4DungeonScreen
             DrawSunken(batch, pixel, origin, f, k);
         Box(layout.Line.X, layout.Line.Y, layout.Line.Width, layout.Line.Height, Pal(layout.LineColour, Color.Black));
         var r = layout.Rows;
+        (int Top, int Bottom, int Xor)? lit = null;
         for (var i = 0; i < rows.Count && i < r.Count; i++)
         {
             var row = rows[i];
@@ -165,15 +174,60 @@ public sealed partial class P4DungeonScreen
                     SpriteEffects.None, 0f);
             if (row.Letter is not null) // _setbtn over the row: a click presses the remaster's key for that choice
             {
+                if (BoxXorAt(rect.X, rect.Y, rect.Width, rect.Height) is not 0 and var over)
+                {
+                    lit = (y, y + r.Step, over); // a plain button (type 64): every pixel of the row ^ 5 under the pointer
+                    Box(16, y, titled.Window.Width - 32, r.Step, Pal(windows.BackColour ^ over, Color.DarkGray));
+                    if (row.Item != 0 && ItemIconName(row.Item) is { } litName && Assets!.Get(litName) is { } litIcon)
+                        batch.Draw(LitIcon(litIcon, over), origin + new Vector2(r.IconX * k, y * k), null, Color.White, 0f,
+                            Vector2.Zero, k, SpriteEffects.None, 0f);
+                }
                 var (press, line) = ListPress(i);
                 UiOverlays.Hits?.Add(new HitRegion(rect, new P4PanelIconTag("_itemrow", i, line)) { Click = [press] });
             }
         }
         foreach (var (x, y, t, colour) in ItemWindowText(windows, layout, rows, member, message, s => PanelText(s.Label, s.Text),
                      t => PackWidth(t, k)))
-            PackText(batch, pixel, origin + new Vector2(x * k, y * k), t, Pal(colour, Color.Black), k);
-        if (layout.Equipment is { } eq && !MenuOpen && W.IconMenu == "_distribute")
+            PackText(batch, pixel, origin + new Vector2(x * k, y * k), t,
+                Pal(lit is { } l && y >= l.Top && y < l.Bottom ? colour ^ l.Xor : colour, Color.Black), k);
+        if (layout.Equipment is { } eq && !MenuOpen)
             DrawEquipmentTable(batch, pixel, windows, eq, origin, k);
+        if (MenuOpen && M!.Appraised is not null)
+            DrawAppraisal(batch, pixel, origin, k, titled.Window.Width);
+    }
+
+    /// <summary>
+    /// Identify's answer (<c>_ident_mi</c> <c>0x2DBEC</c>): window 33 = <c>_wopen(33, 160, 128, 312, 32, …)</c>, black, two
+    /// 16-dot rows of white text over the item window (96 rows below its top); one line stands in the lower row (XEiJ
+    /// s231). A longer translation gets more rows downward.
+    /// </summary>
+    private void DrawAppraisal(SpriteBatch batch, Texture2D pixel, Vector2 origin, float k, int width)
+    {
+        const int top = 96, row = 16;
+        var lines = M!.Box.Where(l => l.Length > 0).SelectMany(l => WrapPack(l, width, t => PackWidth(t, k))).ToList();
+        var rows = Math.Max(2, lines.Count);
+        batch.Draw(pixel, origin + new Vector2(0, top * k), null, Pal(0, Color.Black), 0f, Vector2.Zero,
+            new Vector2(width * k, rows * row * k), SpriteEffects.None, 0f);
+        for (var i = 0; i < lines.Count; i++)
+            PackText(batch, pixel, origin + new Vector2(0, (top + (rows - lines.Count + i) * row) * k), lines[i], Pal(15, Color.White), k);
+    }
+
+    /// <summary>Words of <paramref name="text"/> in lines no wider than <paramref name="width"/>.</summary>
+    private static IEnumerable<string> WrapPack(string text, int width, Func<string, int> measure)
+    {
+        var line = "";
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && measure(next) > width)
+            {
+                yield return line;
+                next = word;
+            }
+            line = next;
+        }
+        if (line.Length > 0)
+            yield return line;
     }
 
     // --- Share out's equipment table (_init_eq / _disp_eq) -----------------------------------------------------------------
@@ -213,8 +267,8 @@ public sealed partial class P4DungeonScreen
     /// <summary>
     /// The value columns' x (pack pixels): the original's (184 + 24 · i) while every header fits its 24-pixel step; when a
     /// translated header is wider (English "Wpn", "Arm" … run into each other at 24), the step grows to the widest header +
-    /// 2 and the columns move left just enough to end inside the window (<paramref name="right"/>), never into the class
-    /// column `[~]`.
+    /// 2 and the columns move left just enough to end inside the window (<paramref name="right"/>); the class column makes
+    /// room (<see cref="EquipmentClassX"/>).
     /// </summary>
     public static List<(string Slot, int X)> EquipmentColumns(EquipmentTable eq, int widestHeader, int right)
     {
@@ -226,8 +280,19 @@ public sealed partial class P4DungeonScreen
         if (widestHeader + 2 <= step)
             return [.. xs];
         step = widestHeader + 2;
-        var start = Math.Max(eq.ClassX + eq.ClassWidth + 4, Math.Min(xs[0].X, right - step * xs.Count));
+        var start = Math.Min(xs[0].X, right - step * xs.Count);
         return [.. xs.Select((v, i) => (v.Slot, start + step * i))];
+    }
+
+    /// <summary>
+    /// The class column's x: the original's, or left of it by just what the first value column at
+    /// <paramref name="firstValueX"/> needs to stay 4 pixels clear of the class names and their header
+    /// (<paramref name="width"/>, the widest of them).
+    /// </summary>
+    public static int EquipmentClassX(EquipmentTable eq, int firstValueX, int width)
+    {
+        ArgumentNullException.ThrowIfNull(eq);
+        return Math.Min(eq.ClassX, firstValueX - 4 - Math.Max(eq.ClassWidth, width));
     }
 
     /// <summary>
@@ -245,8 +310,14 @@ public sealed partial class P4DungeonScreen
         ArgumentNullException.ThrowIfNull(width);
         var columns = EquipmentColumns(eq, ValueHeaderWidth(eq, text, width), right);
         // A value header's x is its column's (the pack's header x = the column's original x).
+        var classHeader = eq.Headers.FirstOrDefault(h => h.X == eq.ClassX);
+        // The names' own widths count too: ClassCut stops at the letter that passes the limit.
+        var classWidth = rows.Select(r => width(ClassCut(r.Class, eq.ClassWidth, width)))
+            .Append(classHeader is null ? 0 : width(text(classHeader))).Max();
+        var classX = EquipmentClassX(eq, columns.Count > 0 ? columns[0].X : int.MaxValue, classWidth);
         int HeaderX(TrainingHallSegment h) =>
-            eq.Values.Select((v, i) => (v, i)).Where(p => p.v.X == h.X).Select(p => (int?)columns[p.i].X).FirstOrDefault()
+            h.X == eq.ClassX ? classX
+            : eq.Values.Select((v, i) => (v, i)).Where(p => p.v.X == h.X).Select(p => (int?)columns[p.i].X).FirstOrDefault()
             ?? h.X ?? 0;
         int? litX = litSlot is null ? null : columns.Where(v => v.Slot == litSlot).Select(v => (int?)v.X).FirstOrDefault();
         var list = eq.Headers.Select(h => (HeaderX(h), h.Y ?? eq.HeaderY, text(h),
@@ -257,7 +328,7 @@ public sealed partial class P4DungeonScreen
             var r = rows[m];
             list.Add((eq.NumberX, y, (m + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), eq.NumberColour));
             list.Add((eq.NameX, y, r.Name, ink));
-            list.Add((eq.ClassX, y, ClassCut(r.Class, eq.ClassWidth, width), ink));
+            list.Add((classX, y, ClassCut(r.Class, eq.ClassWidth, width), ink));
             foreach (var (slot, x) in columns)
                 list.Add((x, y, PaddedAmount(r.Values.GetValueOrDefault(slot), eq.ValueDigits), ink));
         }
@@ -274,19 +345,17 @@ public sealed partial class P4DungeonScreen
         return eq.Headers.Where(h => h.X is int x && xs.Contains(x)).Select(h => width(text(h))).DefaultIfEmpty(0).Max();
     }
 
-    /// <summary>The party's equipment rows now: <c>_equip</c>'s best usable item per slot and its points (D4-018).</summary>
+    /// <summary>The party's equipment rows: the values the last <c>_equip</c> left in the record (<see cref="P4Member.Worn"/>).</summary>
     private List<EquipmentRow> EquipmentRows()
     {
         var s = Game.Services!;
         var rows = new List<EquipmentRow>();
         foreach (var m in Game.Party.Members)
         {
-            var best = P4Equipment.Best(Game.Options, Game.Tables.Towns, s.Items, m);
-            int Value(int id) => id == 0 ? 0 : P4Town.ItemPoints(Game.Options, Game.Tables.Towns, id, s.Items[id]?.Points ?? 0);
             rows.Add(new(m.Name, P4Names.At(s.Names.Classes, m.Class), new Dictionary<string, int>
             {
-                ["weapon"] = Value(best.Weapon), ["armour"] = Value(best.Armour), ["shield"] = Value(best.Shield),
-                ["bow"] = Value(best.Bow), ["thrown"] = Value(best.Thrown),
+                ["weapon"] = m.Worn.WeaponValue, ["armour"] = m.Worn.ArmourValue, ["shield"] = m.Worn.ShieldValue,
+                ["bow"] = m.Worn.BowValue, ["thrown"] = m.Worn.ThrownValue,
             }));
         }
         return rows;
@@ -312,9 +381,22 @@ public sealed partial class P4DungeonScreen
                 eq.KindBoxHeight, Pal(windows.BackColour ^ eq.KindBoxXor, Color.DarkGray));
         Box(eq.Line.X, eq.Line.Y, eq.Line.Width, eq.Line.Height, Pal(eq.LineColour, Color.Black));
         var rows = EquipmentRows();
+        // A member's row is a plain button (type 64): under the pointer every pixel's colour ^ 5 (XEiJ s231: a brown row).
+        (int Y, int Xor)? lit = null;
+        if (W.Prompt == P4TownPrompt.Pick)
+            for (var m = 0; m < rows.Count && m < W.Choices.Count; m++)
+            {
+                var y = eq.RowY + eq.RowStep * m;
+                if (!W.Choices[m].Enabled || BoxXorAt(origin.X + eq.Button.X * k, origin.Y + y * k, eq.Button.Width * k,
+                        eq.Button.Height * k) is not (not 0 and var xor))
+                    continue;
+                lit = (y, xor);
+                Box(eq.Button.X, y, eq.Button.Width, eq.Button.Height, Pal(windows.BackColour ^ xor, Color.DarkGray));
+            }
         foreach (var (x, y, t, colour) in EquipmentText(eq, ink, rows, litSlot, s => PanelText(s.Label, s.Text),
                      t => PackWidth(t, k)))
-            PackText(batch, pixel, origin + new Vector2(x * k, y * k), t, Pal(colour, Color.Black), k);
+            PackText(batch, pixel, origin + new Vector2(x * k, y * k), t,
+                Pal(lit is { } l && l.Y == y ? colour ^ l.Xor : colour, Color.Black), k);
         if (W.Prompt != P4TownPrompt.Pick)
             return;
         for (var m = 0; m < rows.Count && m < W.Choices.Count; m++)

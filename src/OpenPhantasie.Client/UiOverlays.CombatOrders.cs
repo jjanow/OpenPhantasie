@@ -275,6 +275,7 @@ public static partial class UiOverlays
         var grow = Math.Max(0, rowY + 8 * report.Rows.Count + 2 - okAt.Y);
         DrawWindowFrame(batch, pixel, assets.PaletteColour(palette, 0) ?? DosBlack, C(w.Frame[0]), C(w.Frame[1]),
             w.Box[0], w.Box[1], w.Box[2], w.Box[3] + grow);
+        using var font = PixelFont.With(FontSources.Named(w.Font, w.FontFile)); // 0x854 prints in the screen font
         PixelFont.Draw(batch, pixel, w.Text[0].X, w.Text[0].Y, P3DamageReport.Title, C(w.Colours[0]));
         for (var i = 0; i < report.Rows.Count; i++)
         {
@@ -287,7 +288,9 @@ public static partial class UiOverlays
                 P3DamageOutcome.AlreadyDead => w.Colours[3],
                 _ => w.Colours[1],
             };
-            PixelFont.Draw(batch, pixel, lineX, y, row.Text(report.Kind), C(ink));
+            var text = row.Text(report.Kind);
+            PixelFont.Draw(batch, pixel, ReportLineX(nameX, lineX, w.Box[2], PixelFont.Measure(row.Name), PixelFont.Measure(text)), y,
+                text, C(ink));
         }
         var area = new Rectangle(okAt.X, okAt.Y + grow, layout.ButtonWidth, layout.ButtonHeight);
         var picture = held is { } p && area.Contains(p)
@@ -298,6 +301,13 @@ public static partial class UiOverlays
         Hits?.Add(new HitRegion(area) { Click = [Keys.O] });
         return true;
     }
+
+    /// <summary>
+    /// Where a Damage Report line starts: the Amiga's column 10 for its seven-letter names; past a longer one (the remaster
+    /// takes nine letters) a cell after it, or as far as the line still ends inside the frame.
+    /// </summary>
+    public static int ReportLineX(int nameX, int lineX, int boxRight, int nameWidth, int textWidth) =>
+        Math.Max(lineX, Math.Min(nameX + nameWidth + 8, boxRight - textWidth));
 
     /// <summary>
     /// s162: <paramref name="colour"/>, a colour of the pack's palette <paramref name="from"/>, as the same index shows in
@@ -369,8 +379,9 @@ public static partial class UiOverlays
         DrawWindowFrame(batch, pixel, layout, w.Box[0], w.Box[1], w.Box[2], w.Box[3]);
         var normal = VirtualScreen.ParseColor(layout.ListColours[0]);
         var bright = VirtualScreen.ParseColor(layout.ListColours[1]);
-        PixelFont.Draw(batch, pixel, w.Text[0].X, w.Text[0].Y, UiText.S("p3combat.heal_question"), bright);
-        var members = session.Party.Members;
+        PixelFont.Draw(batch, pixel, w.Text[0].X, w.Text[0].Y,
+            presenter.AsksResurrectionTarget ? UiText.S("p3combat.cast_upon_question") : UiText.S("p3combat.heal_question"), bright);
+        var members = presenter.HealTargets(session);
         for (var i = 0; i < members.Count; i++)
         {
             var m = members[i];

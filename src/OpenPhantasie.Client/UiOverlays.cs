@@ -51,7 +51,7 @@ public static partial class UiOverlays
         HLine(batch, pixel, 0, 166, 320, PanelEdge);
 
         if (statusLine is not null)
-            PixelFont.Draw(batch, pixel, 4, 3, StatusText(session, settings, statusLine), TitleGold);
+            PixelFont.Draw(batch, pixel, 4, 3, Slide(StatusText(session, settings, statusLine), StatusWidth, Seconds), TitleGold);
         else if (TreasuryGoldLine(session) is { } goldLine)
             // P3 QoL (11-guild-treasury.md section 5): without the status line (STATUS LINES off, the town's list screens,
             // the Guild) the Guild treasury's gold line takes the band's empty row.
@@ -102,22 +102,28 @@ public static partial class UiOverlays
     /// </summary>
     /// <param name="gold">P3 QoL: the Guild treasury's gold line, right-aligned on the band's first row; the message then
     /// keeps to the columns left of it.</param>
-    public static void DrawMapHud(SpriteBatch batch, Texture2D pixel, string message, string? gold = null, string? help = null)
+    /// <param name="overMap">The map fills the whole screen (I DOS): no band while there is nothing to say.</param>
+    /// <param name="atBottom">With <paramref name="overMap"/>: the band on the bottom rows.</param>
+    public static void DrawMapHud(SpriteBatch batch, Texture2D pixel, string message, string? gold = null, string? help = null,
+        bool overMap = false, bool atBottom = false)
     {
         var shownHelp = PadWording.Help(help ?? ""); // the pad's wording while the pad is the input
         var helpTokens = ReferenceEquals(shownHelp, help ?? ""); // a pad word ("A") is no key to click
         var lines = MapHudLines(message, gold, shownHelp);
-        var height = Math.Max(1, lines.Count) * PixelFont.LineHeight + 4;
-        Fill(batch, pixel, new Rectangle(0, 0, 320, Math.Max(14, height)), new Color(6, 8, 14));
+        if (overMap && gold is null && lines.All(l => l.Text.Length == 0))
+            return;
+        var height = Math.Max(14, Math.Max(1, lines.Count) * PixelFont.LineHeight + 4);
+        var top = atBottom ? ScreenBottom - height : 0;
+        Fill(batch, pixel, new Rectangle(0, top, 320, height), new Color(6, 8, 14));
         for (var i = 0; i < lines.Count; i++)
         {
-            var y = 3 + i * PixelFont.LineHeight;
+            var y = top + 3 + i * PixelFont.LineHeight;
             PixelFont.Draw(batch, pixel, 4, y, lines[i].Text, lines[i].Help ? DimText : BodyText);
             if (lines[i].Help && helpTokens)
                 HitTokens(lines[i].Text, 4, y, commandList: true, maxChars: 52);
         }
         if (gold is not null)
-            PixelFont.Draw(batch, pixel, 316 - PixelFont.Measure(gold), 3, gold, TitleGold);
+            PixelFont.Draw(batch, pixel, 316 - PixelFont.Measure(gold), top + 3, gold, TitleGold);
     }
 
     /// <summary>
@@ -146,8 +152,7 @@ public static partial class UiOverlays
     /// <summary>
     /// The top status line: mode, gold, party, then <paramref name="statusLine"/> (region / position) or, when it is empty,
     /// the scale. Under the Guild treasury (P3 QoL, <c>11-guild-treasury.md</c> section 5) the gold is
-    /// <see cref="TreasuryGoldLine"/>; when that line is wider than the band it leaves out the mode word (the position
-    /// names it), then the trip part.
+    /// <see cref="TreasuryGoldLine"/>. A line wider than the band slides in it (<see cref="Slide"/>); nothing is left out.
     /// </summary>
     public static string StatusText(GameSession session, ClientSettings settings, string statusLine)
     {
@@ -158,16 +163,34 @@ public static partial class UiOverlays
             return statusLine.Length > 0
                 ? UiText.F("ui.x_gold_x_party_x_x", mode, session.Party.GoldCarried, alive, count, statusLine)
                 : UiText.F("ui.x_gold_x_party_x_x_2", mode, session.Party.GoldCarried, alive, count, settings.IntegerScale);
-        string Line(string gold, bool withMode) => (statusLine.Length > 0, withMode) switch
-        {
-            (true, true) => UiText.F("ui.x_x_party_x_x", mode, gold, alive, count, statusLine),
-            (true, false) => UiText.F("ui.x_party_x_x", gold, alive, count, statusLine),
-            (false, true) => UiText.F("ui.x_x_party_x_scale_x", mode, gold, alive, count, settings.IntegerScale),
-            _ => UiText.F("ui.x_party_x_scale_x", gold, alive, count, settings.IntegerScale),
-        };
-        var plain = TreasuryReport.GoldLine(session.SpendableGold, 0);
-        string[] tries = [Line(full, true), Line(full, false), Line(plain, true), Line(plain, false)];
-        return tries.FirstOrDefault(t => PixelFont.Measure(t) <= StatusWidth) ?? tries[^1];
+        return statusLine.Length > 0
+            ? UiText.F("ui.x_x_party_x_x", mode, full, alive, count, statusLine)
+            : UiText.F("ui.x_x_party_x_scale_x", mode, full, alive, count, settings.IntegerScale);
+    }
+
+    /// <summary>The frame's time in seconds (set by the shell before it draws), for <see cref="Slide"/>.</summary>
+    public static double Seconds { get; set; }
+
+    private const double SlideHold = 2, SlideCharsPerSecond = 6;
+
+    /// <summary>
+    /// The part of <paramref name="text"/> a room <paramref name="width"/> pixels wide shows at <paramref name="seconds"/>: the
+    /// whole text when it fits; else a window that rests at the start, moves a letter at a time to the end, rests there and
+    /// moves back, so every letter is seen.
+    /// </summary>
+    public static string Slide(string text, int width, double seconds)
+    {
+        if (PixelFont.Measure(text) <= width)
+            return text;
+        var columns = Math.Max(1, PixelFont.FitLength(text, width).Length);
+        var hidden = text.Length - columns;
+        var move = hidden / SlideCharsPerSecond;
+        var t = seconds % (2 * (SlideHold + move));
+        var at = t < SlideHold ? 0
+            : t < SlideHold + move ? (t - SlideHold) * SlideCharsPerSecond
+            : t < 2 * SlideHold + move ? hidden
+            : hidden - (t - 2 * SlideHold - move) * SlideCharsPerSecond;
+        return text.Substring(Math.Clamp((int)at, 0, hidden), columns);
     }
 
     /// <summary>
@@ -179,8 +202,8 @@ public static partial class UiOverlays
         : null;
 
     /// <summary>
-    /// The gold line for a room <paramref name="room"/> pixels wide (remaster font): the whole line, or without the trip
-    /// part when that is too wide; null when the treasury is off or even the short line does not fit.
+    /// The gold line for a room <paramref name="room"/> pixels wide (remaster font): the whole line, sliding in the room
+    /// (<see cref="Slide"/>) when it is wider; null when the treasury is off or not even the spendable total fits.
     /// </summary>
     public static string? TreasuryGoldFitting(GameSession session, int room)
     {
@@ -189,7 +212,7 @@ public static partial class UiOverlays
         if (PixelFont.Measure(full) <= room)
             return full;
         var plain = TreasuryReport.GoldLine(session.SpendableGold, 0);
-        return PixelFont.Measure(plain) <= room ? plain : null;
+        return PixelFont.Measure(plain) <= room ? Slide(full, room, Seconds) : null;
     }
 
     /// <summary>
@@ -252,6 +275,18 @@ public static partial class UiOverlays
     /// (s99: an eight-letter name fits whole; the maps end by x 160).
     /// </summary>
     public static readonly Rectangle FieldPartyArea = new(162, ContentTop + 2, 156, 2 * PartyStripLayout.CardHeight + PartyStripLayout.CardGap);
+
+    /// <summary>
+    /// The cards' area beside a map that ends at x <paramref name="mapRight"/>: <see cref="FieldPartyArea"/>, or the rest of
+    /// the screen beside III's whole 24-column dungeon (the Amiga's x 0–191, <c>0x1e47a</c>). There three cards to a row
+    /// share their edges (43 pixels, seven letters between them; longer names on two lines), the portraits full size.
+    /// </summary>
+    public static Rectangle FieldPartyAreaBeside(int mapRight) =>
+        mapRight < FieldPartyArea.X ? FieldPartyArea
+        : new Rectangle(mapRight + 1, ContentTop, VirtualScreenWidth - mapRight - 1,
+            ContentBottom - ContentTop - FieldCommands.Length * PartyStripLayout.TightLine - 1);
+
+    private const int VirtualScreenWidth = 320;
 
     /// <summary>
     /// The sidebar's cards when they do not all fit (a summoned elemental's 32×48 portrait, nine-letter names): the wheel, the
@@ -321,33 +356,73 @@ public static partial class UiOverlays
     /// <summary>Top of the command list, under <see cref="FieldPartyArea"/>.</summary>
     public static int FieldCommandsTop => FieldPartyArea.Bottom + 2;
 
+    /// <summary>The command rows; without T)IME LAG's row, a blank one takes its room while the terrain key scrolls, so
+    /// both boxes' keys find a free row end (<see cref="SidebarScrollKeys"/>).</summary>
+    public static string[] FieldRows(GameMode mode, bool timeLagCommand, bool keyScrolls)
+    {
+        var commands = FieldCommandsFor(mode, timeLagCommand);
+        return keyScrolls && commands.Length < FieldCommands.Length ? [.. commands, ""] : commands;
+    }
+
+    /// <summary>
+    /// The sidebar's scroll keys (<see cref="SidebarScroll"/>) named at the free end of a command row, only while a box
+    /// there has more than it shows: the party cards' on the last row (<paramref name="fromLast"/> 0), II's terrain key's on
+    /// the row above. Null otherwise, and when <paramref name="row"/> leaves no room for it.
+    /// </summary>
+    public static string? SidebarScrollKeys(int fromLast, bool party, bool key, string row, int? width = null)
+    {
+        var text = (fromLast, party, key) switch
+        {
+            (0, true, _) => PadWording.S("ui.sidebar_scroll_party"),
+            (1, _, true) => PadWording.S("ui.sidebar_scroll_key"),
+            _ => null,
+        };
+        bool Fits(string t) => PixelFont.Measure(row) + PixelFont.Measure(t) + 8 <= (width ?? FieldPartyArea.Width);
+        if (text is null || Fits(text))
+            return text;
+        var keys = text[..Math.Max(0, text.LastIndexOf(' '))]; // the narrow sidebar: the keys without the box's name
+        return width is not null && keys.Length > 0 && Fits(keys) ? keys : null;
+    }
+
     /// <summary>
     /// D-077 (manual WILDERNESS TRAVEL): beside the map, "pictures of the party members and a list of command options".
     /// Used by the wilderness and the dungeon screen (the dungeon map replaces the wilderness map).
     /// </summary>
     public static void DrawFieldSidebar(
         SpriteBatch batch, Texture2D pixel, AssetCatalog assets, GameSession session, bool timeLagCommand = true,
-        IReadOnlyList<TerrainKeyEntry>? terrainKey = null)
+        IReadOnlyList<TerrainKeyEntry>? terrainKey = null, Rectangle? beside = null)
     {
+        var area = beside ?? FieldPartyArea;
+        var narrow = area.Width < FieldPartyArea.Width;
         // QoL TERRAIN KEY (II, D2-014): the key shares the room beside the map with the party; each scrolls what does not fit.
-        var (partyArea, keyArea) = terrainKey is { Count: > 0 } ? TerrainKeyLayout(assets, session) : (FieldPartyArea, Rectangle.Empty);
+        var (partyArea, keyArea) = terrainKey is { Count: > 0 } ? TerrainKeyLayout(assets, session) : (area, Rectangle.Empty);
         // III: the wilderness / dungeon roster shows each member's body-area stick figure (manual: "In the Wilderness ...
         // shown in a stick figure diagram under the character's status"; Amiga roster 0x93e0 → 0x9694), not the portrait.
-        DrawPartyStrip(batch, pixel, assets, session, partyArea, maxCardWidth: 52, bodyFigures: true, gap: 1,
-            scroll: FieldPartyScroll);
+        DrawPartyStrip(batch, pixel, assets, session, partyArea, maxCardWidth: 52, bodyFigures: true, gap: narrow ? -1 : 1,
+            scroll: FieldPartyScroll, tight: narrow);
         if (terrainKey is { Count: > 0 })
             DrawTerrainKey(batch, pixel, assets, terrainKey, keyArea);
         else
             TerrainKeyScroll.Set(0, 1); // no key shown: its scroll keys (SidebarScroll) move nothing
-        var commands = FieldCommandsFor(session.Mode, timeLagCommand);
+        var commands = FieldRows(session.Mode, timeLagCommand, TerrainKeyScroll.CanScroll);
+        var pitch = PartyStripLayout.LinePitch(narrow);
+        var top = narrow ? area.Bottom + 1 : FieldCommandsTop;
         for (var i = 0; i < commands.Length; i++)
         {
             // s193 (pad fix E30): the move row names the D-pad and RT + A (the letters' command list) while the pad is the
             // input; a pad word is no key to click
             var shown = PadWording.Help(commands[i]);
-            PixelFont.Draw(batch, pixel, FieldPartyArea.X + 6, FieldCommandsTop + i * PixelFont.LineHeight, shown, BodyText);
+            var x = area.X + (narrow ? 1 : 6);
+            if (narrow && !ReferenceEquals(shown, commands[i]) && x + PixelFont.Measure(shown) > area.Right)
+                shown = UiText.S("ui.field_pad_narrow"); // the pad's move row, short enough for the narrow sidebar
+            PixelFont.Draw(batch, pixel, x, top + i * pitch, shown, BodyText);
+            // The free end of the last two rows names the sidebar's scroll keys while a box there scrolls.
+            if (SidebarScrollKeys(commands.Length - 1 - i, FieldPartyScroll.CanScroll, TerrainKeyScroll.CanScroll, shown,
+                    narrow ? area.Width : null) is { } scrollKeys)
+                PixelFont.Draw(batch, pixel, area.Right - PixelFont.Measure(scrollKeys), top + i * pitch,
+                    scrollKeys, DimText);
             if (ReferenceEquals(shown, commands[i]))
-                HitTokens(commands[i], FieldPartyArea.X + 6, FieldCommandsTop + i * PixelFont.LineHeight, commandList: false);
+                HitTokens(commands[i], x, top + i * pitch, commandList: false);
         }
     }
 
@@ -374,12 +449,13 @@ public static partial class UiOverlays
         int gap = PartyStripLayout.CardGap,
         ScrollBox? scroll = null,
         Action<Character, Rectangle>? overPortrait = null,
-        Func<Character, Texture2D?>? portraitFor = null)
+        Func<Character, Texture2D?>? portraitFor = null,
+        bool tight = false)
     {
         var party = session.Party.Members;
-        var (layout, members, portraitHeight, _) = PlanPartyStrip(assets, session, area, maxCardWidth, shown, evenRow, bodyFigures, gap);
+        var (layout, members, portraitHeight, _) = PlanPartyStrip(assets, session, area, maxCardWidth, shown, evenRow, bodyFigures, gap, tight);
         if (scroll is not null)
-            layout = ScrollCards(batch, pixel, assets, session, area, maxCardWidth, shown, bodyFigures, gap, scroll, layout);
+            layout = ScrollCards(batch, pixel, assets, session, area, maxCardWidth, shown, bodyFigures, gap, scroll, layout, tight);
         for (var i = 0; i < layout.Cards.Count; i++)
         {
             if (layout.Cards[i].IsEmpty)
@@ -405,7 +481,7 @@ public static partial class UiOverlays
             var portrait = portraitFor?.Invoke(ch) // II's pose on the row (s156)
                            ?? (elemental ? assets.PortraitElemental : assets.GetPortraitIdle(ch));
             var px = r.X + (r.Width - PartyStripLayout.PortraitSize) / 2;
-            var portraitRect = new Rectangle(px, r.Y + 2, PartyStripLayout.PortraitSize, portraitHeight);
+            var portraitRect = new Rectangle(px, r.Y + PartyStripLayout.Margin(tight), PartyStripLayout.PortraitSize, portraitHeight);
             // II: a member dying this round: 0x18a02 first clears the portrait's rectangle (0x19b28, pen 0), then the mark
             // (s163, seen live: the remaster had drawn the mark over the portrait).
             var marked = deathMark is not null && deathMark(ch) && assets.PortraitDeathMark is not null;
@@ -423,17 +499,17 @@ public static partial class UiOverlays
             overPortrait?.Invoke(ch, portraitRect);
 
             // The whole name, on a second line when the card is too narrow for it (s99); the HP under the last line.
-            var nameTop = PartyStripLayout.NameTop(r, portraitHeight);
-            foreach (var name in PartyStripLayout.NameLines(ch.Name, r.Width))
+            var nameTop = PartyStripLayout.NameTop(r, portraitHeight, tight);
+            foreach (var name in PartyStripLayout.NameLines(ch.Name, r.Width, tight))
             {
-                PixelFont.Draw(batch, pixel, r.X + Math.Max(2, (r.Width - PixelFont.Measure(name)) / 2), nameTop, name,
+                PixelFont.Draw(batch, pixel, r.X + Math.Max(PartyStripLayout.Margin(tight), (r.Width - PixelFont.Measure(name)) / 2), nameTop, name,
                     Color.White);
-                nameTop += PixelFont.LineHeight;
+                nameTop += PartyStripLayout.LinePitch(tight);
             }
-            foreach (var part in PartyStripLayout.HpLines(hp, r.Width))
+            foreach (var part in PartyStripLayout.HpLines(hp, r.Width, tight))
             {
-                PixelFont.Draw(batch, pixel, r.X + Math.Max(2, (r.Width - PixelFont.Measure(part)) / 2), nameTop, part, hpColor);
-                nameTop += PixelFont.LineHeight;
+                PixelFont.Draw(batch, pixel, r.X + Math.Max(PartyStripLayout.Margin(tight), (r.Width - PixelFont.Measure(part)) / 2), nameTop, part, hpColor);
+                nameTop += PartyStripLayout.LinePitch(tight);
             }
         }
     }
@@ -451,7 +527,7 @@ public static partial class UiOverlays
     /// </summary>
     public static PartyStripPlan PlanPartyStrip(AssetCatalog assets, GameSession session, Rectangle area,
         int maxCardWidth = 56, Func<Character, bool>? shown = null, bool evenRow = false, bool bodyFigures = false,
-        int gap = PartyStripLayout.CardGap)
+        int gap = PartyStripLayout.CardGap, bool tight = false)
     {
         var members = shown is null ? session.Party.Members.ToList() : session.Party.Members.Where(shown).ToList();
         var portraitHeight = StripPortraitHeight(assets, session, members, bodyFigures);
@@ -459,11 +535,11 @@ public static partial class UiOverlays
         var hps = members.Select(m => $"{m.HpCur}/{m.HpMax}").ToList();
         PartyCardLayout Lay(int lines) => evenRow
             ? PartyStripLayout.ComputeEvenRow(members.Count, area, maxCardWidth, portraitHeight, lines)
-            : PartyStripLayout.Compute(members.Count, area, maxCardWidth, portraitHeight, lines, gap);
+            : PartyStripLayout.Compute(members.Count, area, maxCardWidth, portraitHeight, lines, gap, tight);
         var nameLines = 1;
         var layout = Lay(nameLines);
-        for (var needed = PartyStripLayout.NameLinesNeeded(layout, names, hps); needed > nameLines;
-             needed = PartyStripLayout.NameLinesNeeded(layout, names, hps))
+        for (var needed = PartyStripLayout.NameLinesNeeded(layout, names, hps, tight); needed > nameLines;
+             needed = PartyStripLayout.NameLinesNeeded(layout, names, hps, tight))
             layout = Lay(nameLines = needed);
         return new PartyStripPlan(layout, members, portraitHeight, nameLines);
     }
@@ -475,7 +551,7 @@ public static partial class UiOverlays
     /// </summary>
     private static PartyCardLayout ScrollCards(SpriteBatch batch, Texture2D pixel, AssetCatalog assets, GameSession session,
         Rectangle area, int maxCardWidth, Func<Character, bool>? shown, bool bodyFigures, int gap, ScrollBox scroll,
-        PartyCardLayout layout)
+        PartyCardLayout layout, bool tight = false)
     {
         if (!layout.Lines && layout.Cards.All(area.Contains))
         {
@@ -483,7 +559,7 @@ public static partial class UiOverlays
             return layout;
         }
         var narrower = new Rectangle(area.X, area.Y, area.Width - ScrollBox.BarWidth - 1, 1000);
-        var cards = PlanPartyStrip(assets, session, narrower, maxCardWidth, shown, false, bodyFigures, gap).Layout.Cards;
+        var cards = PlanPartyStrip(assets, session, narrower, maxCardWidth, shown, false, bodyFigures, gap, tight).Layout.Cards;
         var rowTops = cards.Select(c => c.Y).Distinct().Order().ToList();
         var pitch = rowTops.Count > 1 ? rowTops[1] - rowTops[0] : cards[0].Height + gap;
         var visible = Math.Max(1, (area.Height + gap) / pitch);
@@ -733,6 +809,10 @@ public static partial class UiOverlays
             Fill(batch, pixel, new Rectangle(0, barTop, 320, barHeight), DosBlack); // the picture's own bar rows
         var labelY = barTop + (barHeight - PixelFont.GlyphHeight) / 2;
 
+        if (menu.Place == TownPlace.Menu && openDoor is null)
+            foreach (var region in TownPictureRegions(layout))
+                Hits?.Add(region);
+
         // The bar spreads the seven labels across the width; the highlight is inverse video.
         IReadOnlyList<string> labels = dosBar ? TownMenu.BarText : [];
         var textWidth = labels.Sum(PixelFont.Measure);
@@ -788,6 +868,35 @@ public static partial class UiOverlays
     }
 
     /// <summary>
+    /// The town picture's clicks (<see cref="TownScreenLayout.DoorPicks"/>): the picture below the bar, then each building over
+    /// it with its town key. The ST takes the first rectangle that holds the point; none overlap.
+    /// </summary>
+    public static IReadOnlyList<HitRegion> TownPictureRegions(TownScreenLayout layout)
+    {
+        if (layout.DoorPicks.Count == 0)
+            return [];
+        var regions = new List<HitRegion>
+        {
+            new(new Rectangle(0, TownPictureSourceTop, 320, ScreenBottom - TownPictureSourceTop), new TownPictureTag()),
+        };
+        foreach (var (door, r) in layout.DoorPicks)
+        {
+            var key = door switch
+            {
+                "guild" => Keys.G,
+                "armory" => Keys.A,
+                "bank" => Keys.B,
+                "inn" => Keys.N,
+                "exit" => Keys.L,
+                "mystic" => Keys.M,
+                _ => throw new InvalidDataException($"town_screen.door_picks: no building '{door}'."),
+            };
+            regions.Add(new HitRegion(new Rectangle(r[0], r[1], r[2], r[3])) { Click = [key] });
+        }
+        return regions;
+    }
+
+    /// <summary>
     /// s154: I Amiga's "LEAVING %s" (h29 <c>+0x168</c>): the town picture, the line at the name's row centred on 320 in the
     /// pack's town font (h80 <c>+0x818</c>: the line cleared first, so no name; z6font: x 106 for PELNOR), in
     /// <paramref name="ink"/>; a click goes nowhere.
@@ -802,6 +911,14 @@ public static partial class UiOverlays
         Fill(batch, pixel, new Rectangle(0, layout.NameY, 320, PixelFont.GlyphHeight), DosBlack);
         PixelFont.Draw(batch, pixel, TownLeavingLeft(line), layout.NameY, line, ink);
         Hits?.Add(new HitRegion(new Rectangle(0, 0, 320, ScreenBottom), new BackdropTag()));
+    }
+
+    /// <summary>s231: a text of I Amiga's on the town line (h80 <c>+0x818</c>): the line cleared, the text centred in the town font.</summary>
+    public static void DrawTownLine(SpriteBatch batch, Texture2D pixel, TownScreenLayout layout, string line, Color ink)
+    {
+        using var font = PixelFont.With(TownTextFont(layout));
+        Fill(batch, pixel, new Rectangle(0, layout.NameY, 320, PixelFont.GlyphHeight), DosBlack);
+        PixelFont.Draw(batch, pixel, TownLeavingLeft(line), layout.NameY, line, ink);
     }
 
     /// <summary>s154: "LEAVING %s" with the name in the pack's field (I Amiga: the record's 10 characters, blanks counted).</summary>
@@ -845,11 +962,15 @@ public static partial class UiOverlays
     /// </summary>
     /// <param name="gold">P3 QoL: the session whose Guild treasury gold line the band shows (null: none). On the pack's
     /// blank rows it sits at the band row's left, the text keeping to the columns right of it; over the picture (no blank
-    /// rows: III's DOS look) it gets a small veil of its own at the band row's right, the text keeping left of it.</param>
+    /// rows: III's DOS look) it shows only with a message or the key help, at the band row's right, the text keeping left of it.</param>
     public static void DrawTownHud(SpriteBatch batch, Texture2D pixel, TownScreenLayout layout, string? message, string? help,
         bool originalFont = false, GameSession? gold = null)
     {
         var text = help ?? message;
+        // III's DOS look: the picture runs to the bottom, so the gold line shows only beside a message or the key help
+        // (the pointer on the band's rows), never over the picture on its own.
+        if (layout.MessageY is null && string.IsNullOrEmpty(text))
+            return;
         string? goldText;
         int goldW;
         using (PixelFont.With(Remaster5x7Font))
@@ -1059,8 +1180,9 @@ public static partial class UiOverlays
     /// lays it out on the 320×200 screen: the outline, the box with its one-pixel border, the lines and the button(s) in
     /// <paramref name="fill"/> / <paramref name="ink"/> (VDI 0 / 1 of the palette the mode shows); the text in
     /// <paramref name="font"/> (s160: the pack's <c>p2.alert</c> role, EmuTOS's 8×8 system font; TOS's own is not on the
-    /// disks), one glyph per 8-px cell. The button is drawn selected while <paramref name="held"/> is over it. A click on
-    /// a button is Return; the rest of the screen takes no click.
+    /// disks), one glyph per 8-px cell. The button is drawn selected while <paramref name="held"/> is over it. The default
+    /// button's border is wider than the others' (<see cref="StAlertLook.BorderOf"/>). Every click goes to the box
+    /// (<see cref="StAlertTag"/>): a button, the box, or outside it (the bell).
     /// </summary>
     public static void DrawStAlert(SpriteBatch batch, Texture2D pixel, StAlertLook look, StAlert alert, Color fill,
         Color ink, Point? held = null, IFontSource? font = null)
@@ -1074,18 +1196,20 @@ public static partial class UiOverlays
         Outline(batch, pixel, box, ink); // the root's own border, 1 px inward
         foreach (var (x, y, text) in layout.Lines)
             DrawCells(batch, pixel, look.Cell, x, y, text, ink, font);
-        Hits?.Add(new HitRegion(new Rectangle(0, 0, 320, ScreenBottom), new BackdropTag()));
-        foreach (var (x, y, w, h, text) in layout.Buttons)
+        Hits?.Add(new HitRegion(new Rectangle(0, 0, 320, ScreenBottom), new StAlertTag(-1)));
+        Hits?.Add(new HitRegion(box, new StAlertTag(0)));
+        for (var i = 0; i < layout.Buttons.Count; i++)
         {
+            var (x, y, w, h, text) = layout.Buttons[i];
+            var border = look.BorderOf(i);
             var inner = new Rectangle(x, y, w, h);
-            var frame = new Rectangle(x - look.ButtonBorder, y - look.ButtonBorder, w + 2 * look.ButtonBorder,
-                h + 2 * look.ButtonBorder);
+            var frame = new Rectangle(x - border, y - border, w + 2 * border, h + 2 * border);
             var down = held is { } p && frame.Contains(p);
             Fill(batch, pixel, frame, ink);
             Fill(batch, pixel, inner, down ? ink : fill);
             var start = x + Math.Max(0, (w - look.Cell * text.Length) / 2);
             DrawCells(batch, pixel, look.Cell, start, y, text, down ? fill : ink, font);
-            Hits?.Add(new HitRegion(frame) { Click = [Keys.Enter] });
+            Hits?.Add(new HitRegion(frame, new StAlertTag(i + 1)));
         }
     }
 
@@ -1206,9 +1330,8 @@ public static partial class UiOverlays
         var cursorRow = -1;
         // The old bottom HUD carried the current order question. Keep it in the new right column too: the orders
         // table alone does not tell the player that a rank, spell or healing target is being requested.
-        if (presenter.AwaitingOrders)
-            foreach (var part in Lines(presenter.LastLine, menuChars))
-                rows.Add((part, TitleGold, null));
+        var question = presenter.AwaitingOrders ? Lines(presenter.LastLine, menuChars).ToList() : [];
+        var cursorRows = 1; // the cursor's text rows (a wrapped order line has two)
         if (presenter.Phase == CombatPhase.PartyOptions)
         {
             title = UiText.S("ui.party_options");
@@ -1252,26 +1375,53 @@ public static partial class UiOverlays
                 if (on)
                     cursorRow = rows.Count;
                 var text = $"{(on ? ">" : " ")}{i + 1} {members[i].Name.PadRight(nameWidth)} {presenter.OrderLabelFor(session, i)}";
-                foreach (var part in Lines(text, menuChars))
+                var parts = Lines(text, menuChars).ToList();
+                if (on)
+                    cursorRows = parts.Count;
+                foreach (var part in parts)
                     rows.Add((part, on ? Color.Yellow : BodyText, null));
             }
         }
         if (title is null)
             return;
         PixelFont.Draw(batch, pixel, rx, top + 18, title, TitleGold);
-        if (presenter.AwaitingOrders)
+        // The question and the current member always show; the rest scrolls below (CombatPresenter.OrdersPane).
+        var pinned = new List<(string Text, Color Color, Action<Rectangle>? Hit)>();
+        if (question.Count > 0)
         {
+            var asked = question.Select(q => (q, TitleGold, (Action<Rectangle>?)null)).ToList();
+            var (count, pinsCurrent) = CombatPresenter.OrdersPane(question.Count, cursorRow < 0 ? 0 : cursorRows, menuRows);
+            if (pinsCurrent)
+            {
+                if (cursorRow >= 0)
+                {
+                    pinned = rows.GetRange(cursorRow, count);
+                    rows.RemoveRange(cursorRow, count);
+                    cursorRow = -1;
+                }
+                rows.InsertRange(0, asked);
+            }
+            else
+                pinned = asked;
             menuBox.TopFor(presenter.LastLine.GetHashCode());
-            cursorRow = 0; // keep the question visible; the complete orders / spell list still scrolls below it
         }
+        menuRows -= pinned.Count;
+        menuArea = new Rectangle(menuArea.X, menuArea.Y + pinned.Count * 8, menuArea.Width, menuRows * 8);
         menuBox.Set(rows.Count, menuRows);
-        if (cursorRow >= 0)
+        if (cursorRow >= 0 && question.Count > 0)
+        {
+            menuBox.Reveal(cursorRow + cursorRows - 1); // every frame: the wheel can't take the current member out of view
+            menuBox.Reveal(cursorRow);
+        }
+        else if (cursorRow >= 0)
             menuBox.Follow(cursorRow);
+        for (var i = 0; i < pinned.Count; i++)
+            PixelFont.Draw(batch, pixel, rx, menuTop + i * 8, pinned[i].Text, pinned[i].Color);
         HitScrollArea(menuBox, menuArea);
         for (var i = 0; i < menuRows && menuBox.Offset + i < rows.Count; i++)
         {
             var (text, color, hit) = rows[menuBox.Offset + i];
-            var rowY = menuTop + i * 8;
+            var rowY = menuTop + (pinned.Count + i) * 8;
             PixelFont.Draw(batch, pixel, rx, rowY, text, color);
             hit?.Invoke(new Rectangle(rx - 1, rowY - 1, menuArea.Width, 8));
         }
@@ -1293,10 +1443,10 @@ public static partial class UiOverlays
         if (presenter.P2RankRows is { } p2Rows)
         {
             living = p2Rows.ToList();
-            // s163: a rank emptied in the round keeps its row (monster slots), "RANK n : 0 …" (the ST draws no line).
+            // s163: a rank emptied in the round keeps its row (monster slots), blank as the ST's (s231).
             IReadOnlyList<Monster> rowKinds = presenter.P2RankKinds ?? [.. living.Select(r => r[0])];
             kinds = rowKinds;
-            lines = living.Select((r, i) => UiText.F("combattext.rank_x_x_x_s", i + 1, r.Count, rowKinds[i].Name)).ToList();
+            lines = living.Select((r, i) => P2RankLine(i, r.Count, rowKinds[i])).ToList();
         }
         else if (combat is not null)
         {
@@ -1371,6 +1521,13 @@ public static partial class UiOverlays
                     { Click = [HitTest.Digit(i + 1)] });
         DrawScrollBar(batch, pixel, scroll, box);
     }
+
+    /// <summary>
+    /// The line beside rank <paramref name="index"/> while II's round plays; none once its monsters are all erased (s231:
+    /// the ST leaves the emptied group's place blank until the re-rank, FORMAT.md 7.3).
+    /// </summary>
+    public static string P2RankLine(int index, int alive, Monster kind) =>
+        alive == 0 ? "" : UiText.F("combattext.rank_x_x_x_s", index + 1, alive, kind.Name);
 
     /// <summary>s218: the fewest characters a rank line gets beside its picture before it moves below it.</summary>
     public const int MinRankLineChars = 6;
@@ -1721,7 +1878,7 @@ public static partial class UiOverlays
     /// (<c>0x747</c>), and the line centred on the bottom row. False when the pictures are missing.
     /// </summary>
     public static bool DrawDosDefeatScene(SpriteBatch batch, Texture2D pixel, AssetCatalog assets, DefeatPicturesLayout layout,
-        DosDefeatFrame frame, IReadOnlyList<DefeatPortrait> row)
+        DosDefeatFrame frame, IReadOnlyList<DefeatPortrait> row, IFontSource? font = null)
     {
         var screen = assets.Get(frame.Face ? PictureNames.DefeatDemon : PictureNames.DefeatTemple);
         if (screen is null)
@@ -1748,9 +1905,7 @@ public static partial class UiOverlays
         Fill(batch, pixel, new Rectangle(0, layout.TextY, 320, ScreenBottom - layout.TextY), DosBlack);
         if (frame.Line is { } line)
         {
-            var text = line.Trim();
-            PixelFont.Draw(batch, pixel, (320 - PixelFont.Measure(text)) / 2, layout.TextY, text,
-                VirtualScreen.ParseColor(layout.TextColour));
+            DrawP1DosCentredLine(batch, pixel, line, VirtualScreen.ParseColor(layout.TextColour), font);
         }
         return true;
     }
@@ -2413,11 +2568,21 @@ public static partial class UiOverlays
 
         if (compare.Owner is not null)
         {
-            var entry = data.Items.FirstOrDefault(i => i.Id == compare.ItemId);
-            PixelFont.Draw(batch, pixel, 14, 148,
-                UiText.F("ui.cmp_pts_x_vs_worn_w", entry?.Points?.ToString() ?? "?", compare.Owner.WornWeapon),
-                Accent);
+            PixelFont.Draw(batch, pixel, 14, 148, CompareLine(session, data, compare.Owner, compare.ItemId), Accent);
         }
+    }
+
+    /// <summary>
+    /// The item overlay's compare line: the item's points against the item worn in the slot it goes in, by name; an item
+    /// nobody wears (a potion, a scroll) shows no worn side.
+    /// </summary>
+    public static string CompareLine(GameSession session, GameDataRepository data, Character owner, int itemId)
+    {
+        if (session.Equipment.SlotFor(itemId) is not { } slot)
+            return UiText.F("ui.cmp_not_worn_x", ItemName(data, itemId));
+        var worn = WornItems.Get(owner, slot.Id);
+        return UiText.F("ui.cmp_pts_x_vs_worn_w", session.ItemPoints(itemId),
+            worn == 0 ? UiText.S("ui.cmp_nothing") : ItemName(data, worn), session.ItemPoints(worn));
     }
 
     /// <summary>The item overlay's list (<see cref="DrawInventory"/>).</summary>
@@ -2504,8 +2669,8 @@ public static partial class UiOverlays
     public readonly record struct TileOverviewLayout(Rectangle Box, Rectangle Grid, int CellWidth, int CellHeight);
 
     /// <summary>
-    /// s171 (PLAN P3, QoL): the whole-level overview over a dungeon view: III's tile dungeon (24 × 30 level, 20 columns of
-    /// it shown), s172 also I / II's glyph view (33 × 38 level, 15 × 18 of it shown at 10 × 8 px) and the plain fallback
+    /// s171 (PLAN P3, QoL): the whole-level overview over a dungeon view that shows only part of its level
+    /// (III's shows all 24 × 30 cells since its view took the Amiga's 192 px): s172 I / II's glyph view (33 × 38 level, 15 × 18 of it shown at 10 × 8 px) and the plain fallback
     /// grid. It sits inside <paramref name="view"/> left of the member cards (<see cref="FieldPartyArea"/>), so it covers
     /// no card and no command line, in the view's corner farthest from <paramref name="partyCell"/> (the party's glyph on
     /// screen), never over it. Cells are as large as fit in half the view each way (III DOS / Amiga: 3 × 2 px, a 76 × 64
@@ -2538,6 +2703,22 @@ public static partial class UiOverlays
             if (c.A != 0)
                 counts[c] = counts.GetValueOrDefault(c) + 1;
         return counts.Count == 0 ? fallback : counts.MaxBy(kv => kv.Value).Key;
+    }
+
+    /// <summary>
+    /// A cell's colour in III's overview box: the colour its glyph shows most, except that a door, stair or event glyph
+    /// that is mostly <paramref name="floor"/> takes the commonest of its other colours (not <paramref name="wall"/> while
+    /// it has another), so it stands out from both.
+    /// </summary>
+    public static Color OverviewColour(ReadOnlySpan<Color> pixels, Color floor, Color wall)
+    {
+        var most = DominantColour(pixels, floor);
+        if (most != floor && most != wall)
+            return most;
+        var other = DominantColour([.. pixels.ToArray().Where(c => c != floor && c != wall)], Color.Transparent);
+        if (other != Color.Transparent)
+            return other;
+        return DominantColour([.. pixels.ToArray().Where(c => c != floor)], most);
     }
 
     /// <summary>The overview's party cell: cyan, which every pack's palette keeps apart from its glyph colours (CGA: index 1).</summary>

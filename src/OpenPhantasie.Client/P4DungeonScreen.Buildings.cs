@@ -267,6 +267,10 @@ public sealed partial class P4DungeonScreen
             var left = centred ? x - (PackWidth(t, k) >> 1) : x;
             PackText(batch, pixel, origin + new Vector2(left * k, y * k), t, Pal(colour, Color.Black), k);
         }
+        // _numin's cursor: a steady block after the typed digits, in the text's colour (XEiJ s231, _withdraw).
+        if (typed is not null && view.View == P4BankView.Withdraw && view.Rows.Count > 0 && Extras?.Keypad is { } pad)
+            Box(new PanelRect(table.Columns.GetValueOrDefault("amount") + PackWidth(typed, k),
+                table.RowY + table.RowStep * view.Rows[^1].Member, pad.CursorWidth, pad.CursorHeight), bank.TextColour, Color.Black);
     }
 
     /// <summary>
@@ -287,10 +291,9 @@ public sealed partial class P4DungeonScreen
             var y = b.Y + b.Step * n;
             var cell = new PanelRect(b.X, y, 2 * PackWidth(b.Pad, k) + PackWidth(digit, k), b.Height);
             var on = asking && (n > 0 || zeroOn);
-            // s183 live pass: the pad's Y / X pick is lit as a keypad key under the pointer is (_xbtn's XOR); before, the pad's
-            // pick showed nothing here. The mouse keeps the original's look (these _setbtn(-1, …) buttons are not lit).
-            var xor = on && PadPointer is { } p && p.X >= origin.X + b.X * k && p.X < origin.X + (b.X + b.Width) * k
-                && p.Y >= origin.Y + y * k && p.Y < origin.Y + (y + b.Height) * k ? Extras?.Hover?.BoxXor ?? 0 : 0;
+            // Lit under the pointer (the mouse or the pad's pick) as every plain button (_setbtn type 64, _xbtn's ^ 5): slot 14
+            // is not registered here, so _onbtn finds these (_deposit 0x49E2, _gatebank 0x4F40).
+            var xor = on ? BoxXorAt(origin.X + b.X * k, origin.Y + y * k, b.Width * k, b.Height * k) : 0;
             batch.Draw(pixel, origin + new Vector2(cell.X * k, cell.Y * k), null, Pal(b.Colour ^ xor, Color.SteelBlue), 0f,
                 Vector2.Zero, new Vector2(cell.Width * k, cell.Height * k), SpriteEffects.None, 0f);
             PackText(batch, pixel, origin + new Vector2((b.X + PackWidth(b.Pad, k)) * k, y * k), digit, Pal(ink ^ xor, Color.Black), k);

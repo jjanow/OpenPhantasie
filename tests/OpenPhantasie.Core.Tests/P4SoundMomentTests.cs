@@ -55,9 +55,9 @@ public class P4SoundMomentTests
         Assert.Equal(3, log.Sequence);
         Assert.Equal([P4Sounds.MessageWait, P4Sounds.EventSound], log.Since(at));
         Assert.Empty(log.Since(log.Sequence));
-        for (var i = 0; i < 40; i++)
+        for (var i = 0; i < P4SoundLog.Kept + 8; i++)
             log.Note(P4Sounds.DungeonStep);
-        Assert.Equal(32, log.Since(0).Count); // only the last 32 are kept
+        Assert.Equal(P4SoundLog.Kept, log.Since(0).Count); // only the last ones are kept
     }
 
     [OriginalDataFact]

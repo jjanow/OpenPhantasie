@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using OpenPhantasie.Client.Audio;
 using OpenPhantasie.Core;
 using OpenPhantasie.Data;
 
@@ -62,11 +63,11 @@ public class P2AlertBoxTests
     }
 
     [OriginalDataFact]
-    public void Pack_EveryAlertButTheMoveQuestion_HasTheDisksBox_AndDoneIsTheCastsCue()
+    public void Pack_EveryAlertHasTheDisksBox_AndDoneIsTheCastsCue()
     {
         var alerts = Alerts();
-        Assert.All(alerts.Lines.Where(l => l.Key != "core.guild.move_not_in_town"), l => Assert.NotNull(l.Box));
-        Assert.Null(alerts.Lines.Single(l => l.Key == "core.guild.move_not_in_town").Box); // the remaster's own YES / NO dialog
+        Assert.All(alerts.Lines, l => Assert.NotNull(l.Box));
+        Assert.Equal([" YES  ", " NO "], alerts.Lines.Single(l => l.Key == "core.guild.move_not_in_town").Box!.Buttons);
         Assert.Equal(" D O N E !      ", alerts.CueBoxes["town.cast_done"].Lines[1]);
         Assert.Equal([" O.K. "], alerts.CueBoxes["town.cast_done"].Buttons);
         Assert.Equal("Not enough Magic     ", alerts.Lines.Single(l => l.Key == "core.magic.not_enough_mp").Box!.Lines[0]);
@@ -90,7 +91,7 @@ public class P2AlertBoxTests
         var beeps = new P2AlertBeeps(Alerts());
         var died = beeps.BoxFor(GameText.F("core.aging.x_has_died", "KLEPTO"), GameMode.Town);
         Assert.Equal("  KLEPTO has died      ", died!.Lines[0]);
-        Assert.Null(beeps.BoxFor(GameText.S("core.guild.move_not_in_town"), GameMode.Town)); // beeps, no box
+        Assert.Equal(2, beeps.BoxFor(GameText.S("core.guild.move_not_in_town"), GameMode.Guild)!.Buttons.Count); // YES / NO
         Assert.True(beeps.Beeps(GameText.S("core.guild.move_not_in_town"), GameMode.Town));
         Assert.Null(beeps.BoxFor(GameText.S("core.p2.unusable"), GameMode.Town, fromDialog: false)); // dialog only
         Assert.Null(beeps.BoxFor(GameText.S("core.magic.not_enough_mp"), GameMode.Town)); // a field alert
@@ -105,6 +106,57 @@ public class P2AlertBoxTests
         var boxes = beeps.BoxesFor([line], [line], GameMode.Town);
         Assert.Single(boxes);
         Assert.Equal("You can not afford it    ", boxes[0].Lines[1]);
+    }
+
+    [OriginalDataFact]
+    public void Look_TheSecondButtonsBorderIsTwoPixels_AndTheBellIsAPackSound()
+    {
+        var look = Alerts().Look!;
+        Assert.Equal((3, 2), (look.BorderOf(0), look.BorderOf(1))); // gemobjop.c ob_sst: DEFAULT + EXIT, EXIT
+        var effects = Pack().StDosoundEffects!;
+        Assert.Equal(36, look.Bell);
+        Assert.True(effects.Has(36));
+        // bellsnd: 14 register writes, then the end: the tone rings out on the envelope.
+        Assert.NotNull(effects.Score([], 36));
+        Assert.Equal((0, 0x34), (effects.Scripts[36][0], effects.Scripts[36][1]));
+        Assert.Equal(30, effects.Scripts[36].Length);
+    }
+
+    [OriginalDataFact]
+    public void Bell_RingsOutOnTheEnvelope_AsTheSleepSoundsDo()
+    {
+        const double hz = 2_000_000;
+        var effects = Pack().StDosoundEffects!;
+        var image = effects.TryLoadImage()!;
+        Assert.Equal(256 * 4096 / hz, effects.Score(image, 36)!.RingSeconds(hz), 6); // period 0x1000, shape 9
+        var bell = SoundEffectPlayer.Render(effects, image, 36, 8000)!;
+        Assert.Equal(0, bell.ScriptLength); // Dosound(-1): over at once
+        Assert.Contains(bell.RenderAll(), s => Math.Abs(s) > 0.05f);
+        // The program's own: only "IS SLEPT" (11 and 14, 0x21c0c / 0x21c2a) ends with its channels on a falling envelope.
+        Assert.Equal([11, 14], effects.Sounds.Keys.Concat(effects.Repeats.Keys)
+            .Where(n => effects.Score(image, n)!.RingSeconds(hz) > 0).Order());
+    }
+
+    [Fact]
+    public void Box_AQuestion_GivesItsButton_AClickOutsideRingsTheBell()
+    {
+        var box = new P2AlertBox();
+        var answers = new List<int>();
+        var ask = StAlert.Parse("[0][A][ YES  | NO ]");
+        Assert.False(box.Click(-1)); // none up
+        box.Offer(ask, answers.Add);
+        Assert.True(box.Click(-1)); // outside: the bell, the box stays
+        Assert.False(box.Click(0)); // on the box beside the buttons: nothing
+        Assert.Same(ask, box.Current);
+        Assert.False(box.Click(2)); // NO
+        Assert.False(box.Shown);
+        box.Offer(ask, answers.Add);
+        box.HandleKeys([Keys.Y, Keys.Space]);
+        Assert.True(box.Shown);
+        box.HandleKeys([Keys.Enter]); // the default button
+        box.Offer(ask, answers.Add);
+        box.HandleKeys([Keys.Escape]); // without a mouse: the other one
+        Assert.Equal([2, 1, 2], answers);
     }
 
     [Fact]
@@ -128,5 +180,65 @@ public class P2AlertBoxTests
         box.Offer(a);
         box.Close();
         Assert.Null(box.Current);
+    }
+
+    [OriginalDataFact]
+    public void Questions_AreTheDisksTwoAlerts_YesAndOkFirst()
+    {
+        var q = Alerts().Questions;
+        Assert.Equal([" Yes ", " No "], q["printout"].Buttons); // PHANT.RSC 13
+        Assert.Equal(["O.K.", "ABORT"], q["printer"].Buttons);   // PHANT.RSC 14
+    }
+
+    /// <summary>s231, ST <c>read_scroll 0x292a</c>: 13, on Yes 14; O.K. prints and shows nothing, No / ABORT shows the text.</summary>
+    [OriginalDataFact]
+    public void UseItem_St_AsksPrintoutInAlerts_BeforeTheScroll()
+    {
+        var data = GameDataRepository.Load(GameDataRepository.DefaultPathFor(GameId.P2));
+        var s = GameSessionFactory.Create(data, new SeededDosRandomSource(7));
+        s.StartNewGame();
+        s.OpenGuild();
+        var c = s.CreateAndEnroll("GLADE", Race.Elf, CharacterClass.Ranger);
+        Assert.True(s.TryAddToParty(c, out _));
+        s.LeaveGuild();
+        c.InventoryItemIds.Clear();
+        c.InventoryItemIds.Add(121); // SCROLL A: three pages
+        IReadOnlyList<string>? printed = null;
+        var d = new UseItemDialog(data) { AlertAsks = true, Printer = l => { printed = l; return "printed"; } };
+        void Read()
+        {
+            d.Open(s);
+            d.HandleKeys([Keys.D1], s);
+            d.HandleKeys([Keys.D1], s);
+        }
+        Read();
+        Assert.True(d.AskingPrintout);
+        Assert.Equal(1, d.AlertQuestions);
+        Assert.Equal("GLADE:", d.Lines(s, data)[0]); // the item list under the box
+        Assert.Null(d.HandleKeys([Keys.N], s)); // only the box answers
+        Assert.True(d.AskingPrintout);
+        d.AnswerAlert(false); // No
+        d.HandleKeys([], s);
+        Assert.Null(printed);
+        Assert.StartsWith("SCROLL", d.Lines(s, data)[0]);
+        Assert.NotNull(d.ScrollItem);
+
+        Read();
+        d.AnswerAlert(true); // Yes
+        d.HandleKeys([], s);
+        Assert.True(d.AskingPrinter);
+        Assert.Equal(3, d.AlertQuestions);
+        d.AnswerAlert(true); // O.K.
+        Assert.Equal("printed", d.HandleKeys([], s));
+        Assert.Null(d.ScrollItem);
+        Assert.Equal(data.ScrollItemRecords[121].Sum(r => data.Scrolls.First(sc => sc.Id == r).Lines.Count), printed!.Count);
+        Assert.True(d.IsOpen);
+
+        Read();
+        d.AnswerAlert(true);
+        d.HandleKeys([], s);
+        d.AnswerAlert(false); // ABORT: the text
+        d.HandleKeys([], s);
+        Assert.NotNull(d.ScrollItem);
     }
 }

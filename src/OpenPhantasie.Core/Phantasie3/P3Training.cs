@@ -21,11 +21,22 @@ public enum P3Skill
 /// <param name="TrainingCosts">T (<c>DS:0xb6c</c>), index L − 1 (1, 5, 11, 21, …; levels 16+ run into G in DOS).</param>
 /// <param name="HitDice">HP dice per class, index level − 1 (<c>DS:0xa78 + 22·class</c>; twice each is the manual's CON-10 chart).</param>
 /// <param name="SkillTargets">Class tables <c>C_k[class][L]</c> per skill (Fire Bow has none), index L − 1, levels 1–15.</param>
+/// <param name="LevelZero">The level-0 row of a transfer under the manual (D3-016); null = level 1's cells stand in.</param>
 public sealed record P3TrainingTables(
     IReadOnlyList<long> ExperienceFactors,
     IReadOnlyList<int> TrainingCosts,
     IReadOnlyDictionary<CharacterClass, IReadOnlyList<int>> HitDice,
-    IReadOnlyDictionary<P3Skill, IReadOnlyDictionary<CharacterClass, IReadOnlyList<int>>> SkillTargets);
+    IReadOnlyDictionary<P3Skill, IReadOnlyDictionary<CharacterClass, IReadOnlyList<int>>> SkillTargets,
+    P3LevelZeroTraining? LevelZero = null);
+
+/// <summary>
+/// Level 0's training row (<c>training.md</c> section 2.1). DOS's tables have none (its transfer starts at level 1); the Japanese
+/// III, whose transfer starts at level 0 as the manual says, computes the same curves at 0 and credits 3,333 experience.
+/// </summary>
+/// <param name="ExperienceFactor">G[0] = 100 · 1.8^0.</param>
+/// <param name="TrainingCost">T[0] = 0^2.2.</param>
+/// <param name="ExperienceCredit">Taken off the experience needed.</param>
+public sealed record P3LevelZeroTraining(long ExperienceFactor, int TrainingCost, int ExperienceCredit);
 
 /// <summary>A member at the Guild's Train Member (<c>training.md</c> §1–§4).</summary>
 public sealed record P3Trainee(
@@ -96,23 +107,25 @@ public static class P3Training
 
     /// <summary>
     /// XP needed for the next level (ovl2 <c>0x1031</c>): <c>(1000·G[L] − 80000) / s</c>, ÷ 6 at score ≥ 250, ÷ 2 at ≥ 200.
-    /// Level 0 (a transfer under the manual, D3-016) reads level 1's cell (<see cref="TableLevel"/>).
+    /// Level 0 (a transfer under the manual, D3-016) has the Japanese III's row and credit (<see cref="P3LevelZeroTraining"/>),
+    /// so the result there is below 0: the first training needs no more experience.
     /// </summary>
     public static long ExperienceNeeded(P3Trainee t, P3TrainingTables tables)
     {
         ArgumentNullException.ThrowIfNull(t);
         ArgumentNullException.ThrowIfNull(tables);
-        var need = (1000 * tables.ExperienceFactors[TableLevel(t.Level) - 1] - 80000) / ClassScore(t.Class, t.Stats);
+        var zero = t.Level <= 0 ? tables.LevelZero : null;
+        var factor = zero?.ExperienceFactor ?? tables.ExperienceFactors[TableLevel(t.Level) - 1];
+        var need = (1000 * factor - 80000) / ClassScore(t.Class, t.Stats);
         if (t.Score >= 250) need /= 6;
         else if (t.Score >= 200) need /= 2;
-        return need;
+        return need - (zero?.ExperienceCredit ?? 0);
     }
 
     /// <summary>
     /// The table row a level reads. III's tables start at level 1 (DOS's level-0 cells are the neighbouring data:
-    /// G = 25,362,764). The manual's transfer starts characters at level 0 (D3-016, user s81: "the missing table values are
-    /// a manual-silent detail filled in when built"): level 0 reads level 1's cells, so the first training costs and needs
-    /// what level 1's does.
+    /// G = 25,362,764). Only a table set without a level-0 row (<see cref="P3TrainingTables.LevelZero"/>) reads level 1's
+    /// cells at level 0.
     /// </summary>
     public static int TableLevel(int level) => Math.Max(level, 1);
 
@@ -128,7 +141,8 @@ public static class P3Training
     {
         ArgumentNullException.ThrowIfNull(tables);
         var k = 20L - charisma;
-        var cost = tables.TrainingCosts[TableLevel(level) - 1] * priceIndex * k * k / 100;
+        var row = level <= 0 && tables.LevelZero is { } zero ? zero.TrainingCost : tables.TrainingCosts[TableLevel(level) - 1];
+        var cost = row * priceIndex * k * k / 100;
         return Math.Max(5, Math.Min(cost, 15000));
     }
 

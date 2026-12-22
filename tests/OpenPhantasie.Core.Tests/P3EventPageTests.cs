@@ -138,7 +138,7 @@ public class P3EventPageTests
         Assert.Single(s.PendingTreasure);
         s.AnswerTreasure(false);
         Assert.Equal(gold + 256, s.Sack.Gold); // the caller's rest ran after the answer
-        Assert.Null(s.PendingDungeonScript);
+        Assert.Null(s.PendingStoppedEvent);
     }
 
     [OriginalDataFact]
@@ -199,7 +199,7 @@ public class P3EventPageTests
         };
         s.MoveDungeon(back); // the front end lets the party walk off (Core drops what waited, as for every prompt)
         Assert.Null(s.DungeonPage);
-        Assert.Null(s.PendingDungeonScript);
+        Assert.Null(s.PendingStoppedEvent);
         Assert.Equal(gold, s.Sack.Gold);
     }
 

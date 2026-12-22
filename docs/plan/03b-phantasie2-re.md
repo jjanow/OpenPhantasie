@@ -87,7 +87,7 @@ for I and III; this file covers II only. What is left of II overall is on `PLAN.
 | Area | Result | Spec |
 |---|---|---|
 | **Toss Rock** (combat option, any rank, own skill) | hit `rnd ≤ TOSS @42` `[C]`; damage max(0, 12-roll − armor) + `@28` roll, ≥ 1; TOSS grows at level-up from `@62 = 2L + 4·DEX + STR + 10` (+15/+30 DWARF/GNOME); live | `toss-rock.md` |
-| **Terrain** (lava, mist, dark voids) | lava = class 8, mist = 11, voids = 7 `[~]`; live; Q10 answered; D2-008, D2-014 | `terrain.md` |
+| **Terrain** (lava, mist, dark voids) | lava = class 8, mist = 11, voids = 7 `[C]` (Apple names); live; Q10 answered; D2-008, D2-014 | `terrain.md` |
 | **Transfer I → II** (and II → I) | `UTILIT2.PRG` (`FORMAT.md` section 6); Core `TransferIToII`; live | `transfer.md` |
 | **Origin** (Gelnor / Ferronrah / Netherworld) | creation town > 6 → Netherworld, else Ferronrah; transfer 0 = Gelnor; text only, no rule reads it `[C]` | `endgame.md` section 9 |
 | **Spells** DIVINE I / II | II = 1 MP, summons in region 26 (25 % beast V/VI), gained only at the DNG3 pool; I = 2 MP, dungeon advice (message 105), only from Phantasie I; no effect in combat `[C]` static | `magic-divine.md` |

@@ -111,6 +111,12 @@ public sealed class P4Member
     /// <summary><c>+3B</c>: the melee damage bonus written on leaving a town (<c>towns.md</c> §2 Leaving).</summary>
     public int MeleeBonus { get; set; }
 
+    /// <summary>
+    /// <c>+64–68</c>, <c>+B6</c>, <c>+B7</c>, <c>+6B</c>, <c>+6A</c>, <c>+69</c>: what the last <c>_equip</c> put on
+    /// (<see cref="P4Equipment.Equip"/>). A fight and the profile read these; carried items count only from the next one.
+    /// </summary>
+    public P4Worn Worn { get; set; } = P4Worn.None;
+
     /// <summary>The choices per strategy letter A–E (<c>_ds1</c> lists 2–6).</summary>
     public static readonly int[] StrategyChoices = [3, 2, 5, 7, 6];
 
@@ -183,9 +189,20 @@ public sealed class P4Member
         Abilities = [.. Abilities], Wounds = [.. Wounds], Experience = Experience, Account = Account,
         AgingFactor = AgingFactor, AgeUnits = AgeUnits, Lifespan = Lifespan, HasAged = HasAged, Town = Town, Spells = [.. Spells],
         Social = Social, Score = Score, Origin = Origin, MagicLevel = MagicLevel, MpGrowth = MpGrowth,
-        MeleeBonus = MeleeBonus, Strategy = [.. Strategy], GuildSlot = GuildSlot, SavedRace = SavedRace, MoveBase = MoveBase,
+        MeleeBonus = MeleeBonus, Worn = Worn, Strategy = [.. Strategy], GuildSlot = GuildSlot, SavedRace = SavedRace, MoveBase = MoveBase,
         Ancestors = [.. Ancestors],
     };
+}
+
+/// <summary>The five equipment slots <c>_equip</c> fills: item ids (0 = none) and their points.</summary>
+public sealed record P4Worn(
+    int Shield, int Armour, int Weapon, int Bow, int Thrown,
+    int ShieldValue, int ArmourValue, int WeaponValue, int BowValue, int ThrownValue)
+{
+    public static P4Worn None { get; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+    /// <summary>The five ids in the record's order (<c>+64</c> on).</summary>
+    public IReadOnlyList<int> Ids => [Shield, Armour, Weapon, Bow, Thrown];
 }
 
 /// <summary>Kind of an ancestor reference (record <c>+22</c> / <c>+24</c>): 0 none ("Unknown"), 1 Hall person, 2 new person.</summary>
@@ -222,6 +239,28 @@ public sealed class P4Party
     /// shares the party, so they all note here. Not part of a save.
     /// </summary>
     public P4SoundLog Sounds { get; } = new();
+
+    /// <summary>
+    /// <c>contr</c> 2: the combat message speed 0–10 (<c>_timelag(1)</c>; combat.md section 16.10). 0 skips every fight
+    /// message the original tests it for. The original keeps it in the save's <c>contr.N</c>.
+    /// </summary>
+    public int CombatMessageSpeed { get; set; } = DefaultMessageSpeed;
+
+    /// <summary>
+    /// <c>contr</c> 1: the System menu's Display speed 0–10 (<c>_timelag(0)</c>). Kept and saved as the original keeps it; only
+    /// <c>_bwait</c> outside a fight reads it (<c>0x202E0</c>), and every caller of <c>_bwait</c> is in one.
+    /// </summary>
+    public int MessageSpeed { get; set; } = DefaultMessageSpeed;
+
+    public const int DefaultMessageSpeed = 5, MaxMessageSpeed = 10;
+
+    /// <summary>
+    /// <c>_atk_list</c>: per party slot (6 = the elemental) the 49 squares' attack memory. The original keeps it from one
+    /// fight to the next and clears a member's row only when he attacks from a new square (combat.md section 16.5); it is
+    /// not saved. All 0 until a first attack (it is uninitialised storage there).
+    /// </summary>
+    public int[][] AttackMemory { get; } =
+        [.. Enumerable.Range(0, P4Battle.ElementalSlot + 1).Select(_ => new int[P4Battle.Squares])];
 
     /// <summary>
     /// <c>_par</c>+14: the elemental (0 Mud, 1 Mist, 2 Air) added at the guild for Summon Elemental (manual p. 26); null

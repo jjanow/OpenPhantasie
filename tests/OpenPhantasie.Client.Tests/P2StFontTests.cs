@@ -38,6 +38,27 @@ public class P2StFontTests
         Assert.True(font.Has('a')); // lower case of its own (the ending's pages)
     }
 
+    /// <summary>
+    /// What these fonts can be asked to draw: the disks' alert strings, II's own lines (the ending) and names from the
+    /// name form. All of it is ASCII, so the ROM's glyphs past 0x7E that the converter leaves out never show.
+    /// </summary>
+    [OriginalDataFact]
+    public void EverythingTheBoxesAndTheEndingDraw_HasAGlyph()
+    {
+        var alerts = Pack().FieldSounds!.Alerts!;
+        var texts = alerts.Lines.Select(l => l.Box!).Concat(alerts.CueBoxes.Values).Concat(alerts.Questions.Values)
+            .SelectMany(b => b.Lines.Concat(b.Buttons))
+            .Concat(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(
+                GameDataRepository.DefaultPathFor(GameId.P2), "strings", "en.json")))!["strings"]!.AsObject().Select(kv => (string)kv.Value!))
+            .Append(NameEntry.Alphabet).ToList();
+        foreach (var id in new[] { "emutos-st-8x8", "emutos-st-8x8-italic" })
+        {
+            var font = Font(id);
+            Assert.All(texts.SelectMany(t => t).Where(c => c is not ('\r' or '\n')).Distinct(), c =>
+                Assert.True(c <= '~' && font.Has(c), $"{id}: no glyph for U+{(int)c:X4}"));
+        }
+    }
+
     [Fact]
     public void Italic_RowsSlantRight_FromTheBottom_ByTheSkewMask()
     {

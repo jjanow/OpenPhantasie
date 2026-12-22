@@ -10,6 +10,7 @@ public partial class Game1
     private P1MonsterShapeCache? _p1Shapes;
     private bool _p1FightLoading;
     private readonly P1MoveQueue _p1QueuedMoves = new();
+    private readonly P1KeyRepeat _p1KeyRepeat = new();
     private (int Dx, int Dy)? _p1MoveNow;
 
     /// <summary>I Amiga's map cues (pack <c>cue_sounds</c>) apply: I, AMIGA SCREENS on and a pack with them.</summary>
@@ -137,33 +138,106 @@ public partial class Game1
     private bool UpdateP1Holds(GameSession s, KeyboardState keys, GamePadState pad)
     {
         _p1Holds.Update(_updateSeconds);
+        if (!_p1Holds.Busy(_updateSeconds))
+            _p1ToneView = P1ToneView.AsIs;
         _p1MoveNow = null;
+        var pressed = s.Mode is GameMode.Overworld or GameMode.Dungeon
+            ? _input.PressedFieldMove(keys, pad, CurrentGameSettings.DiagonalMoves) : null;
+        var repeat = UpdateP1KeyRepeat(keys, pressed);
         if (_p1Holds.Busy(_updateSeconds))
         {
-            if (s.Mode is GameMode.Overworld or GameMode.Dungeon
-                && _input.PressedFieldMove(keys, pad, CurrentGameSettings.DiagonalMoves) is { } move)
+            if (pressed is { } move)
                 _p1QueuedMoves.Press(move);
+            else if (repeat is { } again)
+                _p1QueuedMoves.Press(again);
             return true;
         }
+        if (repeat is { } due)
+            _p1QueuedMoves.Press(due);
         // Made this frame by the map's input; a question, box or dialog that opened takes the queue's place (dropped).
         _p1MoveNow = _p1QueuedMoves.Next(mapWaits: s.Mode is GameMode.Overworld or GameMode.Dungeon
             && CurrentPrompt is null && OpenModal is null && !DosPagesUp && !MapBoxesUp && MapWaitLines() is null);
         return false;
     }
 
+    /// <summary>s231: the held move key's repeat due this frame (<see cref="P1KeyRepeat"/>), only while the map cues apply.</summary>
+    private (int Dx, int Dy)? UpdateP1KeyRepeat(KeyboardState keys, (int Dx, int Dy)? pressed)
+    {
+        if (!P1MapCues)
+        {
+            _p1KeyRepeat.Clear();
+            return null;
+        }
+        var cues = _assets!.Pack!.CueSounds!;
+        int? key = _input.RealKeysPressed(keys).Select(k => (int?)k).LastOrDefault();
+        var due = _p1KeyRepeat.Update(_updateSeconds, key, pressed, k => keys.IsKeyDown((Keys)k),
+            cues.KeyRepeatDelaySeconds, cues.KeyRepeatSeconds);
+        return _session?.Mode is GameMode.Overworld or GameMode.Dungeon && !_options.IsOpen && !_combatUi.IsPresenting && !_showInventory && !_showBestiary ? due : null;
+    }
+
     /// <summary>
     /// s158: an I Amiga cue that blocks (h89's player, FORMAT.md "Sound effects"): the sound plays with the Sound switch on
     /// and the input waits for its hold (<see cref="P1SoundSeconds"/>; nothing with the switch off, user s129).
     /// </summary>
-    /// <summary>s162: <see cref="PlayP1Cue"/> once the holds running now are over (the Amiga's blocking sounds in turn).</summary>
-    private void PlayP1CueInTurn(int sound) => _p1Holds.Defer(_updateSeconds, 0, () => PlayP1Cue(sound));
-
-    private void PlayP1Cue(int sound)
+    /// <param name="view">s231: what shows while it sounds (FORMAT.md "Requesters and holds, s231", the table of sites).</param>
+    private void PlayP1Cue(int sound, P1ToneView view = P1ToneView.AsIs)
     {
         if (!_settings.Sound || _assets?.Pack?.DosoundEffects is not { } effects)
             return;
         _effects.Play(effects, sound);
         _p1Holds.Defer(_updateSeconds, P1SoundSeconds(sound), static () => { });
+        if (view != P1ToneView.AsIs && _p1Holds.Busy(_updateSeconds))
+            _p1ToneView = view;
+    }
+
+    /// <summary>s162: <see cref="PlayP1Cue"/> once the holds running now are over (the Amiga's blocking sounds in turn).</summary>
+    private void PlayP1CueInTurn(int sound, P1ToneView view = P1ToneView.AsIs)
+    {
+        if (_settings.Sound && view != P1ToneView.AsIs && _p1Holds.Busy(_updateSeconds) && _p1ToneView == P1ToneView.AsIs)
+            _p1ToneView = view; // the answer's effect waits for the sound before it too
+        _p1Holds.Defer(_updateSeconds, 0, () => PlayP1Cue(sound, view));
+    }
+
+    /// <summary>s231: what the screen shows while a blocking town / sheet sound plays.</summary>
+    private enum P1ToneView
+    {
+        /// <summary>As the state is (no window changed, or the caller defers its step itself).</summary>
+        AsIs,
+
+        /// <summary>The window is closed (EndRequest ran), the picture under it shows; what opens next waits.</summary>
+        Gone,
+
+        /// <summary>The list stays up as it was when its gadget was picked.</summary>
+        Stays,
+    }
+
+    private P1ToneView _p1ToneView;
+    private Action? _p1LastModalDraw; // the dialog as last drawn, for P1ToneView.Stays
+
+    /// <summary>s231: a town / sheet sound holds back the answer's effect: the dialogs, the held requesters and the message line
+    /// are drawn by <see cref="P1ToneView"/> until the last sound in turn is over.</summary>
+    private bool P1ToneHeld => _p1ToneView != P1ToneView.AsIs;
+
+    /// <summary>s231: the tones of the answers given this frame, before the frame is drawn (the counters make a second call do nothing).</summary>
+    private void UpdateP1TonesAfterInput()
+    {
+        if (_session is null || !P1MapCues)
+            return;
+        UpdateP1SheetTone();
+        UpdateP1ScrollBeep();
+        UpdateP1ListTones();
+        UpdateP1TownWindow();
+        UpdateGameSounds();
+    }
+
+    /// <summary>s231: <paramref name="then"/> after the list tone, the screen as it stands meanwhile (the Armory's list, h26 <c>+0x8f6</c>).</summary>
+    private void AfterP1ListTone(Action then)
+    {
+        P1ArmoryTone();
+        if (_p1Holds.Busy(_updateSeconds))
+            _p1Holds.Defer(_updateSeconds, 0, then);
+        else
+            then();
     }
 
     private string? _p1SheetToneState;
@@ -197,9 +271,14 @@ public partial class Game1
             return;
         var cuesPack = _assets!.Pack!.CueSounds!;
         if (counts.Tones != before.Tones && dialog.AmigaTown && cuesPack.ListTone is int tone)
-            PlayP1Cue(tone); // first: the item list's tone comes before the scroll's question beeps
+            PlayP1Cue(tone, P1ToneView.Gone); // first: the item list's tone comes before the scroll's question beeps
+        if (dialog.AskingPrintout && counts.PrintoutBeeps != before.PrintoutBeeps && cuesPack.ScrollReadSeconds > 0)
+        {
+            _p1Holds.Defer(_updateSeconds, cuesPack.ScrollReadSeconds, static () => { }); // s231: scrolls.dtx read, the bare town
+            _p1ToneView = P1ToneView.Gone;
+        }
         if (counts.PrintoutBeeps != before.PrintoutBeeps && cuesPack.ScrollRead is int beep)
-            PlayP1CueInTurn(beep);
+            PlayP1CueInTurn(beep, P1ToneView.Gone);
         if (counts.PotionsDrunk != before.PotionsDrunk && _session?.Mode == GameMode.Town)
             OpenP1TownHeld("done");
     }
@@ -208,8 +287,8 @@ public partial class Game1
     /// s158: I Amiga's tone after the character sheet's answers (pack <c>cue_sounds.sheet_tone</c>, h89 <c>+0xd2</c>): h29
     /// <c>+0xcf4</c> after any button of requester 14, <c>+0xe86</c> / <c>+0xf52</c> / <c>+0x934</c> after each view's EXIT,
     /// h23 <c>+0x734</c> after each gadget of the SPELLS view's requester 12, h23 <c>+0xc56</c> after Guild › New's PURGE /
-    /// KEEP. Played when the drawn step changes from one of these to anything else (the remaster's step is already
-    /// shown; the Amiga acts after the tone `[~]`). Once a frame.
+    /// KEEP. Played when the step changes from one of these to anything else; the next step shows after it (s231):
+    /// the SPELLS list stays up meanwhile, any other view is gone. Once a frame.
     /// </summary>
     private void UpdateP1SheetTone()
     {
@@ -218,7 +297,7 @@ public partial class Game1
         _p1SheetToneState = state;
         if (before is null || state == before || !P1MapCues || _assets!.Pack!.CueSounds!.SheetTone is not int tone)
             return;
-        PlayP1Cue(tone);
+        PlayP1Cue(tone, before.StartsWith("spells:", StringComparison.Ordinal) ? P1ToneView.Stays : P1ToneView.Gone);
     }
 
     /// <summary>The sheet step drawn as an Amiga requester now (null: none), for <see cref="UpdateP1SheetTone"/>.</summary>
@@ -235,8 +314,9 @@ public partial class Game1
         return null;
     }
 
-    private (int Town, int Guild)? _p1ListToneCounts;
+    private (int Town, int Guild, int Lists)? _p1ListToneCounts;
     private bool _p1ShowPartyUp;
+    private readonly P1ListScroll _p1ListScroll = new();
 
     /// <summary>
     /// s165: I Amiga's list tone (pack <c>cue_sounds.list_tone</c>, h89 <c>+0xd2</c>; FORMAT.md "Sound effects") at the
@@ -255,11 +335,17 @@ public partial class Game1
             return;
         }
         var counts = (Town: _castDialog.ChooserCancels + _withdrawDialog.ChooserCancels,
-            Guild: _guildDropDialog.ChooserCancels + _guildWhoDialog.ChooserCancels + _guildNewDialog.ListTones
-                + _guildAddDialog.ListTones + _guildPickDialog.ListTones + _inspectDialog.WhoTones);
+            Guild: _guildDropDialog.ChooserCancels + _guildWhoDialog.ChooserCancels,
+            Lists: _distributeDialog.Answers + _guildNewDialog.ListTones + _guildAddDialog.ListTones + _guildPickDialog.ListTones + _inspectDialog.WhoTones);
         var before = _p1ListToneCounts;
         _p1ListToneCounts = counts;
         var mode = _session?.Mode;
+        // s231: the lists' scroll gadgets (the transport and roster lists, the Armory's stock).
+        IPagedDialog? list = _transportDialog.IsOpen ? _transportDialog : _guildAddDialog.IsOpen ? _guildAddDialog
+            : _guildPickDialog.IsOpen ? _guildPickDialog : _guildListDialog.IsOpen ? _guildListDialog : null;
+        var stock = list is null && mode == GameMode.Town && _townMenu.Place == TownPlace.Armory && OpenModal is null;
+        var scrolled = _p1ListScroll.Scrolled(stock ? UiOverlays.ArmoryScroll : list?.Page is null ? null : list,
+            stock ? UiOverlays.ArmoryScroll.Offset : list?.Page?.Offset ?? 0);
         var showPartyClosed = _p1ShowPartyUp && !_inspectDialog.IsOpen;
         if (showPartyClosed || mode != GameMode.Town)
             _p1ShowPartyUp = false;
@@ -267,6 +353,10 @@ public partial class Game1
             return;
         if ((mode == GameMode.Town && (counts.Town > b.Town || showPartyClosed))
             || (mode == GameMode.Guild && counts.Guild > b.Guild))
+            PlayP1Cue(tone, P1ToneView.Gone); // the chooser's requester has ended
+        else if (mode is GameMode.Town or GameMode.Guild && counts.Lists > b.Lists)
+            PlayP1Cue(tone, P1ToneView.Stays); // h23 +0xa34 / +0xbf8, h26 +0x614: the list window is still up
+        else if (scrolled)
             PlayP1Cue(tone);
     }
 
@@ -280,7 +370,7 @@ public partial class Game1
     /// <summary>
     /// s165: I Amiga's Armory stock list (h26 <c>+0x660</c>: "%-9s IS SHOPPING", the stock in "%-29.29s" rows) plays the
     /// list tone after each gadget (<c>+0x8f6</c>), before the buy runs: the remaster's buy (Return on a row) and its
-    /// leaving (EXIT). Its scroll gadgets have no remaster moment (the cursor keys move a row) `[~]`.
+    /// leaving (EXIT). Its scroll gadgets: <see cref="P1ListScroll"/>.
     /// </summary>
     private void P1ArmoryTone()
     {
@@ -292,9 +382,15 @@ public partial class Game1
     private void ResetP1Holds()
     {
         _p1Holds.Reset();
+        _p1ToneView = P1ToneView.AsIs;
+        _p1LastModalDraw = null;
+        _p1TownWindow.Close();
+        _p1InnLine = false;
+        _p1EachShare = null;
         _fadePending = false; // its deferred start went with the holds
         _p1FightLoading = false;
         _p1QueuedMoves.Clear();
+        _p1KeyRepeat.Clear();
         _p1MoveNow = null;
         _p1CuePrompt = null;
         _cycleMapAt = null; // a load redraws the map (h2 +0x328): the water's stored colours

@@ -43,6 +43,15 @@ public partial class P3TownScreenClientTests
         Assert.Null(d.PictureItem);
     }
 
+    [Fact]
+    public void UseItem_Rows_EachCarriedItemOnce_TheWornOnesMarked_TheBowToo()
+    {
+        // town.md section 7: +0x26 counts the worn items, and they are in the carried list (+0x96) already.
+        var c = new Character { InventoryItemIds = { 4, 22, 41, 64, 64, 105 }, WornShield = 4, WornArmor = 22, WornBow = 41, WornWeapon = 64 };
+        Assert.Equal([(0, 4, true), (1, 22, true), (2, 41, true), (3, 64, true), (4, 64, false), (5, 105, false)],
+            UseItemDialog.Rows(c, carriedOnly: true));
+    }
+
     [OriginalDataFact]
     public void FoundItemHeader_NoMaximumUnderUnlimited_D3020()
     {

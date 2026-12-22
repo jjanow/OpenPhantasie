@@ -172,27 +172,21 @@ public sealed partial class P4Battle
     /// <paramref name="a"/>, turns toward the other (<see cref="P4BattleFacing"/>); an empty square turns nobody and the same
     /// square gives delta 0. Used for melee and missile attacks and for the spell casts that call <c>_f2f</c>
     /// (<c>combat.md</c> §9.4: every monster cast toward its aim; party Fire Flash, Sink, Confusion, Weakness, Mind Blast,
-    /// Dissolve, Shock Wave, Flameball; monster Fire Flash, Sink, Mind Blast, breath).
+    /// Dissolve, Shock Wave, Flameball; monster Fire Flash, Sink, Mind Blast, breath). <paramref name="kinds"/> are the third
+    /// arguments of the calls made in a row: each turns both again and then shows its picture (<see cref="Picture"/>).
     /// </summary>
-    private void FaceOff(int a, int b)
+    private void FaceOff(int a, int b, params int[] kinds)
     {
-        if (a is < 0 or >= Squares || b is < 0 or >= Squares || a == b)
+        if (a is < 0 or >= Squares || b is < 0 or >= Squares)
             return;
-        TurnOn(b, P4BattleFacing.Toward(b, a));
-        TurnOn(a, P4BattleFacing.Toward(a, b));
-
-        void TurnOn(int sq, int delta)
+        foreach (var kind in kinds)
         {
-            if (MemberAt(sq) is { } m)
+            if (a != b)
             {
-                m.Facing = P4BattleFacing.Turn(m.Facing, delta);
-                Footstep(m.Flying);
+                Face(b, P4BattleFacing.Toward(b, a));
+                Face(a, P4BattleFacing.Toward(a, b));
             }
-            else if (MonsterAt(sq) is { } mon)
-            {
-                mon.Facing = P4BattleFacing.Turn(mon.Facing, delta);
-                Footstep(mon.Group.Flying);
-            }
+            Picture(a, b, kind);
         }
     }
 
@@ -203,7 +197,7 @@ public sealed partial class P4Battle
     private void Footstep(bool flying)
     {
         if (!flying)
-            Party.Sounds.Note(P4Sounds.CombatStep);
+            Sound(P4Sounds.CombatStep);
     }
 
     /// <summary>Walks a party member (<see cref="ChAuto"/>) and keeps his MV left.</summary>
@@ -212,11 +206,7 @@ public sealed partial class P4Battle
         var left = m.MoveLeft;
         var w = m.Member.Wounds;
         ChAuto(m.Square, target, m.MoveLeft, m.Flying, w[(int)P4BodyPart.RightArm] == 0 && w[(int)P4BodyPart.LeftArm] == 0,
-            to =>
-            {
-                (m.Facing, m.Square) = (P4BattleFacing.Turn(m.Facing, to - m.Square), to);
-                Footstep(m.Flying);
-            }, ref left);
+            to => WalkStep(m.Square, to, () => m.Square = to), ref left);
         m.MoveLeft = left;
     }
 
@@ -225,15 +215,29 @@ public sealed partial class P4Battle
     {
         if (!_exits.Contains(m.Square))
             return false;
+        LeaveField(m);
+        return true;
+    }
+
+    private void LeaveField(P4BattleMember m)
+    {
+        var from = m.Square;
         m.Gone = true;
         m.Square = -1;
-        Say(P4MessageWindow.Format("p4x.0x4475d", m.Member.Name).TrimStart('\n') + GameText.S("p4x.0x44762"));
+        LeftField(from, m.Member.Name);
         if (!Members.Any(x => x.OnField) && Party.AnyAlive)
         {
             SayId("p4x.0x44021");
             Finish(P4BattleEnd.Fled);
         }
-        return true;
+    }
+
+    /// <summary><c>_b_chkedge</c>'s pictures: the empty square drawn, missile picture 4 on it (<c>0x27236</c>), the message.</summary>
+    private void LeftField(int square, string name)
+    {
+        Beat(P4BeatKind.Redraw, square);
+        Beat(P4BeatKind.Flash, square, picture: 4);
+        Window(() => Say(P4MessageWindow.Format("p4x.0x4475d", name).TrimStart('\n') + GameText.S("p4x.0x44762")));
     }
 
     private int MonsterMove(P4BattleMonster mon)
@@ -247,8 +251,13 @@ public sealed partial class P4Battle
     /// <summary>Phases 1, 3, 5: members, then monsters; then the acted flags are cleared and the options asked again.</summary>
     private void RunRound()
     {
+        // _reset_act 0x22678 (table 0x442C4), after the orders: only Levitation of the ids kept here is not in the table, so it
+        // stands for the re-picks of the round it was cast in and one round of orders [C].
+        _monsterSpellsInForce.Remove(13);
         foreach (var mon in Monsters)
             mon.WakeRolled = false;
+        _stepPose.Clear();
+        Beat(P4BeatKind.RoundStart);
         foreach (var p in new[] { 1, 3, 5 })
         {
             if (!(Round == 0 && _monstersSurprise))
@@ -305,7 +314,7 @@ public sealed partial class P4Battle
             if (P4Dice.Rand(_rng, 100) < 16 + 32 * hurt)
             {
                 m.Member.Condition = P4Member.Okay;
-                Say(m.Member.Name + " " + GameText.S("p4x.0x44846"));
+                Call(m.Square, m.Member.Name, GameText.S("p4x.0x44846"));
             }
             return;
         }
@@ -325,16 +334,7 @@ public sealed partial class P4Battle
         {
             case P4ActionKind.Leave:
                 if (_exits.Contains(m.Square))
-                {
-                    m.Gone = true;
-                    m.Square = -1;
-                    Say(P4MessageWindow.Format("p4x.0x4475d", m.Member.Name).TrimStart('\n') + GameText.S("p4x.0x44762"));
-                    if (!Members.Any(x => x.OnField) && Party.AnyAlive)
-                    {
-                        SayId("p4x.0x44021");
-                        Finish(P4BattleEnd.Fled);
-                    }
-                }
+                    LeaveField(m);
                 break;
             case P4ActionKind.AimBlow or P4ActionKind.Lunge or P4ActionKind.Attack or P4ActionKind.Thrust or P4ActionKind.Slash:
                 Melee(m, order);
@@ -364,7 +364,7 @@ public sealed partial class P4Battle
         [P4ActionKind.Throw] = "p4x.0x44871",
     };
 
-    private void Shout(P4BattleMember m, P4ActionKind k) => Say(m.Member.Name + ": " + GameText.S(ActionShout[k]));
+    private void Shout(P4BattleMember m, P4ActionKind k) => Call(m.Square, m.Member.Name, GameText.S(ActionShout[k]));
 
     /// <summary>
     /// A weapon action (§3): one hit roll and one damage roll (code) or Attack's 2 / Slash's n strikes (D4-042 manual);
@@ -381,7 +381,7 @@ public sealed partial class P4Battle
         Remember(m, target.Square, 1);
         var action = WeaponAction(order.Kind);
         Shout(m, order.Kind);
-        FaceOff(m.Square, target.Square);
+        FaceOff(m.Square, target.Square, 100); // 0x28B88
         var strikes = P4Combat.Strikes(_o, _t.Combat, action, m.Hm);
         for (var s = 0; s < strikes && target.OnField && End == P4BattleEnd.None; s++)
         {
@@ -390,7 +390,7 @@ public sealed partial class P4Battle
             if (P4Dice.Rand(_rng, 100) > c)
             {
                 Remember(m, target.Square, -2);
-                Say(GameText.S("p4x.0x44859"));
+                Call(m.Square, "", GameText.S("p4x.0x44859"));
                 continue;
             }
             Remember(m, target.Square, 2);
@@ -403,7 +403,7 @@ public sealed partial class P4Battle
                 d = Math.Max(0, d);
                 if (P4Dice.Rand(_rng, 100) < 25)
                 {
-                    SayId("p4x.0x44897");
+                    TellId("p4x.0x44897");
                     d += level + 10;
                 }
             }
@@ -412,7 +412,7 @@ public sealed partial class P4Battle
                 d = P4Combat.MeleeDamage(_o, _rng, action, m.Wm, target.Group.Armour, m.Hm);
                 if (Critical(m.WeaponId))
                 {
-                    SayId("p4x.0x4482f");
+                    TellId("p4x.0x4482f");
                     d += m.Wm;
                 }
             }
@@ -458,16 +458,16 @@ public sealed partial class P4Battle
         Remember(m, target.Square, 1);
         var offHand = isThrow && right;
         Shout(m, order.Kind);
-        FaceOff(m.Square, target.Square);
+        FaceOff(m.Square, target.Square, isThrow ? 1 : 7); // 0x287E6 / 0x28570
         if (offHand)
-            SayId("p4x.0x44885");
+            TellId("p4x.0x44885");
         var skill = P4Combat.MissileSkill(_o, m.Hr, m.Member.Skill(P4Skill.Throwing), isThrow);
         var c = P4Combat.MissileHitChance(skill, target.Group.Defence, Helpless(target));
         c = m.State == 2 ? 3 * c / 4 : offHand ? c / 2 : c;
         if (P4Dice.Rand(_rng, 100) > c)
         {
             Remember(m, target.Square, -2);
-            Say(GameText.S("p4x.0x44859"));
+            Call(m.Square, "", GameText.S("p4x.0x44859"));
             return;
         }
         Remember(m, target.Square, 2);
@@ -475,12 +475,13 @@ public sealed partial class P4Battle
         var d = P4Combat.MissileDamage(_rng, m.Wr, target.Group.Armour, k);
         if (Critical(isThrow ? m.ThrownId : m.BowId))
         {
-            SayId("p4x.0x4482f");
+            TellId("p4x.0x4482f");
             d += m.Wr;
         }
         if (offHand)
             d = 2 * d / 3;
         d = Math.Min(255, d + m.StrengthBonus);
+        FaceOff(m.Square, target.Square, 306); // 0x286B2 / 0x2895A: only a hit
         MonsterDamage(target, d, isThrow ? 6 : 10);
         if (End == P4BattleEnd.None)
             m.StrengthBonus = 0;
@@ -523,7 +524,9 @@ public sealed partial class P4Battle
         d -= PartyWeakness * d / 100;
         if (d < 1)
             d = 1;
-        Party.Sounds.Note(P4Sounds.MonsterDamaged); // _mdamage 0x21BF4: _sddam once d is at least 1
+        Sound(P4Sounds.MonsterDamaged); // _mdamage 0x21BF4: _sddam once d is at least 1
+        var told = Party.CombatMessageSpeed != 0;
+        TellDamage("p4x.0x4424b", mon.Name, d); // 0x21C3A: on every hit, the last one too, before the wound
         if (type > 0)
         {
             var part = (int)P4Body.MonsterHitLocation(_rng, type, aimed);
@@ -542,23 +545,30 @@ public sealed partial class P4Battle
                     4 when part == (int)P4BodyPart.LeftArm => "p4x.0x44244",
                     _ => PartNames[part],
                 };
-                SayId("p4x.0x44226", mon.Name, GameText.S(name), GameText.S(Hurt[mon.Wounds[part]]));
+                if (told)
+                    Printed(() => Say(P4MessageWindow.Format("p4x.0x44226", mon.Name, GameText.S(name), GameText.S(Hurt[mon.Wounds[part]]))));
             }
         }
         if (d < mon.Hp && Condition(mon) > 0)
         {
             mon.Hp -= d;
-            SayId("p4x.0x4424b", mon.Name, d);
+            if (told)
+                Beat(P4BeatKind.Close);
             return;
         }
-        Party.Sounds.Note(P4Sounds.MonsterKilled); // _mdamage 0x21CEE: the death branch's own _sddam
+        Sound(P4Sounds.MonsterKilled); // _mdamage 0x21CEE: the death branch's own _sddam
+        if (told)
+        {
+            Printed(() => Say(P4MessageWindow.Format("p4x.0x44269", mon.Name)));
+            Beat(P4BeatKind.Close);
+        }
         mon.Hp = 0;
         mon.Dead = true;
         Experience += mon.Group.Type.Experience;
-        SayId("p4x.0x44269", mon.Name);
+        Beat(P4BeatKind.Redraw, mon.Square);
         if (!Monsters.Any(x => x.OnField))
         {
-            SayId("p4x.0x444d6");
+            Say(P4MessageWindow.Format("p4x.0x444d6")); // the report's window
             Finish(P4BattleEnd.AllKilled);
         }
     }
@@ -573,7 +583,9 @@ public sealed partial class P4Battle
             return;
         if (d < 1)
             d = 1;
-        Party.Sounds.Note(P4Sounds.MemberDamaged); // _pdamage 0x1E9C0: _sddam once d is at least 1
+        Sound(P4Sounds.MemberDamaged); // _pdamage 0x1E9C0: _sddam once d is at least 1
+        var told = Party.CombatMessageSpeed != 0;
+        TellDamage("p4x.0x440f5", m.Member.Name, d); // 0x1EA1A: on every hit, the last one too, before the wound
         if (type > 0)
         {
             var part = (int)P4Body.HitLocation(_rng, type, partyMember: true);
@@ -587,25 +599,43 @@ public sealed partial class P4Battle
                     : m.Flier && part == (int)P4BodyPart.RightArm ? "p4x.0x440e7"
                     : m.Flier && part == (int)P4BodyPart.LeftArm ? "p4x.0x440ee"
                     : PartNames[part];
-                SayId("p4x.0x440d3", m.Member.Name, GameText.S(name), GameText.S(Hurt[m.Member.Wounds[part]]));
+                if (told)
+                    Printed(() => Say(P4MessageWindow.Format("p4x.0x440d3", m.Member.Name, GameText.S(name), GameText.S(Hurt[m.Member.Wounds[part]]))));
             }
         }
         if (d < m.Member.Hp && !P4Body.WoundsKill(_o, m.Member.Wounds))
         {
             m.Member.Hp -= d;
-            SayId("p4x.0x440f5", m.Member.Name, d);
+            if (told)
+                Beat(P4BeatKind.Close);
             return;
         }
-        Party.Sounds.Note(P4Sounds.MemberKilled); // _pdamage 0x1EB4A: the death branch's own _sddam
+        Sound(P4Sounds.MemberKilled); // _pdamage 0x1EB4A: the death branch's own _sddam
+        if (told)
+        {
+            Printed(() => Say(P4MessageWindow.Format("p4x.0x44129", m.Member.Name)));
+            Beat(P4BeatKind.Close);
+        }
+        var fell = m.Square;
         m.Member.Hp = 0;
         m.Member.Condition = P4Member.Dead;
         m.Square = -1;
-        SayId("p4x.0x44129", m.Member.Name);
+        Beat(P4BeatKind.Redraw, fell);
         if (!Party.AnyAlive)
         {
             Say(GameText.S("p4x.0x44097"));
             Finish(P4BattleEnd.PartyDead);
         }
+    }
+
+    /// <summary>The damage line: <c>_msg(1)</c>, the line, <c>_bwait</c>; the window stays for the wound and "fell!".</summary>
+    private void TellDamage(string id, string name, int d)
+    {
+        if (Party.CombatMessageSpeed == 0)
+            return;
+        Beat(P4BeatKind.Open);
+        Printed(() => Say(P4MessageWindow.Format(id, name, d)));
+        Beat(P4BeatKind.Wait);
     }
 
     // --- Monsters (§4) -------------------------------------------------------------------------------------------------
@@ -626,7 +656,7 @@ public sealed partial class P4Battle
             // _monexe makes the wake test at every call: once in each phase (s102) [C].
             if (P4Dice.Rand(_rng, 100) < _data.Tables.WakeMonsterBelow)
             {
-                Say(mon.Name + " " + GameText.S("p4x.0x44554"));
+                Call(mon.Square, mon.Name, GameText.S("p4x.0x44554"));
                 mon.State = P4BattleMonster.Acted;
             }
             return;
@@ -639,13 +669,14 @@ public sealed partial class P4Battle
         var special = 0;
         if (P4Dice.Rand(_rng, 100) < mon.Group.SpellAbility)
         {
+            var from = mon.Square;
             MonsterMoves(mon);
             if (!mon.OnField)
                 return;
             mon.State = P4BattleMonster.Acted;
             var aim = ObjSelect(mon, melee: false);
             if (aim is not null)
-                FaceOff(mon.Square, aim.Square); // _monexe _f2f(monster, aim, 200) 0x25578: before the id is picked [C]
+                FaceOff(from, aim.Square, 200); // _monexe _f2f(fp-20, aim, 200) 0x25578, before the id is picked: fp-20 is the square before the walk, so a monster that walked is not turned and its aim faces the square it left [C]
             var ids = mon.Group.Type.SpellIds;
             var id = 0;
             for (var tries = 0; tries < 10; tries++)
@@ -657,7 +688,10 @@ public sealed partial class P4Battle
             if (id is >= 1 and <= 67 && aim is not null)
             {
                 if (id <= 65)
-                    Party.Sounds.Note(P4Sounds.MonsterCasts); // _monexe 0x256AC: _sdmag after the name; breath 66 / 67 silent
+                {
+                    Call(mon.Square, mon.Name, CalledSpell(id)); // _monexe 0x256A4: the spell's name
+                    Sound(P4Sounds.MonsterCasts); // 0x256AC: _sdmag after the name; breath 66 / 67 silent
+                }
                 MonsterCast(mon, id, aim);
             }
             if (id < 68)
@@ -688,9 +722,10 @@ public sealed partial class P4Battle
         {
             if (_exits.Contains(mon.Square))
             {
+                var from = mon.Square;
                 mon.Gone = true;
                 mon.Square = -1;
-                Say(P4MessageWindow.Format("p4x.0x4475d", mon.Name).TrimStart('\n') + GameText.S("p4x.0x44762"));
+                LeftField(from, mon.Name);
                 if (!Monsters.Any(x => x.OnField))
                     Finish(P4BattleEnd.AllLeft);
                 return;
@@ -700,12 +735,8 @@ public sealed partial class P4Battle
         var mv = MonsterMove(mon);
         var left = mv;
         ChAuto(mon.Square, target, mv, mon.Group.Flying,
-            mon.Wounds[(int)P4BodyPart.RightArm] == 0 && mon.Wounds[(int)P4BodyPart.LeftArm] == 0, to =>
-            {
-                (mon.Facing, mon.Square) = (P4BattleFacing.Turn(mon.Facing, to - mon.Square), to);
-                Footstep(mon.Group.Flying);
-            },
-            ref left);
+            mon.Wounds[(int)P4BodyPart.RightArm] == 0 && mon.Wounds[(int)P4BodyPart.LeftArm] == 0,
+            to => WalkStep(mon.Square, to, () => mon.Square = to), ref left);
     }
 
     /// <summary>
@@ -732,13 +763,13 @@ public sealed partial class P4Battle
     {
         var t = mon.Group.Type;
         var n = Math.Max(1, (int)Math.Truncate(t.AttackValue / 115.0 + 0.7));
-        Say(mon.Name + ": " + GameText.S("p4x.0x4455d"));
-        FaceOff(mon.Square, target.Square);
+        Call(mon.Square, mon.Name, GameText.S("p4x.0x4455d"));
+        FaceOff(mon.Square, target.Square, 206); // 0x25938
         for (var i = 0; i < n && target.OnField && End == P4BattleEnd.None; i++)
         {
             if (!(P4Dice.Rand(_rng, 100) < t.AttackValue / n - target.Defence || target.State < 3))
             {
-                Say(GameText.S("p4x.0x448ba"));
+                Call(mon.Square, "", GameText.S("p4x.0x448ba"));
                 continue;
             }
             var u = Math.Pow(P4Dice.Frand(_rng), 0.5);
@@ -752,7 +783,7 @@ public sealed partial class P4Battle
             if (special == 68 && target.Member.Alive)
             {
                 target.Member.Condition = P4Member.Asleep;
-                SayId("p4x.0x44565", target.Member.Name);
+                TellId("p4x.0x44565", target.Member.Name);
             }
         }
     }
@@ -770,49 +801,74 @@ public sealed partial class P4Battle
         var party = Members.Where(m => m.OnField).ToList();
         if (party.Count == 0)
             return;
+        // _monexe 0x256B6: the flag is set before the cast (the re-pick test 0x255C4 reads these ids only).
+        if (id is >= 9 and <= 14 or >= 16 and <= 19 or >= 30 and <= 33 or 38)
+            _monsterSpellsInForce.Add(id);
         var rank = 0;
         switch (id)
         {
             case >= 5 and <= 8:
             {
                 rank = id - 4;
-                FaceOff(mon.Square, aim.Square); // _f2f 0x29B6C / 0x29B84
+                FaceOff(mon.Square, aim.Square, 0, 304); // _f2f 0x29B6C / 0x29B84
                 MemberDamage(aim, P4Dice.Rand(_rng, _t.Combat.FireFlashN[rank - 1]), 2);
                 break;
             }
             case 9 or 10:
                 foreach (var x in Monsters)
                     x.SpellMove = _data.Tables.Speed[id - 9];
-                SayId("p4x.0x448c0");
+                _partySpellsInForce.Remove(id + 2); // 0x29C7E: the party's Slow of the same rank
+                TellId("p4x.0x448c0");
                 break;
             case 11 or 12:
+            {
+                var any = false;
                 foreach (var m in party)
-                    if (MonsterSpellWorks(mon, m))
-                        m.SpellMove = -(id - 10);
-                SayId("p4x.0x448d7");
+                {
+                    if (!MonsterSpellWorks(mon, m))
+                        continue;
+                    m.SpellMove = -(id - 10);
+                    any = true;
+                }
+                // 0x29D8E: nothing more when nobody was slowed; the clear of the party's Speed flag (0x29DB8) sits behind the
+                // message speed test, so at speed 0 it stays set [C].
+                if (any && Party.CombatMessageSpeed != 0)
+                {
+                    _partySpellsInForce.Remove(id - 2);
+                    TellId("p4x.0x448d7");
+                }
                 break;
+            }
             case 14:
+            {
+                var any = false;
                 foreach (var m in party.OrderBy(x => x.Square))
                 {
                     if (!m.Flying || !_walkable[m.Square])
                         continue;
                     m.Flying = false;
-                    Party.Sounds.Note(P4Sounds.Lands); // _mmagic 0x29E6C: _noise as the flag clears
-                    FaceOff(mon.Square, m.Square); // _f2f 0x29E82: each flier that lands, in square order
+                    Sound(P4Sounds.Lands); // _mmagic 0x29E6C: _noise as the flag clears
+                    FaceOff(mon.Square, m.Square, 304); // _f2f 0x29E82: each flier that lands, in square order
+                    any = true;
                 }
-                SayId("p4x.0x448f7");
+                if (any && Party.CombatMessageSpeed != 0) // 0x29EA6 / 0x29EAE, as for Slow: the clear is behind both tests
+                {
+                    _partySpellsInForce.Remove(13);
+                    TellId("p4x.0x448f7");
+                }
                 break;
+            }
             case >= 16 and <= 19:
             {
                 var floor = 5 + 2 * (id - 16);
                 foreach (var g in Groups)
                     g.Armour = Math.Max(g.Armour, floor);
-                SayId("p4x.0x44919");
+                TellId("p4x.0x44919");
                 break;
             }
             case >= 30 and <= 33:
                 PartyWeakness = 20 * (id - 29);
-                SayId("p4x.0x44934");
+                TellId("p4x.0x44934");
                 break;
             case >= 34 and <= 37:
                 rank = id - 33;
@@ -825,7 +881,7 @@ public sealed partial class P4Battle
                     if (P4Combat.MindBlast(_o, _t.Combat, _rng, rank, m.Member.Experience) is not int d
                         || !MonsterSpellWorks(mon, m))
                         continue;
-                    FaceOff(mon.Square, m.Square); // _f2f 0x2A2A0, before the damage
+                    FaceOff(mon.Square, m.Square, 303, 303, 303); // _f2f 0x2A2A0, before the damage
                     MemberDamage(m, d, 0);
                 }
                 break;
@@ -835,7 +891,7 @@ public sealed partial class P4Battle
                     if (P4Dice.Rand(_rng, 100) >= m.Member.Level * m.Member.Level)
                     {
                         m.Member.Condition = P4Member.Asleep;
-                        Say(m.Member.Name + ": " + GameText.S("p4x.0x449a8"));
+                        Call(m.Square, m.Member.Name, GameText.S("p4x.0x449a8"));
                     }
                 }
                 break;
@@ -843,8 +899,6 @@ public sealed partial class P4Battle
                 Breath(mon, id == 66 ? 2 : 4, id == 66);
                 break;
         }
-        if (id is >= 9 and <= 14 or >= 16 and <= 19 or >= 30 and <= 33 or 38)
-            _monsterSpellsInForce.Add(id);
     }
 
     /// <summary>
@@ -870,7 +924,7 @@ public sealed partial class P4Battle
                 if (!small)
                     inner = P4Dice.Rand(_rng, 31) + 14;
                 var d = P4Dice.Rand(_rng, inner);
-                FaceOff(mon.Square, sq); // _f2f 0x2A512 / 0x2A52A: once per hit
+                FaceOff(mon.Square, sq, 1, 304); // _f2f 0x2A512 / 0x2A52A: once per hit
                 MemberDamage(m, d - m.Armour, 2);
                 hits++;
             }
@@ -896,8 +950,8 @@ public sealed partial class P4Battle
         var me = m.Member;
         if (me.Mp < cost)
             return;
-        Say(me.Name + ": " + GameText.S("p4x.0x43eb7") + spell);
-        Party.Sounds.Note(P4Sounds.MemberCasts); // _chrexe 0x28EA4: _sdmag after the spell's name
+        Call(m.Square, me.Name, CalledSpell(spell));
+        Sound(P4Sounds.MemberCasts); // _chrexe 0x28EA4: _sdmag after the spell's name
         var level = me.Level;
         switch (spell)
         {
@@ -908,55 +962,89 @@ public sealed partial class P4Battle
                 {
                     t.Hp = Math.Min(t.HpMax, t.Hp + P4Combat.HealingSpell(_o, _t.Combat, _rng, spell));
                     P4Body.Heal(t.Wounds, spell);
+                    TellId("p4x.0x44ce0", t.Name);
                 }
                 break;
             }
             case >= 5 and <= 8:
-                FaceOff(m.Square, order.Target); // _f2f 0x2BFDE / 0x2BFF6: always, whoever is on the square
+                FaceOff(m.Square, order.Target, 0, 304); // _f2f 0x2BFDE / 0x2BFF6: always, whoever is on the square
                 if (MonsterAt(order.Target) is { } ff)
                     MonsterDamage(ff, P4Combat.FireFlash(_o, _t.Combat, _rng, spell - 4, me.Abilities[1]), 2);
                 break;
             case 9 or 10:
                 foreach (var x in Members)
                     x.SpellMove = Math.Min(99, x.SpellMove + _data.Tables.Speed[spell - 9]);
+                InForce(spell, clears: spell + 2);
+                TellId("p4x.0x44cfc");
                 break;
             case 11 or 12:
+            {
+                var any = false;
                 foreach (var x in FieldMonsters())
-                    if (SpellWorks(m, x))
-                        x.SpellMove = -(spell - 10);
+                {
+                    if (!SpellWorks(m, x))
+                        continue;
+                    x.SpellMove = -(spell - 10);
+                    any = true;
+                }
+                if (any) // 0x2C2A6
+                {
+                    InForce(spell, clears: spell - 2);
+                    TellId("p4x.0x44d13");
+                }
                 break;
+            }
             case 13:
                 foreach (var x in Members)
                     x.Flying = true;
+                InForce(spell, clears: 14);
+                TellId("p4x.0x44d32");
                 break;
             case 14:
+            {
+                var any = FieldMonsters().Any(x => x.Group.Flying);
                 foreach (var x in FieldMonsters().Where(x => x.Group.Flying).OrderBy(x => x.Square))
                 {
-                    Party.Sounds.Note(P4Sounds.Lands); // _pmagic1 0x2C490: _noise as the flag clears
-                    FaceOff(m.Square, x.Square); // _f2f 0x2C4A6: each flier that lands, in square order
+                    Sound(P4Sounds.Lands); // _pmagic1 0x2C490: _noise as the flag clears
+                    FaceOff(m.Square, x.Square, 304); // _f2f 0x2C4A6: each flier that lands, in square order
                 }
                 foreach (var g in Groups)
                     g.Flying = false;
-                SayId("p4x.0x448f7");
+                if (any) // 0x2C4CA
+                {
+                    InForce(spell, clears: 13);
+                    TellId("p4x.0x44d49");
+                }
                 break;
+            }
             case >= 16 and <= 19:
                 foreach (var x in Members)
                     x.Armour = Math.Min(255, x.ArmourValue + _data.Tables.Protection[spell - 16]);
+                InForce(spell, clears: spell + 14); // 0x2C5F8: the monsters' Weakness of the same rank (the flag only)
+                TellId("p4x.0x44d66");
                 break;
             case >= 20 and <= 23:
+            {
+                var any = false;
                 foreach (var x in FieldMonsters().OrderBy(x => x.Square))
                 {
                     if (!SpellWorks(m, x))
                         continue;
-                    FaceOff(m.Square, x.Square); // _f2f 0x2C786
+                    FaceOff(m.Square, x.Square, 305); // _f2f 0x2C786
                     x.Group.SpellAbility *= _t.Combat.WeaknessFactor[spell - 20];
+                    any = true;
                 }
+                if (any)
+                    TellId("p4x.0x44d81");
                 break;
+            }
             case 24 or 25:
             {
                 var (hit, dmg) = P4Combat.ArrowFlame(_o, _t.Combat, spell);
                 m.Hr = me.Skill(P4Skill.FireBow) + hit;
                 m.Wr = Math.Min(255, m.BowValue + dmg);
+                InForce(spell);
+                TellId("p4x.0x44da4", me.Name);
                 break;
             }
             case 26 or 27:
@@ -968,27 +1056,37 @@ public sealed partial class P4Battle
                     if (hit > 0)
                         x.Hr = x.Member.Skill(P4Skill.FireBow) + hit;
                 }
+                InForce(spell);
+                TellId("p4x.0x44dbb");
                 break;
             }
             case 28:
                 m.Hr = 250;
+                InForce(spell);
+                TellId("p4x.0x44dd4", me.Name);
                 break;
             case 29:
                 foreach (var x in Members)
                     x.Hr = 250;
+                InForce(spell);
+                TellId("p4x.0x44df3");
                 break;
             case >= 30 and <= 33:
             {
                 var (df, dmgF) = P4Combat.Weakness(_o, _t.Combat, spell - 29);
+                var any = false;
                 foreach (var x in FieldMonsters().OrderBy(x => x.Square))
                 {
                     if (!SpellWorks(m, x))
                         continue;
-                    FaceOff(m.Square, x.Square); // _f2f 0x2CDCE
+                    FaceOff(m.Square, x.Square, 305, 305, 305); // _f2f 0x2CDCE
                     x.Group.Defence = (int)Math.Truncate(x.Group.Defence * df);
                     x.Group.DamageFactor *= dmgF;
                     x.Strength = 0;
+                    any = true;
                 }
+                if (any)
+                    TellId("p4x.0x44e14");
                 break;
             }
             case >= 34 and <= 37:
@@ -1001,14 +1099,19 @@ public sealed partial class P4Battle
                     if (P4Combat.MindBlast(_o, _t.Combat, _rng, spell - 33, x.Group.Type.Experience) is not int d
                         || !SpellWorks(m, x))
                         continue;
-                    FaceOff(m.Square, x.Square); // _f2f 0x2D07C, before the damage
+                    FaceOff(m.Square, x.Square, 303, 303, 303); // _f2f 0x2D07C, before the damage
                     MonsterDamage(x, d, 0);
                 }
                 break;
             case 38:
                 foreach (var x in FieldMonsters())
-                    if (P4Dice.Rand(_rng, 100) >= EncounterLevel * EncounterLevel)
-                        x.State = P4BattleMonster.Asleep;
+                {
+                    if (P4Dice.Rand(_rng, 100) < EncounterLevel * EncounterLevel)
+                        continue;
+                    x.State = P4BattleMonster.Asleep;
+                    Call(x.Square, x.Name, GameText.S("p4x.0x449a8"));
+                }
+                InForce(spell);
                 break;
             case 39:
                 if (P4Dice.Rand(_rng, 100) < 3 * level + 20)
@@ -1022,17 +1125,18 @@ public sealed partial class P4Battle
                 {
                     case P4FearOutcome.LevelLowered:
                         EncounterLevel = Math.Max(1, EncounterLevel - 6);
-                        SayId("p4x.0x449bf");
+                        TellId("p4x.0x449bf");
                         break;
                     case P4FearOutcome.MonstersFlee:
                         foreach (var x in Monsters)
                             x.Afraid = true;
-                        SayId("p4x.0x449bf");
+                        TellId("p4x.0x449bf");
                         break;
                 }
                 break;
             case 42:
-                Summon(order.Target);
+                if (Summon(order.Target))
+                    InForce(spell);
                 break;
             case 43:
                 DispelUndead(level);
@@ -1040,12 +1144,16 @@ public sealed partial class P4Battle
             case 44 or 45:
                 (m.Hm, m.Wm, m.Armour, m.SpellMove) = spell == 44 ? (200, 20, 8, _data.Tables.NinjaStride[0])
                     : (255, 25, 10, _data.Tables.NinjaStride[1]);
+                InForce(spell);
+                TellId("p4x.0x44a37", me.Name);
                 break;
             case 46:
                 foreach (var x in Members)
                     if (x.Member.Condition == P4Member.Asleep)
+                    {
                         x.Member.Condition = P4Member.Okay;
-                Say(GameText.S("p4x.0x44a55"));
+                        Call(x.Square, x.Member.Name, GameText.S("p4x.0x44a55")); // 0x2B05A: said by each who wakes
+                    }
                 break;
             case 48:
                 Dissolve(m);
@@ -1059,7 +1167,8 @@ public sealed partial class P4Battle
             case >= 59 and <= 62:
                 foreach (var x in Members)
                     x.StrengthBonus = _data.Tables.Strength[spell - 59];
-                SayId("p4x.0x44a7b");
+                InForce(spell);
+                TellId("p4x.0x44a7b");
                 break;
             case 64 when _o.Is(P4RuleOptions.Annihilate, "divine"):
                 Annihilate(Math.Max(cost, me.Mp));
@@ -1067,6 +1176,16 @@ public sealed partial class P4Battle
         }
         me.Mp = spell == 64 ? 0 : Math.Max(0, me.Mp - cost);
         me.MpGrowth = true; // _psetcast: +72, the next inn stay may raise max MP (training.md §4.2)
+    }
+
+    /// <summary>
+    /// A party spell that took effect is in force (<c>_splfp</c>) until its opposite clears it, and clears its own opposite
+    /// <paramref name="clears"/> among the monsters' (<c>_msplf</c>); combat.md section 16.2 <c>[C]</c>.
+    /// </summary>
+    private void InForce(int spell, int clears = 0)
+    {
+        _partySpellsInForce.Add(spell);
+        _monsterSpellsInForce.Remove(clears);
     }
 
     /// <summary>
@@ -1091,10 +1210,7 @@ public sealed partial class P4Battle
         var t = target.Member;
         if (t.Alive || t.Abilities[3] == 0
             || !P4Combat.SuccessRoll(_o, _rng, (caster.Member.Level - t.Level) * 5 + 50)) // 0x2A882
-        {
-            SayId("p4x.0x44a23");
-            return;
-        }
+            return; // 0x2A7EC / 0x2A81A / 0x2A88A: no message
         for (var tries = 0; tries < 10; tries++)
         {
             var sq = P4Dice.Rand(_rng, Squares) - 1;
@@ -1106,7 +1222,8 @@ public sealed partial class P4Battle
             target.Square = sq;
             target.Gone = false;
             target.Acted = true;
-            SayId("p4x.0x449af", t.Name);
+            Beat(P4BeatKind.Redraw, sq); // 0x2A90C
+            TellId("p4x.0x449af", t.Name);
             return;
         }
     }
@@ -1119,11 +1236,11 @@ public sealed partial class P4Battle
     /// from the next round as the manual says (p. 53) <c>[~]</c> (its action in the cast round is a stale <c>_epatk</c>);
     /// <c>_enc_end</c> removes it after the fight.
     /// </summary>
-    private void Summon(int target)
+    private bool Summon(int target)
     {
         if (Members.Any(x => x.Elemental) || Party.Elemental is not (>= 0 and <= 2) || target is < 0 or >= Squares
             || !WalkByte(target) || _data.Elementals is not { } list || Party.Elemental.Value >= list.Count)
-            return;
+            return false;
         var e = list[Party.Elemental.Value];
         var m = new P4Member
         {
@@ -1136,7 +1253,7 @@ public sealed partial class P4Battle
             m.Spells[s - 1] = 1;
         var bm = new P4BattleMember
         {
-            Slot = 6, Member = m, Elemental = true, Square = target, Stride = e.Movement, BaseMove = e.Movement,
+            Slot = ElementalSlot, Member = m, AttackMemory = Party.AttackMemory[ElementalSlot], Elemental = true, Square = target, Stride = e.Movement, BaseMove = e.Movement,
             WeaponValue = e.WeaponValue, Wm = Math.Min(255, e.WeaponValue + e.MeleeBonus), Hm = e.Attack, Wr = 0, Hr = 0,
             ShieldValue = e.ShieldValue, ArmourValue = e.ArmourValue, Armour = e.ArmourValue, Acted = true,
         };
@@ -1144,6 +1261,8 @@ public sealed partial class P4Battle
         bm.Defence = (d < 1 ? 0 : d) + e.ShieldValue / 6;
         Members = [.. Members, bm];
         _set.Add(bm.Slot);
+        Beat(P4BeatKind.Redraw, target); // 0x2ACF0
+        return true;
     }
 
     /// <summary>Dispel Undead (43): once a fight, first type undead; x = (L − level) × 5 − rand(100): &gt; −5 melt, &gt; −45 driven off.</summary>
@@ -1151,23 +1270,23 @@ public sealed partial class P4Battle
     {
         if (_dispelTried || !Groups[0].Type.Undead)
         {
-            SayId("p4x.0x44a23");
+            TellId("p4x.0x44a23");
             return;
         }
         _dispelTried = true;
         var x = (level - EncounterLevel) * 5 - P4Dice.Rand(_rng, 100);
         if (x > -5)
         {
-            SayId("p4x.0x449db");
+            TellId("p4x.0x449db");
             Finish(P4BattleEnd.Melted);
         }
         else if (x > -45)
         {
-            SayId("p4x.0x449fb");
+            TellId("p4x.0x449fb");
             Finish(P4BattleEnd.DrivenOff);
         }
         else
-            SayId("p4x.0x44a23");
+            TellId("p4x.0x44a23");
     }
 
     /// <summary>
@@ -1177,15 +1296,12 @@ public sealed partial class P4Battle
     private void Dissolve(P4BattleMember caster)
     {
         if (P4Dice.Rand(_rng, 100) > 110 - 10 * EncounterLevel)
-        {
-            SayId("p4x.0x44a23");
-            return;
-        }
+            return; // no message (0x44a23 is Dispel Undead's alone)
         // _f2f 0x2B12A: on success the caster and each monster, in square order, face each other (the manual's spread
         // over three rounds keeps the monsters on the field; they turn at the cast all the same [~]).
         foreach (var x in FieldMonsters().OrderBy(x => x.Square))
-            FaceOff(caster.Square, x.Square);
-        SayId("p4x.0x44a5b");
+            FaceOff(caster.Square, x.Square, 304);
+        TellId("p4x.0x44a5b");
         if (P4Combat.DissolveRounds(_o, _t.Amounts) == 1)
         {
             Finish(P4BattleEnd.Melted);
@@ -1217,43 +1333,8 @@ public sealed partial class P4Battle
     /// per step of the longer axis (the target's own point not plotted), and each point (8 x + 24, 8 y + 24) is mapped
     /// back to a square (<c>_b_cmouse</c>: x / 48, y / 40). The list keeps repeats, in order (<c>_xwave</c>).
     /// </summary>
-    public static IReadOnlyList<int> WavePath(int from, int to)
-    {
-        var (x, y) = (Col(from) * 6, Row(from) * 5);
-        var dx = Col(to) * 6 - x;
-        var dy = Row(to) * 5 - y;
-        var (sx, sy) = (Math.Sign(dx), Math.Sign(dy));
-        var (ax, ay) = (Math.Abs(dx), Math.Abs(dy));
-        var path = new List<int>();
-        var xMajor = ax > ay;
-        var n = xMajor ? ax : ay;
-        var err = n;
-        for (var i = 0; i < n; i++)
-        {
-            path.Add((8 * y + 24) / 40 * Size + (8 * x + 24) / 48);
-            if (xMajor)
-            {
-                err -= ay;
-                if (err < 0)
-                {
-                    err += ax;
-                    y += sy;
-                }
-                x += sx;
-            }
-            else
-            {
-                err -= ax;
-                if (err < 0)
-                {
-                    err += ay;
-                    x += sx;
-                }
-                y += sy;
-            }
-        }
-        return path;
-    }
+    public static IReadOnlyList<int> WavePath(int from, int to) =>
+        [.. P4RoundTimeline.Cells(from, to).Select(c => (8 * c.Y + 24) / 40 * Size + (8 * c.X + 24) / 48)];
 
     /// <summary>
     /// Shock Wave rank r (51–54, <c>_pmagic2</c> <c>0x2B192</c>) <c>[C]</c>: along <see cref="WavePath"/> toward the target square,
@@ -1264,7 +1345,7 @@ public sealed partial class P4Battle
     {
         var d = (_t.Combat.ShockWave ?? throw new InvalidDataException("rule-tables.json: combat.shock_wave missing"))[rank - 1];
         var last = -1;
-        FaceOff(caster.Square, target); // _f2f(caster, target, 20) 0x2B20E, before the path
+        FaceOff(caster.Square, target, WaveKind); // _f2f(caster, target, 20) 0x2B20E, before the path
         foreach (var sq in WavePath(caster.Square, target))
         {
             if (End != P4BattleEnd.None)
@@ -1274,13 +1355,15 @@ public sealed partial class P4Battle
             if (MemberAt(sq) is { } p)
             {
                 last = sq;
-                FaceOff(caster.Square, sq); // _f2f 0x2B2FC, before the damage
+                FaceOff(caster.Square, sq, 302, 303, 304); // _f2f 0x2B2FC, before the damage
+                Swing(sq); // 0x2B320
                 MemberDamage(p, d, 0);
             }
             else if (MonsterAt(sq) is { } x)
             {
                 last = sq;
-                FaceOff(caster.Square, sq);
+                FaceOff(caster.Square, sq, 302, 303, 304);
+                Swing(sq);
                 MonsterDamage(x, d, 0);
             }
         }
@@ -1314,7 +1397,7 @@ public sealed partial class P4Battle
             }
         }
         if (code)
-            FaceOff(m.Square, order.Target); // _f2f(caster, target, 1) 0x2B406
+            FaceOff(m.Square, order.Target, 1); // _f2f(caster, target, 1) 0x2B406
         foreach (var sq in squares)
         {
             if (End != P4BattleEnd.None)
@@ -1322,7 +1405,7 @@ public sealed partial class P4Battle
             // _f2f(centre, square, 2 / 306) 0x2B48C / 0x2B4A4: each creature in the pattern and whoever is on the centre
             // face each other, before the damage roll (manual option: the centre is the caster [~]).
             if (MonsterAt(sq) is not null || MemberAt(sq) is not null)
-                FaceOff(centre, sq);
+                FaceOff(centre, sq, 2, 306);
             if (MonsterAt(sq) is { } x)
             {
                 if (P4Combat.FlameballDamage(_o, _t.Combat, _t.Amounts, _rng, rank, x.Group.Armour, 0) is int d)
@@ -1362,7 +1445,7 @@ public sealed partial class P4Battle
             Beg();
         Party.ExperiencePool = Math.Min(999_999_999, Party.ExperiencePool + Experience / 10);
         var before = Party.Gold;
-        Party.Gold = P4Town.Cap(_o, _t.Towns, Party.Gold + gold, P4Town.GoldPath.Loot);
+        Party.Gold = P4Town.AfterFight(_o, _t.Towns, Party.Gold, gold);
         Party.GoldSinceTown += Math.Max(0, Party.Gold - before);
         if (_o.TreasurySafe) // safe: the gain is banked at once
             Party.BankPurse(TreasuryEntryKind.Loot);
@@ -1426,7 +1509,7 @@ public sealed partial class P4Battle
                 // s156: the appraisal is _ident_mi's text, and _ident_mi sounds _sdmag on entry (0x2DBBC, unconditional),
                 // so its sound comes with it. P4.X itself calls _ident_mi only from Identify: the moment is the
                 // remaster's (D4-036) [~].
-                Party.Sounds.Note(P4Sounds.Identify);
+                Sound(P4Sounds.Identify);
                 Say(string.Concat(sv.IdentifyLines[_foundItems[0]].Select(GameText.S)));
             }
             return;
@@ -1435,6 +1518,10 @@ public sealed partial class P4Battle
     }
 
     private Func<int, string> _itemName = id => $"#{id}";
+
+    /// <summary>What a cast is called out as (<c>_chrexe</c> / <c>_monexe</c>: the spell's name; its number without the names).</summary>
+    private string CalledSpell(int id) => _data.SpellNames is { Count: > 0 } names
+        ? P4Names.At(names, id - 1) : GameText.S("p4x.0x43eb7") + id;
 
     private int _treasureLogStart;
 

@@ -182,6 +182,9 @@ public sealed class TownMenu
         return true;
     }
 
+    /// <summary>s231: into the Armory (I Amiga: once "WHO WILL SHOP?" is answered).</summary>
+    public void EnterArmory() => Place = TownPlace.Armory;
+
     /// <summary>Leave the Armory for the bar.</summary>
     public void LeaveArmory()
     {

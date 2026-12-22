@@ -143,8 +143,9 @@ text "Option 6" on the dungeon side. It "should be the first thing you do".
 3. "INSERT PHANTASIE 2 DATA DISK": II's `guild.dat` is written (section 1–section 5, II's own elementals), `twns.dat` from II's
    template, `sack.dat` zeroed, `DNG.SAV` / `DNGX.SAV` deleted. `OUT*.DAT` get their grids back from II's `MAPS.INT` (the new-game routine
    `0xb2c(2)`, called first; `[C]` static, FORMAT section 9.1), so the fog is reset too: regions 1 and 2 open, the rest
-   fogged. (`MAPS.INT` is the buffer loaded at start-up; a II → I transfer earlier in the same run reloads it with I's
-   `maps.int`, so an I → II after it would copy I's grids `[~]`, not checked live.)
+   fogged. (`MAPS.INT` is the buffer `[0x3578]` loaded at start-up; a II → I transfer earlier in the same run loads I's `maps.int` over it (`0xd84`) and nothing
+   loads II's again, so an I → II after it copies I's grids: an ST bug `[C]` static, not to be copied.)
+   **Remaster matches:** the transfer runs on a just-started game (`Game1.StartTransferredGame`, `Game1.cs:377`; `GameSession.Transfer.cs`), whose regions carry the shipped fog.
 4. The next `START.PRG` run starts in Pippacott with nobody in the party; the converted characters are free Guild
    members (`@218` is kept but ignored and cleared by the next save, `../parity/roster-live.md` section 4.4).
 
@@ -175,7 +176,7 @@ So a transfer is **a new II game whose roster is I's converted roster**.
 FROM PHANTASIE 2 TO PHANTASIE 1. Alerts: "THIS WILL ERASE ANY CHARACTERS ON THE PHANTASIE 1 DISK. OKAY ?", then the P2
 data disk (II's `guild.dat` read), the P1 game disk (I's `maps.int` / `twns.int`), the P1 data disk (I's `guild.dat`,
 7050 B, written; `twns.dat` from I's template, `sack.dat` zeroed, dungeon saves deleted, `OUT*.DAT` grids from
-`maps.int`). So a II → I transfer is **a new I game whose roster is II's converted roster**.
+`maps.int`: `0xb2c(1)`, called at `0xdca` before anything is written, on `OUT1`–`OUT16`, `OUT18`, `OUT19` `[C]`, so I's fog is back too; the remaster starts a new I game and matches). So a II → I transfer is **a new I game whose roster is II's converted roster**.
 
 **Rules:** the converter `0x0edc` in mode 1 runs **the same per-byte table as sections 2–5** on II's 22 slots, with:
 - **no XP raise** (`0x128a` does not run): XP is only the section 4 tier, 256 · g. Live: II XP 1360 → 0.
@@ -183,9 +184,8 @@ data disk (II's `guild.dat` read), the P1 game disk (I's `maps.int` / `twns.int`
   I's `@70` score is copied, so a wand holder stays one.
 - **TOSS `@42` copied** into I's unused word (live: 24–139 kept). The remaster keeps `TossRock`; I uses it only with
   the rock-throwing module on.
-- **town byte 255 := 1**; I's `@254` is 0-based (DOS; the ST I's record follows the DOS layout `[~]`), so **town 2 =
-  PINEVILLE**. The new I game starts in Pelnor, so Guild → Add there asks the move question and ages the member +4
-  (I's own `0x2835` rule for a member of another town).
+- **town byte 255 := 1**: on the ST I that is **PELNOR**, the new game's own town (its `@254` is 1-based, unlike DOS's; below). So Guild → Add there asks
+  nothing.
 - II's elementals are not converted; I's come from I's `twns.int`.
 - In mode 1 the converter compares source byte `i + 283` with 200 into a flag never read (dead code).
 
@@ -199,9 +199,14 @@ coyotes and the Great Demon destroyed every one. Unlike I → II (XP raised to t
 more banked), nothing lets a II → I arrival get HP before it fights. The remaster does the same (Core: a hit at HP ≤ 0
 is the death step; `TransferIIToITests.AnHpZeroArrival_DiesToTheFirstHit`; Inn: nothing to refill).
 
-**Town byte `[~]`:** in the same live run the ST I's Guild in Pelnor added run C's members (town byte 1) with no move
-question; the remaster reads byte 1 as I's 0-based Pineville and asks I's move question (+4 years). Either the ST I's
-town byte is 1-based (as II's) or the ST I has no move question; not read.
+**Town byte (s231) `[C]` static + live:** the ST I (v2.0-en, `PHANT.PRG` off the master `.stx`) numbers towns from 1. Its new game sets the current town to 1 (`0xb272`; Continue takes the last
+member's `@254`, `0xb388`), and `0x26f2` takes town record (n − 1) · 292 of the town table, whose first record is PELNOR. Its Guild Add (`0xc612`) is II's routine: the move question only when
+`@254` ≠ the current town (`0xc6de`), then `@254` := town and `@264` += 4 on **every** Add (`0xc6fc`; `p1.add-aging`). Run C's members have 1, the Guild is in town 1: no question, as seen live.
+**Remaster:** the same: `TransferIIToI.StartTown` = 1 (Core's own number for PELNOR), so no move question.
+
+**Slots past 22 (s231) `[C]` static:** the loop counts source slots 0–21 (`0x1276`, `cmpi #$16`) and writes each to the same slot; it never looks for a free one. Records 22–24 of the file are the elementals, so the original has no
+character past slot 22 and no case where one would be left behind or moved. Under `guild-limit` = `game` the remaster does the same (`TransferIIToI.ConvertRoster`, `TransferIToII.ConvertRoster`): the first 22 slots, holes kept, the
+rest named in the report. Nothing to change.
 
 **Remaster (Core `TransferIIToI`, `GameSession.TransferFromPhantasieII`):**
 - **Where:** Phantasie I's game menu, row "Transfer from II" under the DOS rows (I's F7 stays the DOS import). It asks

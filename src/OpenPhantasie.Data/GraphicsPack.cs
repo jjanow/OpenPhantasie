@@ -258,6 +258,14 @@ public sealed record TownScreenLayout(int BarRows, int NameX, int NameY, string 
     /// </summary>
     public double LeavingBlackSeconds { get; init; }
 
+    /// <summary>s231: the pointer is off for this long at the end of the black (I Amiga: h77 <c>+0x110e</c> stops the sprite DMA
+    /// once the map's file is read, until <c>+0x111e</c> just before the map's palette; 0.55 s in both s154 films), or 0.</summary>
+    public double LeavingPointerOffSeconds { get; init; }
+
+    /// <summary>s231: the pointer is off <paramref name="elapsed"/> seconds after the leave began.</summary>
+    public bool LeavingPointerOff(double elapsed) =>
+        LeavingAt(elapsed) == LeavingPhase.Black && elapsed >= LeavingSeconds + LeavingBlackSeconds - LeavingPointerOffSeconds;
+
     /// <summary>What the leave shows <paramref name="elapsed"/> seconds after it began: the line, the black, or nothing (the map).</summary>
     public LeavingPhase LeavingAt(double elapsed) =>
         elapsed < 0 ? LeavingPhase.Map
@@ -304,6 +312,13 @@ public sealed record TownScreenLayout(int BarRows, int NameX, int NameY, string 
     /// rest" (5) and PIPPACOTT's ink centre sits at 151 instead of 156 (s109 live, s78's reading).
     /// </summary>
     public int? FreshNameX { get; init; }
+
+    /// <summary>
+    /// The buildings a click on the picture picks (manifest <c>door_picks</c>: guild, armory, bank, inn, exit, mystic → x, y,
+    /// w, h; empty: the picture takes no clicks). II ST <c>0x13c</c>: any left press on the picture sounds the click
+    /// (<c>0x2ee</c>), then six rectangles at <c>0x1f312</c> are tested in order.
+    /// </summary>
+    public IReadOnlyDictionary<string, int[]> DoorPicks { get; init; } = System.Collections.Immutable.ImmutableDictionary<string, int[]>.Empty;
 
     /// <summary>The name's centre x: <see cref="FreshNameX"/> on a fresh new game, else <see cref="NameX"/>.</summary>
     public int NameXFor(bool freshStart) => freshStart && FreshNameX is int x ? x : NameX;
@@ -472,6 +487,12 @@ public sealed class GraphicsPack
     /// <summary>IV's location-map view cycling (<c>_ianim</c>, s120: cycles and measured pass costs), or null when the pack has none.</summary>
     public OpenPhantasie.Core.P4ViewAnimationRules? DungeonViewAnimation { get; private set; }
 
+    /// <summary>The outdoor view's titled window and the message window under it (IV X68000 <c>outdoor_view</c>), or null: the bare picture.</summary>
+    public OutdoorViewWindow? OutdoorView { get; private set; }
+
+    /// <summary>The measured lengths of a fight's steps (IV X68000 <c>combat_timing</c>), or null: a round shows its end at once.</summary>
+    public OpenPhantasie.Core.P4CombatTiming? CombatTiming { get; private set; }
+
     private readonly Dictionary<string, string> _pictures = new(StringComparer.Ordinal);
     private readonly List<PictureSet> _sets = [];
 
@@ -637,6 +658,10 @@ public sealed class GraphicsPack
             pack.PictureAnimations = PictureAnimationSet.FromDto(anim, pack._pictures, manifestPath);
         if (dto.DungeonViewAnimation is { } view)
             pack.DungeonViewAnimation = DungeonViewAnimationLoader.FromDto(view, manifestPath);
+        if (dto.OutdoorView is { } outdoors)
+            pack.OutdoorView = outdoors.Checked(manifestPath);
+        if (dto.CombatTiming is { } fight)
+            pack.CombatTiming = CombatTimingLoader.FromDto(fight, manifestPath);
 
         // The map layout's images become named pictures (their paths are relative to the layout file's folder).
         if (layout is not null)
@@ -722,8 +747,12 @@ public sealed class GraphicsPack
             || (dto.DimNameColour is { } dim && !HexColour.IsMatch(dim)) || dto.FreshNameX is < 0 or > 319
             || (dto.DimTowns is { Count: > 0 } && (dto.DimPalette is null || dto.DimFrom is null))
             || (dto.LeavingColour is { } leaving && !HexColour.IsMatch(leaving)) || dto.LeavingSeconds is < 0 or > 30
-            || dto.LeavingBlackSeconds is < 0 or > 30)
+            || dto.LeavingBlackSeconds is < 0 or > 30
+            || dto.LeavingPointerOffSeconds is { } off && !(off >= 0 && off <= (dto.LeavingBlackSeconds ?? 0)))
             throw new InvalidDataException($"{manifestPath}: bad town_screen.");
+        if (dto.DoorPicks is { } picks && picks.Any(p => p.Value.Length != 4 || p.Value[0] < 0 || p.Value[1] < 0 || p.Value[2] < 1
+                || p.Value[3] < 1 || p.Value[0] + p.Value[2] > 320 || p.Value[1] + p.Value[3] > 200))
+            throw new InvalidDataException($"{manifestPath}: bad town_screen.door_picks.");
         var nameColours = new Dictionary<int, string>();
         foreach (var (key, ink) in dto.NameColours ?? [])
         {
@@ -738,11 +767,13 @@ public sealed class GraphicsPack
             DimFrom = dto.DimFrom, DimPalette = dto.DimPalette, DimNameColour = dto.DimNameColour,
             NameColours = nameColours.Count > 0 ? nameColours : TownScreenLayout.Default.NameColours,
             FreshNameX = dto.FreshNameX,
+            DoorPicks = dto.DoorPicks ?? TownScreenLayout.Default.DoorPicks,
             Font = dto.Font,
             FontFile = CombatFieldLayout.FontFileFor(dto.Font, manifestPath),
             LeavingColour = dto.LeavingColour,
             LeavingSeconds = dto.LeavingSeconds ?? 0,
             LeavingBlackSeconds = dto.LeavingBlackSeconds ?? 0,
+            LeavingPointerOffSeconds = dto.LeavingPointerOffSeconds ?? 0,
         };
     }
 
@@ -800,6 +831,8 @@ public sealed class GraphicsPack
         [JsonPropertyName("picture_sets")] public List<PictureSetDto>? PictureSets { get; set; }
         public Dictionary<string, List<ScenePictureDto>>? Scenes { get; set; }
         [JsonPropertyName("picture_animations")] public PictureAnimationSet.Dto? PictureAnimations { get; set; }
+        [JsonPropertyName("outdoor_view")] public OutdoorViewWindow? OutdoorView { get; set; }
+        [JsonPropertyName("combat_timing")] public Dictionary<string, System.Text.Json.JsonElement>? CombatTiming { get; set; }
         [JsonPropertyName("dungeon_view_animation")] public DungeonViewAnimationLoader.Dto? DungeonViewAnimation { get; set; }
     }
 
@@ -830,10 +863,12 @@ public sealed class GraphicsPack
         [JsonPropertyName("dim_name_colour")] public string? DimNameColour { get; set; }
         [JsonPropertyName("name_colours")] public Dictionary<string, string>? NameColours { get; set; }
         [JsonPropertyName("fresh_name_x")] public int? FreshNameX { get; set; }
+        [JsonPropertyName("door_picks")] public Dictionary<string, int[]>? DoorPicks { get; set; }
         public string? Font { get; set; }
         [JsonPropertyName("leaving_colour")] public string? LeavingColour { get; set; }
         [JsonPropertyName("leaving_seconds")] public double? LeavingSeconds { get; set; }
         [JsonPropertyName("leaving_black_seconds")] public double? LeavingBlackSeconds { get; set; }
+        [JsonPropertyName("leaving_pointer_off_seconds")] public double? LeavingPointerOffSeconds { get; set; }
     }
 
     internal sealed class MapLayoutDto
@@ -1358,6 +1393,10 @@ public sealed record KeepWindowsLayout(
     {
         /// <summary>s165: the one OK button's top-left corner (the Damage Report), or null: no button.</summary>
         public (int X, int Y)? Ok { get; init; }
+
+        /// <summary>The font its text is printed in (III's screen font, topaz 8), or null: the pack's own; and its file.</summary>
+        public string? Font { get; init; }
+        public string? FontFile { get; init; }
     }
 
     internal static KeepWindowsLayout FromDto(Dto dto, string manifestPath)
@@ -1368,6 +1407,7 @@ public sealed record KeepWindowsLayout(
                 ? new InfoWindow(box, [.. text.Select(t => (t[0], t[1]))], palette, frame, c)
                 {
                     Ok = w.Ok is [var ox, var oy] ? (ox, oy) : null,
+                    Font = w.Font, FontFile = CombatFieldLayout.FontFileFor(w.Font, manifestPath),
                 }
                 : throw new InvalidDataException($"{manifestPath}: bad keep_windows info window.");
         Window W(WindowDto? w) =>
@@ -1469,6 +1509,7 @@ public sealed record KeepWindowsLayout(
 
     internal sealed class InfoWindowDto
     {
+        public string? Font { get; set; }
         public int[]? Box { get; set; }
         public List<int[]>? Text { get; set; }
         public string? Palette { get; set; }

@@ -58,6 +58,8 @@ parity/transfer-live.md`: the converted roster matches the decoded byte table by
 | D2-049 | Apple II vs ST: creation cells (2 agree with the manual / D2-009, 2 ST-only skill cells) and 9 map / 2 dungeon cells | DECIDED |
 | D2-050 | Apple II vs ST: text (names, scroll and message wording, menus); the Apple has no spell names | DECIDED |
 | D2-051 | Guild elementals: the manual's "will only serve a party of six adventurers" vs the ST's Add with any party size (SUMMON still needs six) | DECIDED (user s173: SUMMON's six-member gate is enough; the ST's Add stays as II's `game`) |
+| D2-057 | A two-button alert (Guild move question, printout questions): the ST answers with Return (the first button) or the mouse only; the remaster also takes Esc, the right button and pad B as the second button | For review (s231) · built |
+| D-033 | I's decision for II: who a monster's single-target spell hits. The manual names no rule; the ST uses I DOS's list and word | As I (D-033): `manual` by default, option `p2.monster-spell-target` = `st` · built (s231) |
 | D2-052 | Apple II new game: the manual's "just as if you had bought a new game" vs the Apple's BACKUP, which keeps the lifted fog (and leaves the dungeon saves) | DECIDED (user s209): manual; importer restores the start fog (a) · built |
 | D2-053 | Apple II v1.0: a dungeon gold event (ops 7–10) can run the winning ending or re-run the event (`X` reused) against the manual's quest; v2.1 and the ST don't | **DECIDED** (user s212): the manual's quest (the ST / v2.1 behaviour Core plays); nothing built |
 | D2-054 | C64 v1.2 vs ST: numbers (the Apple's D2-047…049 cells plus the C64's own: group sizes, CLOUD GIANT, FERRON's MAGIC 5, map and dungeon cells, the elementals' fields) | DECIDED (user s217: the ST's, as the Apple's) · built (s218, `p2-c64`) |
@@ -164,7 +166,7 @@ parity/transfer-live.md`: the converted roster matches the decoded byte table by
     the 72 area as black. A step on 112 gave a WIGHT fight with ZOMBIE and GHOUL ranks (RAM: monster 26, flag 1, time
     +60 a step). After Flee, 40 mist steps and 40 void steps had no fight.
   - **Regions:** mist in OUT17, 18, 22, 26, 27 and 28; voids in OUT17, 18, 22, 26, 27, 28 and 31.
-  - **Caveats:** no game text names either class. The ST dots are grey, not the manual's blue (see D2-014).
+  - **Names:** the ST's text names neither class; the Apple II's list does (MIST 11, NETHERWORLD 7, `terrain.md` section 5). The ST dots are grey, not the manual's blue (see D2-014).
 - **Decision:** (user s79) NOT A CONFLICT: the manual's "difficult" / "dangerous" gives no numbers; the ST rules apply.
 - **Remaster:** II's terrain rules as the ST (`terrain.md` sections 5–7): cost 60, no damage, one undead/insect fight per trip;
   `rules.json` `terrain` classes 7 and 11 `terrain_fight`, played by `OverworldTraversal` (`terrain.md` section 10).
@@ -227,7 +229,7 @@ parity/transfer-live.md`: the converted roster matches the decoded byte table by
   grey dots on black. Dark voids (class 7) are solid black, which agrees with "dark areas". The only orange pattern
   on the ST map is class 9 dashes, which is ordinary land (6 % random encounters). Seen in Hatari with EmuTOS
   (`parity/shots/p2-out17-terrain.png`, `p2-fill-patterns.png`). That real TOS gives the same colours is `[~]`.
-- The rulebook covers several platforms, so the manual's pictures likely describe another version `[~]`.
+- The manual's pictures are the Apple II's: it draws lava orange, mist blue and the voids not at all `[C]` (`terrain.md` section 5).
 - **Decision:** (user s79) NOT A CONFLICT: the manual's colours describe another platform; the ST patterns are shown.
 - **Remaster:** II's graphics pack is the ST's (`GameData/phantasie2/graphics/atari-st.json`, the default and only II
   pack; the same file as the extract's `pack.json`). Its region pictures are the ST's own polygon fills, and the ST
@@ -237,9 +239,9 @@ parity/transfer-live.md`: the converted roster matches the decoded byte table by
   beside the wilderness map: the manual's names (Party, Town/Inn, Dungeon, Path, Desert, Grassland/Forest,
   Mountains/Hills, River/Lake, and p.27's Molten Lava, Mist, Dark Voids; `p2.terrain_key.*` in II's `en.json`), each with
   the ST's own pattern or map icon (`GameData/phantasie2/terrain-key.json`). It shows the ST's colours, not the
-  manual's, so lava is the swirl and mist the grey dots, as on the map. The class readings behind the rows are
-  `terrain.md` section 5's (mist 11 and dark voids 7 `[~]`; grassland 0, forest 1 and desert 9 are visual readings
-  carried over from I `[~]`). The key shares the sidebar with the party: the party keeps its first row of cards, and
+  manual's, so lava is the swirl and mist the grey dots, as on the map. The classes behind the rows are
+  the Apple II program's own names `[C]` (`terrain.md` section 5). The ST's castle icon (class 4, BUILDINGS, as the towns)
+  has no row, since the rulebook's key has none. The key shares the sidebar with the party: the party keeps its first row of cards, and
   both scroll what does not fit (`parity/shots/s171-p2-terrain-key.png`; layout accepted by the user s172): by the wheel,
   the bar, `[` / `]` (cards) and `,` / `.` (key), or the pad's right stick (cards; with the right trigger held, the key)
   (`parity/shots/s172-p2-sidebar-scrolled-by-key.png`).
@@ -407,7 +409,7 @@ parity/transfer-live.md`: the converted roster matches the decoded byte table by
 - **ST:** the town Inn (`0xe5fc`) refills HP and MP only for members whose status is not DEAD. A DEAD member gets "IS
   RESTING IN PEACE" and keeps the HP / MP it had. SLEEP members are refilled. Phantasie I's town Inn refills everyone,
   DEAD too (status unchanged). The wilderness inn skips DEAD members in both games (I's D-047).
-- **Decision (user s81):** manual: the town Inn refills HP / MP for every member, DEAD too (status unchanged), as I's town Inn. The ST's "IS RESTING IN PEACE" skip as a `p2.*` rules option.
+- **Decision (user s81):** manual: the town Inn refills HP / MP for every member, DEAD too (status unchanged), as I's town Inn. The ST's "[original text]" skip as a `p2.*` rules option.
 - **Remaster:** the town Inn refills every member; `p2.inn-dead` = `st` leaves DEAD members' HP / MP as they were (`TownMenus.Rest skipDead`).
 - **Side effects:** only a dead member's stored HP / MP, which matter once the member is resurrected.
 - **Spec:** `reverse-engineering/atari-st/phantasie2/logic-specs/towns.md` section 5.
@@ -689,6 +691,24 @@ and `strings/fallback.en.json`).
 - **Decision (user s173):** "not an issue if SUMMON gates it behind 6 party members. it's fine as is." The manual's
   sentence is read as a SUMMON rule; Add stays the ST's (any party size).
 - **Status:** DECIDED.
+
+## D2-057 — Declining a two-button alert without a mouse
+
+- **Manual:** silent.
+- **ST:** AES `form_alert` with button 1 as the default: Return / Enter takes it (YES, Yes, O.K.), the mouse takes either; no key gives the second
+  button (NO, No, ABORT).
+- **Remaster:** as the ST, and Esc, the right mouse button and pad B take the second button. One-button alerts are unchanged (Return or a click).
+- **Why:** a player on the keyboard or a pad could otherwise only say YES to "[original text] to get here".
+- **Status:** for the user's review (s231). Built: `P2AlertBox`, FORMAT.md 7.4.
+
+## D-033 for Phantasie II — Who a monster's spell hits
+
+- **Manual:** names no target rule.
+- **ST (`0x92f8`):** I DOS's list and word: until the round's first monster attack or special the last living member is hit only on the top roll, afterwards every
+  living member is equally likely (`encounters.md`, "Monster specials 1–4: the target").
+- **Remaster:** option `p2.monster-spell-target`: `manual` (any living member, equally likely; the default, and Original (manual)) or `st` (the list above;
+  Original (Atari ST)). II's own option, as options belong to one game (`p1.monster-spell-target` is I's).
+- **Status:** built (s231), `MonsterSpellTarget_II`.
 
 ## D2-052 — Apple II "start a new game": the fog stays lifted
 

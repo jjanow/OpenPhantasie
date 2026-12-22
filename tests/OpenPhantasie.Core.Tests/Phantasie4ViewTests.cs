@@ -43,6 +43,42 @@ public class Phantasie4ViewTests
         Assert.All(P4DungeonView.Calim(Open()), Assert.True);
     }
 
+    /// <summary>
+    /// FORMAT.md 6.14: a grate in the top row leads the walk to row −1, whose "seen" byte is a byte of a cell in the bottom
+    /// row: column 0 changes (6, 8)'s low byte, 3 / 4 the high / low byte of (7, 8), 1 and 2 only its upper word.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 6, 0x3F01)]
+    [InlineData(1, 7, 0x1003FC2)]
+    [InlineData(2, 7, 0x13FC2)]
+    [InlineData(3, 7, 0x1C2)]
+    [InlineData(4, 7, 0x3F01)]
+    [InlineData(8, 8, 0x3F01)]
+    public void Calim_AGrateInTheTopRow_ChangesABottomCell(int column, int cell, int word)
+    {
+        var cells = Open(); // floor 2, no walls: 0x3FC2
+        cells[column] = Word(2, P4DungeonView.Grate, 7);
+        var seen = P4DungeonView.Calim(cells);
+        Assert.Equal(word, cells[8 * S + cell]);
+        Assert.Single(cells.Skip(S), c => c != Word(2, 31, 7));
+        Assert.True(seen[column]);
+    }
+
+    [OriginalDataTheory]
+    [InlineData(18, 11, 11)]
+    [InlineData(18, 15, 11)]
+    [InlineData(20, 26, 9)]
+    [InlineData(20, 27, 9)]
+    [InlineData(20, 29, 9)]
+    public void View_PastAGrateInTheTopRow_DiffersOnTheShippedMaps(int map, int x, int y)
+    {
+        var m = new P4DungeonMap(Phantasie4World.LoadDungeonFiles()[map]);
+        var view = P4DungeonView.Of(m, x, y, 0, false);
+        Assert.Contains(Enumerable.Range(6, 3), c => view.IsSeen(c, 8) && view.Cell(c, 8) != (x - 4 + c >= P4DungeonFile.Size
+            || y + 4 >= P4DungeonFile.Size ? P4DungeonView.Outside
+            : (m.Word(x - 4 + c, y + 4) & 0x3FFF) | m.EdgeMarks[(y + 4) * P4DungeonFile.Size + x - 4 + c]));
+    }
+
     [Fact]
     public void Calim_RoomWalls_StopSight()
     {

@@ -24,7 +24,7 @@ public sealed partial class GameSession
         if (DungeonPage is not { WaitsForKey: true } page)
             throw new InvalidOperationException("No event text is waiting for a key.");
         DungeonPage = page with { WaitsForKey = false };
-        if (PendingDungeonScript is { TextWait: true } && Dungeon is not null)
+        if (PendingStoppedEvent is { AtPage: true } && Dungeon is not null)
             Campaign.ResumeDungeonScript(this);
         if (DungeonPage is { WaitsForKey: false } && DungeonEventPrompt is null)
             DungeonPage = null;
@@ -79,7 +79,7 @@ public sealed partial class GameSession
     /// An event script stopped at op 6's "KEEP IT?" (<see cref="DungeonScriptEnd.OfferItem"/>): the item is the pending
     /// treasure, and <see cref="AnswerTreasure"/> runs the rest of the script from here (s58: DOS asks mid-script).
     /// </summary>
-    public DungeonScriptResume? PendingDungeonScript { get; internal set; }
+    public StoppedEvent? PendingStoppedEvent { get; internal set; }
 
     /// <summary>Answer the event menu with a 1-based <paramref name="choice"/> and run the chosen script (campaign hook).</summary>
     public void AnswerDungeonEvent(int choice)
@@ -115,7 +115,7 @@ public sealed partial class GameSession
         DungeonEventPrompt = null;
         DungeonTrapPrompt = null;
         DungeonLockPrompt = null;
-        PendingDungeonScript = null; // the rest of a script stopped at KEEP IT? is dropped with it
+        PendingStoppedEvent = null; // the rest of a script stopped at KEEP IT? is dropped with it
         DungeonPage = null; // III: the step routine starts a new page (Amiga 0x1bf62)
     }
 
@@ -134,7 +134,7 @@ public sealed partial class GameSession
         DungeonEventPrompt = null;
         DungeonTrapPrompt = null;
         DungeonLockPrompt = null;
-        PendingDungeonScript = null;
+        PendingStoppedEvent = null;
         DungeonPage = null;
     }
 

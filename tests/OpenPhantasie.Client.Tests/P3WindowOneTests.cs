@@ -44,6 +44,33 @@ public partial class P3WindowOneTests
         return (s, away);
     }
 
+    /// <summary>
+    /// III's Add lists the whole roster and refuses the pick (ovl2 0x3a0a): a member of the party first, then the six, both
+    /// before the move question; at a party word of 7 the list never opens (Amiga 0xb2e2).
+    /// </summary>
+    [OriginalDataFact]
+    public void GuildAdd_III_ListsThePartyToo_RefusesThePick_FullyAssembledAtSeven()
+    {
+        var (s, away) = P3GuildWithAwayMember();
+        for (var i = 0; i < 6; i++)
+            Assert.True(s.TryAddToParty(s.CreateAndEnroll("MEM" + i, Race.Human, CharacterClass.Fighter), out _));
+        var d = new GuildAddDialog(new PromptMenu(), P3Data);
+        Assert.Null(d.Open(s));
+        Assert.Equal(1 + 6 + P3Data.Elementals.Count, GuildAddDialog.Rows(s, P3Data).Count);
+        Assert.Equal(GameText.S("core.guild.party_is_full"), d.HandleKeys([Keys.Enter], s)); // AWAYO: no move question
+        Assert.Equal(GameText.S("core.guild.already_in_party"), d.HandleKeys([Keys.Down, Keys.Enter], s));
+        Assert.True(d.IsOpen);
+
+        for (var i = 0; i < 6; i++)
+            d.HandleKeys([Keys.Down], s);
+        d.HandleKeys([Keys.Enter], s); // the first elemental
+        Assert.NotNull(s.Party.Elemental);
+        Assert.False(d.IsOpen);
+        Assert.Equal(GameText.S("ui.p3.party_fully_assembled"), d.Open(s));
+        Assert.False(d.IsOpen);
+        Assert.DoesNotContain(away, s.Party.Members);
+    }
+
     /// <summary>III asks S445 in its own words (DOS ovl2 <c>0x3b75</c> and the Amiga's <c>0xd24c</c> print the same text).</summary>
     [OriginalDataFact]
     public void GuildAdd_III_AsksS445_RowsSplitAtTheBreak()

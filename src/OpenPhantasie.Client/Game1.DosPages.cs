@@ -17,6 +17,7 @@ public partial class Game1
     private IReadOnlySet<string> _dosPaged = new HashSet<string>();
     private (GameId Game, DosScreens? Screens)? _dosScreens;
     private string? _rowLineBeforeStep; // s156: the message line before a map step (DOS's row 24 under its boxes)
+    private string _rowLine = ""; // s231: the last row-24 line shown with no question up (DOS restores it when one closes)
 
     /// <summary>The running game's <c>dos-screens.json</c>, or null.</summary>
     private DosScreens? DosScreensData
@@ -40,6 +41,9 @@ public partial class Game1
             return _dosScreens.Value.Screens;
         }
     }
+
+    /// <summary>s231: DOS's own text font for its screens, or null (an import without it: the remaster's in 8-px cells).</summary>
+    private IFontSource? DosFont => DosScreensData is { } d ? FontSources.NamedWithFallback(d.Font, d.FontFile) : null;
 
     /// <summary>True while a DOS page is up.</summary>
     private bool DosPagesUp => _dosPages is not null;
@@ -121,16 +125,85 @@ public partial class Game1
         _dosPages = null;
         _dosPaged = new HashSet<string>();
         _p1DosDefeat = null;
+        _dosLeaving = null;
     }
 
     /// <summary>
     /// s154: I DOS's "LEAVING %s" (OV1 <c>0x483e</c>, called by <c>0x1e15</c> when the town loop returns: row 24 cleared,
-    /// the town record's name (<c>[0x6368] + 0x117</c>) printed at column 11, then the auto-save when it is on). The line
-    /// for I's DOS path (not the Amiga's screens, which draw their own), or null.
+    /// the town record's name (<c>[0x6368] + 0x117</c>) printed at column 11, then the auto-save when it is on, then the
+    /// overworld's region load OV2 <c>0x547b</c>, which clears every row). The line for I's DOS path (not the Amiga's screens,
+    /// which draw their own), or null.
     /// </summary>
     private string? P1DosLeavingLine(GameSession s, string town) =>
         s.Game == GameId.P1 && !(CurrentGameSettings.OriginalScreens && _assets?.Pack?.MapMessage is not null)
             ? UiText.F("game.dos_leaving_x", town) : null;
+
+    /// <summary>s231: I's map on the DOS path: a question or menu restores row 24 when it closes (COM <c>0xd30</c> / <c>0xcf0</c>).</summary>
+    private bool DosRowRestored(GameSession s) =>
+        s is { Game: GameId.P1, Mode: GameMode.Overworld or GameMode.Dungeon } && DosScreensData?.MapBoxes is not null
+        && !(CurrentGameSettings.OriginalScreens && _assets?.Pack?.MapMessage is not null);
+
+    /// <summary>s231: the screen DOS's row 24 belongs to: loading another region or level clears it.</summary>
+    private static (GameMode, int) DosRowPlace(GameSession s) =>
+        (s.Mode, s.Mode == GameMode.Overworld ? s.Overworld.RegionId : s.Dungeon?.LevelId ?? 0);
+
+    /// <summary>
+    /// s231: notes DOS's row 24 after a step or an answer: the last line logged since <paramref name="mark"/> that is on no page
+    /// and not the open question's, else the line from before it.
+    /// </summary>
+    private void NoteDosRow(GameSession s, long mark, bool planned)
+    {
+        var question = CurrentPrompt?.Lines.Select(l => l.Trim()).ToHashSet() ?? [];
+        _rowLine = planned && _dosPages is { } pages ? pages.MessageLine(_rowLineBeforeStep)
+            : s.LogSince(mark).Select(l => l.Trim()).LastOrDefault(l => l.Length > 0 && !question.Contains(l))
+                ?? _rowLineBeforeStep ?? "";
+    }
+
+    /// <summary>s231: a DOS leave under way: the line is up over the town, <see cref="Drawn"/> once a frame showed it.</summary>
+    private sealed class DosLeaving(GameSession session, string line)
+    {
+        public GameSession Session { get; } = session;
+        public string Line { get; } = line;
+        public bool Drawn { get; set; }
+    }
+
+    private DosLeaving? _dosLeaving;
+
+    /// <summary>
+    /// s231: the DOS order of a leave: the line on row 24 over the town (one drawn frame: DOS has no wait, only its disk),
+    /// then the auto-save, then the overworld with an empty message line (a failed save's line stays). True while it owns the frame.
+    /// </summary>
+    private bool UpdateDosLeaving()
+    {
+        if (_dosLeaving is not { } leaving)
+            return false;
+        if (!ReferenceEquals(leaving.Session, _session))
+        {
+            _dosLeaving = null;
+            return false;
+        }
+        if (!leaving.Drawn)
+            return true;
+        _dosLeaving = null;
+        var failed = AutoSaveOnLeave(leaving.Session);
+        leaving.Session.LeaveTown();
+        SetFeedback(failed ?? "", HelpForMode(leaving.Session.Mode));
+        return true;
+    }
+
+    /// <summary>The town as it stands with row 24 cleared and the line at DOS's column.</summary>
+    private void DrawDosLeaving(DosLeaving leaving)
+    {
+        DrawModeView(leaving.Session, _pixel!, _assets!);
+        if (TownPictureScreen(leaving.Session)) // DOS's name is on row 24 itself; a pack may put it higher (the Amiga's y 185)
+            UiOverlays.DrawTownLine(_spriteBatch!, _pixel!, _assets!.TownScreen, "", Color.Black);
+        UiOverlays.DrawP1DosRow(_spriteBatch!, _pixel!, DosLeavingColumn, DosMessageRow, leaving.Line, DosFont);
+        UiOverlays.Hits?.Clear();
+        leaving.Drawn = true;
+    }
+
+    private const int DosMessageRow = 24;
+    private const int DosLeavingColumn = 11; // OV1 0x483e
 
     // --- The party defeat (endgame.md 4 "Timing") ---
 
@@ -157,7 +230,12 @@ public partial class Game1
         }
         var lines = Shown(prompt).Lines;
         if (_p1DosDefeat is null || _p1DosDefeat.Kind != prompt.Kind)
-            _p1DosDefeat = new P1DosDefeatClock(prompt.Kind, StepsFor(prompt, lines), DosScreensData!.Defeat!, now);
+        {
+            var timing = DosScreensData!.Defeat!;
+            var steps = StepsFor(prompt, lines, _defeatCause.Count);
+            var tunes = prompt.Kind == SessionPromptKind.DefeatOutcome && _settings.Sound ? timing.TuneSeconds?.ForLines(steps) : null;
+            _p1DosDefeat = new P1DosDefeatClock(prompt.Kind, steps, timing, now, tunes); // s231: a tune before each outcome line
+        }
         if (_p1DosDefeat.Done(now))
         {
             _p1DosDefeat = null;
@@ -166,11 +244,12 @@ public partial class Game1
     }
 
     /// <summary>
-    /// The timed steps of a defeat prompt: the defeat box is one line on DOS (`core.defeat.your_party_has_been_defeated`; the remaster's
-    /// report above it shows with it); the outcome is one step per line (ASTRAL PLANE, the demon, each fate).
+    /// The timed steps of a defeat prompt: the defeat box is one line on DOS (`core.defeat.your_party_has_been_defeated`), after the
+    /// remaster's own report of the step or fight when there is one (s231: a step of its own, so the line stands alone as
+    /// on DOS); the outcome is one step per line (ASTRAL PLANE, the demon, each fate).
     /// </summary>
-    private static int StepsFor(SessionPrompt prompt, IReadOnlyList<string> lines) =>
-        prompt.Kind == SessionPromptKind.PartyDefeat ? 1 : Math.Max(1, lines.Count);
+    private static int StepsFor(SessionPrompt prompt, IReadOnlyList<string> lines, int report) =>
+        prompt.Kind == SessionPromptKind.PartyDefeat ? (report > 0 ? 2 : 1) : Math.Max(1, lines.Count);
 
     /// <summary>
     /// A key, click or pad button (the prompt's: A, the D-pad) ends the current defeat line when DOS lets it
@@ -209,26 +288,44 @@ public partial class Game1
         var art = P1DosDefeatArt;
         if (art == DosDefeatArt.None)
             return false;
-        var frame = P1DosDefeatScene.At(clock.Index(_updateSeconds), lines, defeat.Fates.Count);
+        var frame = clock.InTune(_updateSeconds)
+            ? P1DosDefeatScene.DuringTune(clock.Index(_updateSeconds), lines, defeat.Fates.Count)
+            : P1DosDefeatScene.At(clock.Index(_updateSeconds), lines, defeat.Fates.Count);
+        if (frame.Black)
+        {
+            _spriteBatch.Draw(_pixel, new Rectangle(0, 0, 320, UiOverlays.ScreenBottom), Color.Black);
+            return true;
+        }
         var row = P1DosDefeatScene.Row(defeat, frame.Fates);
         if (art == DosDefeatArt.Dos)
         {
             var pictures = _assets.Pack!.DefeatPictures!;
-            if (_screen is not null && pictures.Palette is { } screenPens)
-            {
-                if (!ReferenceEquals(_dosDefeatPaletteFor, screenPens))
-                    (_dosDefeatPalette, _dosDefeatPaletteFor) = (ScreenPalette.From(screenPens), screenPens);
-                _screen.PaletteOverride = _dosDefeatPalette; // OV1 0x2c7: CGA palette 0 for these screens
-            }
-            return UiOverlays.DrawDosDefeatScene(_spriteBatch, _pixel, _assets, pictures, frame, row);
+            UseDosDefeatPalette(pictures);
+            return UiOverlays.DrawDosDefeatScene(_spriteBatch, _pixel, _assets, pictures, frame, row, DosFont);
         }
-        var layout = _assets.Pack?.DefeatScreen;
-        Color? ink = layout is not null && _assets.Pack!.EndingScene?.Palette is { Count: 16 } pens
-            ? VirtualScreen.ParseColor(pens[layout.TextPen]!) : null;
-        return UiOverlays.DrawDefeatScene(_spriteBatch, _pixel, _assets, SessionPromptKind.DefeatOutcome,
-            P1DosDefeatScene.AmigaDoor(frame), row, frame.Line,
-            awaitsReturn: false, lineColour: ink, centredTop: layout?.TextY ?? DefeatScene.TextTop + 1, clickIsReturn: false);
+        if (!UiOverlays.DrawDefeatScene(_spriteBatch, _pixel, _assets, SessionPromptKind.DefeatOutcome,
+                P1DosDefeatScene.AmigaDoor(frame), row, line: null, awaitsReturn: false, clickIsReturn: false))
+            return false;
+        if (frame.Line is { } line) // s231: the text is DOS's (font, row 24, columns), the pictures the pack's
+            UiOverlays.DrawP1DosCentredLine(_spriteBatch, _pixel, line, DosDefeatInk(art), DosFont);
+        return true;
     }
+
+    /// <summary>OV1 <c>0x2c7</c>: CGA palette 0 for the defeat screens (the CGA pack's).</summary>
+    private void UseDosDefeatPalette(DefeatPicturesLayout pictures)
+    {
+        if (_screen is null || pictures.Palette is not { } screenPens)
+            return;
+        if (!ReferenceEquals(_dosDefeatPaletteFor, screenPens))
+            (_dosDefeatPalette, _dosDefeatPaletteFor) = (ScreenPalette.From(screenPens), screenPens);
+        _screen.PaletteOverride = _dosDefeatPalette;
+    }
+
+    /// <summary>The defeat lines' ink: the CGA pictures' (yellow), the Amiga pack's defeat pen, else white.</summary>
+    private Color DosDefeatInk(DosDefeatArt art) =>
+        art == DosDefeatArt.Dos ? VirtualScreen.ParseColor(_assets!.Pack!.DefeatPictures!.TextColour)
+        : _assets?.Pack is { DefeatScreen: { } layout, EndingScene.Palette: { Count: 16 } pens }
+            ? VirtualScreen.ParseColor(pens[layout.TextPen]!) : Color.White;
 
     /// <summary>Draws the defeat prompt's lines shown so far (no "press Enter": DOS asks for no key); true when drawn.</summary>
     private bool DrawP1DosDefeat(SessionPrompt prompt)
@@ -236,13 +333,32 @@ public partial class Game1
         if (_p1DosDefeat is not { } clock || clock.Kind != prompt.Kind || _spriteBatch is null || _pixel is null)
             return false;
         var lines = Shown(prompt).Lines;
+        if (prompt.Kind == SessionPromptKind.PartyDefeat)
+        {
+            if (_defeatCause.Count > 0 && clock.Index(_updateSeconds) == 0)
+                UiOverlays.DrawTextPanel(_spriteBatch, _pixel, [.. _defeatCause]); // the remaster's report first
+            else
+            {
+                // s231: OV1 0x2c7..0x2d8: palette 0, the screen cleared, line 1 alone on row 24.
+                var art = P1DosDefeatArt;
+                if (art == DosDefeatArt.Dos)
+                    UseDosDefeatPalette(_assets!.Pack!.DefeatPictures!);
+                _spriteBatch.Draw(_pixel, new Rectangle(0, 0, 320, UiOverlays.ScreenBottom), Color.Black);
+                foreach (var line in prompt.Lines.Where(l => !string.IsNullOrWhiteSpace(l)).Take(1))
+                    UiOverlays.DrawP1DosCentredLine(_spriteBatch, _pixel, line, DosDefeatInk(art), DosFont);
+            }
+            UiOverlays.Hits?.Clear();
+            return true;
+        }
         if (DrawP1DosDefeatPictures(prompt, clock, lines))
         {
             UiOverlays.Hits?.Clear(); // a click ends the line (HandleP1DosDefeatKeys), it picks nothing
             return true;
         }
-        var shown = prompt.Kind == SessionPromptKind.PartyDefeat ? lines.Count : clock.LinesShown(_updateSeconds, lines.Count);
-        UiOverlays.DrawTextPanel(_spriteBatch, _pixel, [.. lines.Take(shown)]);
+        var shown = clock.LinesShown(_updateSeconds, lines.Count);
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, 320, UiOverlays.ScreenBottom), Color.Black); // s231: no party strip beside it
+        if (shown > 0) // s231: none yet during the first line's tune
+            UiOverlays.DrawTextPanel(_spriteBatch, _pixel, [.. lines.Take(shown)]);
         UiOverlays.Hits?.Clear(); // a click ends the line (HandleP1DosDefeatKeys), it picks nothing
         return true;
     }

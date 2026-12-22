@@ -214,8 +214,8 @@ public static class GuildCodec
         U16(r, Field.MpCur, ch.MagicCur, "@18 MP");
         U16(r, Field.HpMax, ch.HpMax, "@20 HP max");
         U16(r, Field.HpCur, ch.HpCur, "@22 HP");
-        if (raw is null || DecodeStatus(ReadU16(r, Field.Status)) != ch.Status)
-            WriteU16(r, Field.Status, EncodeStatus(ch.Status));
+        if (raw is null || DecodeStatus(ReadU16(r, Field.Status)) != ch.BaseStatus)
+            WriteU16(r, Field.Status, EncodeStatus(ch.BaseStatus));
         U16(r, Field.Word26, p1.Word26, "@26");
         U16(r, Field.WeaponDamageA, ch.WeaponDamageA, "@28 weapon damage A");
         U16(r, Field.Attack, ch.Skills.Attack, "@30 attack");
@@ -521,11 +521,13 @@ public static class GuildCodec
                 Phantasie1Score = p3.Phantasie1Score,
                 Phantasie2Score = p3.Phantasie2Score,
                 DivineAid = p3.DivineAid,
+                FirstGameScore = p3.FirstGameScore == 0 ? null : p3.FirstGameScore,
                 FireBow = p3.FireBow,
                 SavedAction = p3.SavedAction,
                 SavedCast = p3.SavedCast,
                 ExperienceShares = p3.ExperienceShares,
                 PlaneTownsVisited = p3.PlaneTownsVisited == 0 ? null : p3.PlaneTownsVisited,
+                TransferredWand = p3.TransferredWand ? true : null,
             },
         Lineage = ch.Lineage is null
             ? null
@@ -644,11 +646,13 @@ public static class GuildCodec
                 Phantasie1Score = p3d.Phantasie1Score,
                 Phantasie2Score = p3d.Phantasie2Score,
                 DivineAid = p3d.DivineAid,
+                FirstGameScore = p3d.FirstGameScore ?? 0,
                 FireBow = p3d.FireBow,
                 SavedAction = p3d.SavedAction ?? P3CombatModule.NewCharacterAction,
                 SavedCast = p3d.SavedCast,
                 ExperienceShares = p3d.ExperienceShares ?? 1,
                 PlaneTownsVisited = p3d.PlaneTownsVisited ?? 0,
+                TransferredWand = p3d.TransferredWand ?? false,
             };
         }
         if (d.Lineage is { } lineage)
@@ -786,6 +790,11 @@ public static class GuildCodec
         public int Phantasie1Score { get; set; }
         public int Phantasie2Score { get; set; }
         public bool DivineAid { get; set; }
+
+        /// <summary>Phantasie I's score for IV's Hall; null = 0.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? FirstGameScore { get; set; }
+
         public int FireBow { get; set; }
         public int? SavedAction { get; set; }
         public int? SavedCast { get; set; }
@@ -794,6 +803,10 @@ public static class GuildCodec
         /// <summary>D3-035 QoL: plane towns 15–17 entered (bit 0 = 15); null = none.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public int? PlaneTownsVisited { get; set; }
+
+        /// <summary>D3-001: this character brought a wand from I / II; null = no.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? TransferredWand { get; set; }
     }
 
     private sealed class LineageDto

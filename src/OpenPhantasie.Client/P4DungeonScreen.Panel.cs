@@ -40,7 +40,7 @@ public sealed partial class P4DungeonScreen
     /// </summary>
     public string? PanelName => !Game.LoopBuilt || DoorOpen || MysticBusy || WelcomeUp ? null
         : DiskPageUp ? (DiskPanelShown ? SystemPanel(_system!.Value) : null)
-        : Game.Battle is { } fight ? (fight.Prompt == P4BattlePrompt.Treasure ? "_findit" : null)
+        : Game.Battle is { } fight ? (fight.Prompt == P4BattlePrompt.Treasure && !RoundHolds ? "_findit" : null)
         : MenuOpen ? M!.IconMenu is { } m ? (m.Length == 0 ? null : m)
             : DefaultPanel(M.Prompt == P4MenuPrompt.Wait, M.Prompt == P4MenuPrompt.Confirm)
         : _system is { } page ? SystemPanel(page)
@@ -73,7 +73,7 @@ public sealed partial class P4DungeonScreen
     /// The found-item question (s140, <c>_findit</c>): its panel covers the field's right side (user s142, option a; the
     /// original puts window 34 right of the field), so the text column keeps its width.
     /// </summary>
-    public bool PanelOverField => Game.LoopBuilt && Game.Battle is { Prompt: P4BattlePrompt.Treasure };
+    public bool PanelOverField => Game.LoopBuilt && Game.Battle is { Prompt: P4BattlePrompt.Treasure } && !RoundHolds;
 
     /// <summary>
     /// The found-item message window's x and width (field pixels) with the panel over the field from
@@ -96,7 +96,8 @@ public sealed partial class P4DungeonScreen
 
     /// <summary>The panel or icon row now up from the pack (null without one, or when no panel is shown).</summary>
     private CommandPanel? CurrentPanel =>
-        PanelName is { } name && (DiskPanel(name) ?? Assets?.Pack?.CommandPanels?.Find(name)) is { } p ? p : null;
+        PanelName is EmptyPanelName ? new CommandPanel(EmptyPanelName, CommandTitleId, "Command", [])
+        : PanelName is { } name && (DiskPanel(name) ?? Assets?.Pack?.CommandPanels?.Find(name)) is { } p ? p : null;
 
     /// <summary>The name of the shipwright's YES / NO box (<c>_noyes</c>) in <see cref="PanelName"/>.</summary>
     public const string NoYesName = "_noyes";
@@ -178,6 +179,35 @@ public sealed partial class P4DungeonScreen
             (SavePanelName or LoadPanelName, [var d and >= '1' and <= '3']) => Keys.D0 + (d - '0'),
             _ => PanelKey(icon),
         };
+    }
+
+    /// <summary>
+    /// What an original letter key does at this prompt: P4.X's <c>_mgetc</c> returns the button whose key was pressed, so a
+    /// letter is the icon, the lettered item row or the lettered list row it stands on (<c>_setbtn</c>'s key argument), as a
+    /// click there; null when nothing has that letter (the remaster's own keys then read it). Digits stay the remaster's
+    /// line picks. An icon wins over a row with the same letter (only the III transfer's list has both) <c>[~]</c>.
+    /// </summary>
+    public (Keys Key, int? Line)? OriginalKey(Keys key)
+    {
+        if (key is < Keys.A or > Keys.Z || !Game.LoopBuilt || Typing || FightSpellListOpen) // the fight's list reads its own keys
+            return null;
+        if (SkillPicksUp && CoreSkillWindow!.Rows.ElementAtOrDefault(key - Keys.A) is { } skill)
+            return ListPress(skill.Choice); // _sklupmenu's rows 'A' + i
+        if (PanelInert)
+            return null;
+        var letter = (char)('A' + (key - Keys.A));
+        if (CurrentPanel is { } panel && panel.Icons.FirstOrDefault(i => i.Key == letter.ToString()) is { } icon)
+            return PanelPress(panel.Name, icon) is (not Keys.None, _) and var press ? press : null;
+        if (CurrentPanel is { } lettered && PickPanels.TryGetValue(lettered.Name, out var lines)
+            && Array.IndexOf(lines, letter.ToString()) is >= 0 and var at)
+            return ListPress(at); // the text lines with a letter and no icon in the pack's panel (the Guild's T and M)
+        if (CurrentItemWindow() is { } items && items.Rows.FindIndex(r => r.Letter == letter) is >= 0 and var row)
+            return ListPress(row);
+        if (CurrentList is { } list && !list.Layout.Rows.Digits)
+            for (var i = 0; i < list.List.Rows.Count; i++)
+                if (list.Layout.Rows.KeyOf(i) == letter && list.List.Rows[i].Choice is int choice)
+                    return ListPress(choice);
+        return null;
     }
 
     /// <summary>The key an icon presses: its letter, or Space.</summary>
@@ -372,7 +402,13 @@ public sealed partial class P4DungeonScreen
             // bar's 18 grey rows, a dark grey (colour 1) line, a black line; the window's grey (titled: 14); a 1-pixel black
             // shadow right (rows of the bar and from the window's second row) and below.
             // s151 [C]: _wttl prints the title in font 0, style 0, colour 0 at y −18 (XEiJ "Command", pixel-equal).
-            DrawTitledFrame(batch, pixel, at, w, set.Window.Height, PanelText(panel.Title, panel.TitleText), k);
+            var titled = NowSavingUp && set.DiskMenu is { } disk ? disk : panel; // _save clears its page, not the bar
+            DrawTitledFrame(batch, pixel, at, w, set.Window.Height, PanelText(titled.Title, titled.TitleText), k);
+            if (NowSavingUp)
+            {
+                DrawNowSaving(batch, pixel, set, body, k);
+                return;
+            }
         }
 
         for (var i = 0; i < panel.Icons.Count; i++)

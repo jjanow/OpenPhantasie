@@ -69,7 +69,7 @@ public partial class Phantasie2CampaignTests
     public void NewGame_StartsInPippacott_WithTheIICampaign()
     {
         var s = NewGame();
-        Assert.Same(Phantasie2Campaign.Instance, s.Campaign);
+        Assert.IsType<Phantasie2Campaign>(s.Campaign);
         Assert.Equal(GameId.P2, s.Game);
         Assert.Equal(GameMode.Town, s.Mode);
         Assert.Equal(1, s.CurrentTownId);

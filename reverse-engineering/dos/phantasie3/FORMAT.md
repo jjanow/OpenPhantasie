@@ -210,7 +210,7 @@ Air / Mist / Mud in 20–24) and then the 7 party slots (25–31).
 | 0x54 | **experience shares**: the town entry's "Shares for <name>:" (ovl2 `0x0000`(1), every character) stores the typed value, living 1–3 (pre-filled with this word; 0 or less → 1 first), dead 0–3 (pre-filled 0). Payout: `r = pool mod Σshares` points to `rnd(characters)` one by one, then each character shares × ((pool − r) ÷ Σshares); creation writes 1 | `[C]` ovl2 `0x0000` (`0x1af`, `0x2a8`, `0x49b…0x57f`) (`capture_s143_town_entry.md` 3) |
 | 0x56 | **number of known spells** (≤ 32) | `[C]` root `0xabbe` appends spell n (1–56) at +0xb0 + 2·count |
 | 0x58 | origin: Gelnor 0, Ferronrah 1, Netherworld 2, Scandor 3, Light 4, Darkness 5 (sheet prints string 129 + origin) | `[C]` sheet; creation: 3, or 4 / 5 / 2 when created in place 15 / 16 / 17 (ovl2 `0x227d`) |
-| 0x5c | Phantasie I score (transfer) ("Phant1?") | `[C]` transfer writes the I score here |
+| 0x5c | Phantasie I deeds (transfer) ("Phant1?"): the sum of I's five runes `@72…@80`, 0 below 5 | `[C]` section 6, "The Amiga III converter" |
 | 0x5e | current town (1 = Pendragon) = `FAR:0xdd98` at creation | `[C]` creation; transfer writes 1 |
 | 0x68 | **worn shield** (item id 1–20, 0 = none) | `[C]` ready-best ovl2 `0x37f1`; shield points feed parry/defence (root `0xd730`) |
 | 0x6a | **worn armour** (21–40) | `[C]` ovl2 `0x37f1`; root `0xd730` defence |
@@ -311,7 +311,7 @@ Builds on `reverse-engineering/cross-version/wand-and-transfer.md` section 2; `[
   spell, fresh HP / magic / skills (seeded and trained once, root `0xa1f2` / `0x9ea0`), a **random social class and
   gold = that class · 256**. Back in ovl1 (img `0x14160…0x141f0`) it writes the name (7 chars), age clock (I `@264` →
   +0x28), status (I `@24`), XP = **100 × old level** (u32), **level 20 if Undead** (ovl1 `0x434`, D3-007), bank gold
-  **+=** **old bank gold ÷ 35** (no +100), town 1 = Pendragon, social class **3 = Noble**, Phantasie I score (I `@70` →
+  **+=** **old bank gold ÷ 35** (no +100), town 1 = Pendragon, social class **3 = Noble**, Phantasie I deeds (the sum of I `@72…@80`, 0 if below 5, not `@70`: below →
   +0x5c), origin 0 = Gelnor (II path: Ferronrah if its II score ≥ 100), and inserts the record. So non-Undead
   transferred characters start at **level 1** (D3-016), and their gold is (random class) · 256 + old ÷ 35 while the
   class shown is Noble.
@@ -325,7 +325,32 @@ Builds on `reverse-engineering/cross-version/wand-and-transfer.md` section 2; `[
   records are inserted before the elementals and the old roster stays (10 → 12). With no `GUILD.DAT` but a
   `FINAL2.PIC` the game says "Not a Phantasie I data disk!" (the II branch reopens `Guild.dat`, ovl1 `0x0`).
 
-**Amiga III** imports from Phantasie I only (strings) `[C]`; not decoded `[?]`.
+**The Amiga III converter `[C]` static** (`0x20404`, start menu "Transfer Phantasie I characters"; it is DOS ovl1 `0xa5` with other
+disk handling, and the field list `0x23f28`, class map `0x23f12` and race map `0x23f18` equal DOS's `DS:0x5e`, `0x48`, `0x4e`):
+
+- **Disks:** "Insert a Phantasie I Disk now."; `final.pic` opens → a Phantasie I disk (kind 1); else `final2.pic` opens → a
+  **Phantasie II** disk (kind 2); else, or if `Guild.dat` does not open, "This [original text] disk!". `Guild.dat` is read whole: kind 1 7050 B (25 ×
+  282), kind 2 7950 B (25 × 318). Unlike DOS, whose II branch cannot succeed (D3-004), **the Amiga's II path works**, though no
+  text offers it. Then "Insert the Phantasie III Disk on to which these characters will be added." and the III save is loaded into memory (`0x1fc7e`(1)).
+- **Loop:** the first **22** records; an empty name (word @270 = 0) is skipped; it stops when 25 − roster count reaches 0 ("The
+  character roster is full."). Each is shown (name, six stats, level, class, race, status, age @264 ÷ 26) and kept or not.
+- **Written, after the shared creation routine `0x12bfc` in transfer mode** (kit, first spell, level 1, HP, skills, random
+  social class and its gold): six stats @0–@10; class and race through the maps; name (7 characters); age clock @264; status @24;
+  XP = 100 × level @88; level 20 for an Undead; account += (word @262) ÷ 35; town 1; social class Noble; origin Gelnor.
+- **`+0x5c` is not I's score `[C]` (both versions):** for list entry 35 (@70) the code sums the **five words after it, @72…@80** (I's
+  runes AIR, EARTH, FIRE, WATER, GOD), makes a sum below 5 zero, and stores that (Amiga `0x205a4…0x205f2`, `0x2068c`; DOS ovl1 `0x2eb…0x31b`, `0x229`). So
+  `+0x5c` ≠ 0 means "all five runes held" when each is 0 / 1, and only then does the Mystic add "[original text]". The word @70 itself is dropped.
+- **II's score:** kind 2 reads a local that nothing sets (list entry 15, @400, is past the loop's end; Amiga `-0x24`, DOS `bp − 0x34`); if that
+  garbage is ≥ 100 it becomes `+0x18` with origin Ferronrah. II's own words @282 and @284 are read into the two locals before
+  it and not used. So the program meant to carry II's score and does not reliably `[C]`.
+- After the loop, with anyone kept: the III save is written at once (`0x1faf0`(1)), "To use these characters, select the 'Start this
+  turn in Pendragon' option."
+
+**Remaster:** `Phantasie3Campaign.Transfer.cs:129` sets `Phantasie1Score = from.Score` (I's @70). To match both originals it is
+Σ(runes @72…@80), or 0 when the sum is below 5. The wand rule (D3-001) reads the source's score, not this field, so it is unaffected.
+
+**The Japanese III** (Star Craft; `reverse-engineering/x68000/phantasie4/logic-specs/ancestry.md` section 15) keeps I's score whole and starts characters at level 0.
+The remaster stores I's score beside DOS's `+0x5c` (`Phantasie3CharacterData.FirstGameScore`) for IV's Hall only.
 
 **Remaster:** `Phantasie3Campaign.AdmitTransferred` runs the creation routine's transfer-mode draws in DOS's order
 (HP dice, the social-class roll for the bank gold, the age roll; no attributes) and then ovl1's writes; the values are
@@ -409,7 +434,29 @@ The game save is **one slot per data disk** (load: "There is not a saved game on
 A fresh dungeon is read from `dngs.dat` (string 503) at offset `record · 0x1080` with record = letter − 'A' (11 records = 46,464 B) `[C]`.
 `plns.dat` (string 520) holds the three plane maps, read by offset (section 9.2).
 
-**Amiga** `gamesave.dat` (11,812 B = 45 × 262 + 22 `[~]`) has a different layout (25 roster slots, …); not decoded.
+**Amiga** `gamesave.dat` (11,812 B) `[C]` (save `0x1faf0`, load `0x1fc7e`; checked against the shipped played copy): **the
+same four blocks in the same order, every word and long big-endian, the roster 25 records long** instead of 20.
+
+| File off | Size | Source | Content |
+|---|---|---|---|
+| 0x0000 | 0x1996 (6550) | `0x26a04` | roster: 25 × 262-B records (section 5's record, big-endian) |
+| 0x1996 | 0x7b0 (1968) | `0x2559a` | party block: 7 × 262-B records, 60 found-item words (`0x25cc4`), found count u16 (`0x25d3c`), party XP u32 (`0x25d3e`), party gold u32 (`0x25d42`), travel time u32 (`0x25d46`) |
+| 0x2146 | 0x24 (36) | `0x24564` | the 18 globals, in the DOS order |
+| 0x216a | 0xcba (3258) | `0x25d4a` | the armory stock, 18 × 181 bytes |
+
+Globals k = 0…17 come from `0x240ac`, `0x240ae`, `0x240b2`, `0x240b4`, `0x240c4`, `0x240c6`, `0x240ca`, `0x240cc`, `0x240d6`, `0x240d8`,
+`0x240da`, `0x240dc`, `0x240e0`, `0x240e2`, `0x240e6`, `0x240ea`, `0x240ec`, `0x240f6`. They also explain DOS's table: 0, 1 = the map cell in the
+view's centre, 2, 3 = the party's cell in the view (not a return position), 6 = the main loop's "keep running" word (1),
+and **17 = the game speed** on the Amiga (load turns 1 into the key `+`, 3 into `-`, anything else into `=`, `0x1fdd6`; DOS's
+`0x09f2` the same `[~]`). The shipped copy reads: party (24, 37), 23 roster records, 6 slots, 6 characters, no elemental, town 1, 44 kinds in stock (= row 1's byte 0),
+found 0, XP 0, gold 2,763,347, time 82.
+The record is DOS's: names, stats, skills, items, worn slots, areas all sit at section 5's offsets. The roster count (k = 10)
+includes the three elementals, which are always the last three used records (`0x14062` inserts a character before them); records past
+the count are leftovers. An active member's current data is his party record; the roster copy is matched by `+0x7e`.
+**So an Amiga save import** is: read the DOS layout with big-endian words, 25 roster slots and the block offsets above;
+nothing else differs. The remaster reads neither version's III save today.
+Dungeon saves: `D/DNP<c>` (4224 B, the map) and `D/DNG<c>` (90 B, the seen bitmap): the Amiga's is one bit a cell, 3
+bytes a row, bit 7 = the left cell (`0x1e47a`).
 Not run in DOSBox: the byte layout above is from the save/load code, not from a saved file.
 
 ## 9. Data files (3c.7, s81, static) — WORLD, PLNS, INITARMS, SCROLLS, DNGS

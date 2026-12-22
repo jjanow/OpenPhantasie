@@ -351,7 +351,7 @@ Changes vs I:
   `0x25eb8` are kept** (live s82: AMULET 3 stayed in the sack). I clears them. The manual is silent, so the ST rule stands.
 - The fate loop runs `d7 = 0 … [0x2831c]` inclusive, and main-loop mode 6 has just turned the party count into the
   **last index** (`subqw #1, 0x2831c` at `0x74d2`, undone at `0x74e4`). So it judges exactly the members; its "6 → 5" cut
-  drops a 7th slot (the elemental), as I removes slot 7 `[C]` (live s83, three members: three fate lines, one free-slot
+  skips a 7th slot (the elemental); unlike I, nothing removes it, so it stays loaded (`towns.md` section 10; the remaster too) `[C]` static (live s83, three members: three fate lines, one free-slot
   entry).
 - The lines (live s83): "GLADE YOU HAVE BEEN RESURRECTED", "YOSHI YOU HAVE BEEN [original text]", "FOREST YOU HAVE BEEN
   DESTROYED", in party order; a revived member's ghost becomes its portrait.
@@ -367,14 +367,14 @@ Changes vs I:
   **23** (`0x12d5e`), the astral line (3000 ms), **22** (`0x12d86`) then the door's 90 steps of 4 VBL, (5th defeat: the
   sign, 3000 ms), 3000 ms, **20** (`0x12e36`), the face, the demon's line; the fate loop plays **21** (`0x126d2`) before
   every member's fate, DESTROYED included. Wired (pack `field_sounds.defeat_scene`, Client `P2DefeatSounds`): 22 as
-  the door starts, 20 with the face, 21 with each fate line. Traced live (`parity/capture_s141_sounds.md`): 23 3060
+  the door starts, 20 with the face, 21 with each fate line, which waits with it for the running sound. Traced live (`parity/capture_s141_sounds.md`): 23 3060
   ms after line 1, 22 3090 ms after the astral line, the door 6.87 s (413 VBL at 60 Hz, drawing included), 20 3010 ms
   after it, each fate line within 15 ms of its 21's start, both waiting for the running sound; the remaster plays 23
   3000 ms after the defeat page shows.
 - **The page goes on by itself (FORMAT.md 7.4) `[C]`:** line 1's hold is `0x16cbe(3000)`: the timer, any key or a
   click ends it (keys pressed before are drained, `0x16d56`); nothing waits for a key. The remaster leaves the DEFEATED
-  page as the hold ends (or on any key or click), with the ghost row and 23; seen live on Xvfb. The astral line's
-  own 3000 ms before the door is not modelled `[~]`.
+  page as the hold ends (or on any key or click), with the ghost row and 23; seen live on Xvfb. The astral line has
+  its own 3000 ms before 22 and the door, ended the same way (s231).
 - Scroll M ("Departed Souls") describes this judgement in-world. The manual says nothing about it (as for I).
 
 ## 9. Origin `@284` `[C]`
@@ -468,8 +468,8 @@ text one line at a time on the bottom line (`DefeatScenePager`: Return shows the
 while the door sinks Return waits for the judgement; a dim `>` at the line's end marks a page that takes Return; each
 slot of the row turns from ghost to its fate as that member's line shows, as the ST's fate loop redraws it); no box covers the picture (`../parity/shots/remaster-p2-defeat-banner.png`,
 `remaster-p2-defeat-scene.png`, `remaster-p2-defeat-fates.png`). Timing (static reads,
-`../FORMAT.md` section 10.3/section 10.4): the door sinks into the floor while the first page after the banner shows (90 steps of 4
-VBLs, 6 s at 60 Hz (the US release on a US ST, decided; PAL 50 Hz: 7.2 s); the sign right after it, the face 3 s later; until the face shows, the outcome
+`../FORMAT.md` section 10.3/section 10.4): the door sinks into the floor while the first page after the banner shows, once the astral line's 3 s hold is over (90 steps
+over the traced 413 VBL, 6.87 s at 60 Hz: 4 Vsyncs each plus the drawing; which steps the drawing slows is not measured `[~]`; the US release on a US ST, decided); the sign right after it, the face 3 s later; until the face shows, the outcome
 page holds only the Astral Plane line, as the ST prints the speech and the fates after it), and the portrait row (ghost portraits `portrait.ghost`,
 then each fate: cleared / race portrait / UNDEAD portrait) at the ST's y 158 (`DefeatScene`, `DefeatSceneClock`, `SessionPrompts.ShownDefeat`). In combat a member who dies carries the
 ST's mark `portrait.death-mark` on its portrait for 500 ms (`CombatPresenter.HasDeathMark`); the ST then drops the dead

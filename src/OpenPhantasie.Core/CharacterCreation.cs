@@ -85,6 +85,7 @@ public sealed class CharacterCreationTables
                     ? dos.LifespanFactorsByRace
                     : LifespanFactorsByRace,
             SharedAging = SharedAging,
+            Injury = Injury,
             SharedAgingGame = shared ? sharedAging : null,
         };
     }
@@ -94,6 +95,12 @@ public sealed class CharacterCreationTables
     /// Used only by tables built with <see cref="ForRules"/>'s <c>sharedAging</c> (<see cref="SharedAgingGame"/> set).
     /// </summary>
     public SharedAgingModel? SharedAging { get; init; }
+
+    /// <summary>
+    /// The data of the cross-game module <c>p3.body-part-injury</c> (<c>GameData/shared/injury.json</c>), carried here as the
+    /// shared aging model is; null when the data has none.
+    /// </summary>
+    public InjuryTables? Injury { get; init; }
 
     /// <summary>
     /// The game whose characters these tables make under QoL <c>shared-aging</c>: <see cref="CharacterCreation.LifespanFor"/>

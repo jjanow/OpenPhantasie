@@ -44,20 +44,8 @@ public partial class Game1
     {
         if (_reset.TakeRequest() is not var (slot, mode))
             return;
-        try
-        {
-            if (slot.Game == GameId.P4)
-                GameReset.ResetPhantasie4(slot.Path, mode);
-            else
-                GameReset.ResetSession(slot.Path, GameDataRepository.DefaultPathFor(slot.Game), mode,
-                    GameReset.DosFogFor(slot.Game));
-            _reset.ShowResult(mode == ResetMode.Keep ? UiText.S("reset.done_keep") : UiText.S("reset.done_erase"));
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or KeyNotFoundException
-                                       or InvalidOperationException or UnauthorizedAccessException
-                                       or System.Text.Json.JsonException or OldSaveFormatException)
-        {
-            _reset.ShowResult(UiText.F("reset.failed_x", ex.Message));
-        }
+        _reset.ShowResult(SaveSlotIo.Reset(slot, mode) is { } error
+            ? UiText.F("reset.failed_x", error)
+            : mode == ResetMode.Keep ? UiText.S("reset.done_keep") : UiText.S("reset.done_erase"));
     }
 }

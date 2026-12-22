@@ -110,6 +110,13 @@ Validated against the four recovered test save sets with `tools/scripts/x68k_p4_
   `*.pix`, `scr*` are read from; drive 0 (`A:`) supplies disk 1's files (`tabl`, `fame`, the `O_0xx` events and the
   disk-1 pictures through `_xunpack(0, …)`). So on a two-drive system the saves are written to **disk 2**, which `HD.BAT` calls the "player disk". `_diskmenu` marks a slot as saved
   when `fames.N` exists on drive 1.
+- **What the program writes `[C]` (s231):** only the six save files. `_xwrite` (`0x31924`) is the one writer in use, and
+  all six of its call sites are in `_save` (`0x192A` … `0x1A44`), whose one caller is `_disk(1)`. The random-access writer
+  `_xrndwrite` (`0x31B3C`) has no call and no pointer to it. The two `_fopen` calls are read-only ("rb": `P4.SND`,
+  `VDATA`). So `DATM`, `MOUT`, `IND*.PDT`, `ELMS`, `FAME` and the `O_0xx` files stay as shipped on a played copy.
+- **Where New Game is `[C]` (s231):** only on the start menu ("N:New Game", `_disk(0)` from `_main`'s loop after
+  `_openning`). The System menu (`_syscon` `0x1134`) has message speed, sound, save (`_disk(1)`), end game and about: no
+  new game and no load. No file is reset by a new game; it only clears memory.
 - **New game `[C]`** (`_load(0)`): all buffers cleared (goods, guild, party, Hall, `contr`, `party`, `_anc`), Hall =
   `FAME`, `contr` = {1, 5, 5, 1, BGM flag}; `_par` bytes 0–5 = place 0 (town), map 1, x 0, y 0, block 1, town type 0,
   and byte 0x12 (save slot) = 0. `_init` copies them into `_cnewf` / `_cnewn` / `_cnewx` / `_cnewy` / `_nblock` /
@@ -204,7 +211,7 @@ original bug with no effect on the rules.
   IOCS `B_READ`; 16 sectors per track side, i.e. a 2D-format disk); sector 0x120 must hold `"Pendragon"` at byte 230. Then
   15 sectors from sector 0x20 = 21 III character records of 160 B. Field map (III offset → Hall): name 0x82 (10 B),
   race 0x96, class 0x8C, level 0x35, social 0x7F, origin 0x26, abilities 0x01–0x05, I result 0x28, II result 0x08,
-  III result 0x79, alive flag ← (0x12 ≠ 0); descendants = 0. The III record layout itself is `[?]` beyond these bytes.
+  III result 0x79, alive flag ← (0x12 ≠ 0); descendants = 0. The record is the Japanese III's (PC-98 / PC-88 disks held): `logic-specs/ancestry.md` section 15.
   The screens and the remaster's mapping: `logic-specs/ancestry.md` section 8.2 (built).
 
 ### 6.4 Monster record `DATM` (70 B) `[C]` size
@@ -525,13 +532,12 @@ below are the window's. Each row is **32 pixels high**: the icon `_wputc(win, _i
   item's slot in the header: `_wxbox(win, 15, _pwaku[kind], 224, 16, 15)` with `_pwaku` (`0x40B54`) = 0, 184, 208, 232,
   256, 280 and kind by id: ≤ 8 shield (3), ≤ 27 armour (2), ≤ 63 weapon (1), ≤ 75 bow (4), ≤ 84 thrown (5), else none (the
   last box XORed again before the next). **Built:** the Client draws the table under the divider with the rows'
-  values from Core's `P4Equipment.Best` (the same best-usable-item rule, so the same numbers as `_equip`'s bytes after
-  `_set_dx` / a give; on the arrival share-out the original shows the bytes the last `_equip` left `[~]`), the slot box
+  values from Core's `P4Member.Worn` (the bytes the last `_equip` left, on the arrival share-out too), the slot box
   lit (XOR 15) and the member rows clickable (`parity/shots/p4-remaster-share-out-equipment.png`,
   `-share-out-equipment-given.png`, a temporary preview change giving the party pack items, not committed). `[~]`: the
   English headers ("Wpn", "Arm" …) are wider than the 24-pixel step, so the value columns move to a step of the widest
   header + 2 and left to end inside the window (172, 199, …); the box takes the English header's width when wider than
-  16. Not seen on XEiJ (from the code only).
+  16. Seen on XEiJ (s231), as read.
 
 **Command panel (static) `[C]`:** every icon menu goes through `_mkicon(count, table, clear, title)` (`0x61F4`):
 with `clear` ≠ 0 it runs `_clrbtn` / `_clrbtd` and opens window 34 = `_wopen(34, 496, 48, 136, 324, 1, title)` (title ""
@@ -560,10 +566,14 @@ right edge (title bar of 21 rows as `_wopen`'s, window grey = colour 14, icons `
 `p4.panel.label` font = P4.X font 1, at the pack's scale) for the street, outdoor and location-map prompts; a click on an
 icon presses its key (the digit picks and keys work as before); the text column narrows beside it and wraps / scrolls; the strip is kept for the whole place (street picture, outdoors, location map), empty at prompts without a panel (`_spc_wait`'s and `_confirm`'s panels: see below; `_ewait`'s bar is not a panel and `_dsetup`'s panel stays up under it), so the column keeps its width
 (`parity/shots/p4-remaster-street-panel.png`, `-outdoor-panel.png`). Layout (the remaster's own, not P4.X's: the original has no text column: its messages open windows over the picture on the 768 × 512 screen, XEiJ shots `parity/shots/p4-x68k-ending-street.png`, `p4-x68k-system-menu.png`): where the strip is kept, the key help goes under the picture and the strip at the screen's full width (51 columns, two rows for every help line, broken between key groups, never between a key and its word), or left of the strip when a tall list window reaches the bottom, else in the column; the column's box and party lines then reach down to it (the party panel up to half the column), and under a short picture (a building's) the party lines go under the picture one row a member (`P4DungeonScreen.LayOutColumn`, `HelpLines`; `parity/shots/p4-layout-s157-*-before/after.png`). Outdoors
-(`parity/shots/p4-layout-s158-outdoor-closeup.png`, `-overview.png`): the help goes under the picture and the strip in
-both views; under the close-up the party lines go under the picture (one row a member) and the box takes the column, under
-the taller M overview they stay in the column (half of it), so M moves the party panel and narrows the box; every line
-shows in both. The column itself stays about 11 columns of the 5×7 font beside the 320-pixel picture and the 159-pixel strip `[~]`. `[C]`: the "pressed look" is a hover look
+(`parity/shots/p4-remaster-outdoor-window-closeup.png`, `-overview.png`): the original's two windows ("Outdoor map" above
+describes the picture). `_ot_open` (`0x15612`): `_wopen(32, 160, 32, 312, 312, 1, _plname[t])`, t = the byte at `0x42FEA` +
+map − 1 (maps 1–15 0, 16–24 6 2 6 6 1 3 5 4 6), the map in a 2-pixel sunken frame; `_oscroll` (`0x15674`): the white
+window 33 at (160, 344) 312 × 32, text at (176, 344), 280 wide, two 16-dot lines: the square's name and every outdoor
+message `[C]`, seen on XEiJ (s231). **Built** (the pack's `outdoor_view`, `P4DungeonScreen.OutdoorWindow.cs`): both windows,
+4 pixels apart (the original's screen has 41 rows between them, the remaster's no room); an English message of more than
+two lines grows the window up over the close-up's grey, one that still does not fit is in the text column. The column
+is the same in both views, so M moves nothing. The column itself stays about 11 columns of the 5×7 font beside the 320-pixel picture and the 159-pixel strip `[~]`. `[C]`: the "pressed look" is a hover look
 (`_s_ms_get_cp`), and the title bar's font is font 0, style 0, colour 0 at y −18 (both in "Dungeon waits, …" below);
 the frame lines are drawn ("Window frames" below).
 
@@ -599,10 +609,18 @@ remaster's key for the icon: a fixed pick list's line digit (Bank, Guild, Hall, 
 `_make1menu` N / H, `_make5menu` S / D / H), lines that follow the shop page or the party by position (Armory L, Share
 out P / S, Trade P / S / L; a line past 9 puts the cursor there and presses Return), O / C = Y / N, End training / the
 Hall list's Done / the history's N = SPACE, the Elemental pick's SPACE = Return; L on a history page is read as a key.
+**Original letters (s231):** a letter key picks what stands on it in the original: the panel's icon, the lettered item row,
+the lettered list row, the skill row or a lettered text line (the Guild's T and M) (`P4DungeonScreen.OriginalKey`); the
+digits stay the remaster's line picks, but in the fight's spell list, whose digits are its pages. Plain buttons
+(`_setbtn` type 64: list, item and keypad rows) light under the pointer (colour ^ 5), as icons do (^ 15).
 **System** (`_syscon`) is a Client screen opened by S on the street, outdoors and on a location map: SPACE back, S save
 (the shell's F5, refused where F5 is), E `_acend` (O / Y → the main menu, C / N back), A `_about` (its ten credit
-lines in the text column; the original prints them into the panel's window `[~]`); D (`_timelag`) and B (`_acsound`)
-only say IV has no such setting here `[~]`. **Fit (the user's rule, no cropping):** English labels and titles run past
+lines in the text column; the original prints them into the panel's window `[~]`); D (`_timelag(0)`) sets
+`contr` 1 (`P4Party.MessageSpeed`, saved): any key raises it, 10 goes to 0, SPACE keeps it. Nothing reads it: only
+`_bwait` outside a fight would (`0x7B8B6` = 0), and `_msg`, `_mdamage` and `_pdamage`, its callers, wait in fights only
+`[C]`. B (`_acsound` `0x10C6`: SPACE, M, E, titled 音ｽｲｯﾁ) turns a switch over at once (`_acswitch` `0xF6E`: M `contr` 4 and
+starts or stops the song, E `contr` 3) and says "Sound effects ON now." till a key: E turns the remaster's Sound switch;
+M says that no music plays in the game here (the remaster plays only the title tune) `[~]`. **Fit (the user's rule, no cropping):** English labels and titles run past
 the 136-pixel window ("H:A person from the Hall" 150, "Back to the title screen" 155 in font 0), so the window takes
 one width for all 40 panels, max(136, widest label or title + 4) in the current language (159 in English, 136 when
 everything fits), and a label that would cross the frame moves in just enough; the others stay centred under their
@@ -613,9 +631,8 @@ Still text `[~]`: Bank
 amounts and shares, names, the Armory's and Trade's item lines (their own buttons, not `_mkicon`) (creation's
 race / class / Hall lists, the spell list, the Magic Training Hall's pages, Transportation's towns and the level-up
 skill picks `_sklup` are drawn, see "Lists in window 34"),
-`_trans` / `_trans.2` (the III transfer's disk prompts: no remaster moment; `_htran` and `_show_gm` are built), `_acswitch`, `_acsound`, `_timelag`, `_acend.2`; dungeon
-waits (`_ewait`). The digit picks and the remaster's keys stay; the original's letters are read only where noted (S, the
-System page's letters, the history's L, the profile's N).
+`_trans` / `_trans.2` (the III transfer's disk prompts: no remaster moment; `_htran` and `_show_gm` are built); dungeon
+waits (`_ewait`). The digit picks and the remaster's keys stay beside the original's letters.
 
 **Party menus, icon rows, `_noyes`, `_findit` (static `[C]`; P4.X read from the `jsr` sites, labels / keys from the
 tables, `tools/scripts/x68k_p4_panels.py` writes them to `x68000-panels.json` "rows" / "noyes"):**
@@ -772,10 +789,10 @@ preceding `_mkicon`'s title ("Command").
   an original with the English string in its place would draw it as one run from x 16 at font 0's advances ("#" 16,
   "Skill" 34, "Now" 77, "->" 110, "After" 126, ending at 161: `x68k-p4-font0.json`), with "Now" and "After" over the
   skill names and the now column, not over the now / after columns (112 / 192); the remaster's split (each word at the
-  Japanese word's x: 16 / 56 / 120 / 168 / 200) is its own fit choice and stays `[~]` (not run on XEiJ with the string
-  poked in); window 34 keeps `_confirm`'s
-  Okay / Cansel icons in the original during the picks (XEiJ shot: yes, nothing clears it), the remaster's strip is empty
-  during the picks; on XEiJ the trained line's row (y 224 of `_sklup`'s window) overpaints the hall window's bottom frame
+  Japanese word's x: 16 / 56 / 120 / 168 / 200) is gone (s231): XEiJ with the string poked in at `0x8EB78` draws that one
+  run, and the remaster now does the same; window 34 keeps `_confirm`'s
+  Okay / Cansel icons in the original during the picks (XEiJ shot: yes, nothing clears it), and so does the remaster (s231), with now / after at the original's x
+  and the rows' letters as keys; on XEiJ the trained line's row (y 224 of `_sklup`'s window) overpaints the hall window's bottom frame
   line, the remaster keeps the frame. Checked on Xvfb (`parity/shots/p4-remaster-training-cost.png`,
   `-training-short.png` (no gold: the line wraps), `-sklup.png`, `-sklup-done.png` (the member pick after the third pick,
   the window still up); a temporary, uncommitted preview tweak for the experience and gold).
@@ -794,7 +811,7 @@ preceding `_mkicon`'s title ("Command").
   under a panel keep the panel's top. `[~]`: the remaster's frame takes the
   window's first and last column, so the groove runs between them; a long Hall name pushes the race column right of x
   96 just enough (none of the shipped names do); the combat spell list (`_getmagic(member, 0)`): next
-  bullet. Checked on Xvfb (`parity/shots/p4-remaster-spell-list.png` (town), `-spell-list-dungeon.png` (location map),
+  bullet. Checked on Xvfb (`parity/shots/p4-remaster-spell-list.png` (town), `-spell-list-dungeon-s231.png` (location map; the older `-dungeon.png` predates the list's place),
   `-transport-towns.png` (a click on K, line 11, asked for Akihabara), `-magic-page.png` (a click on "2 :Page 2" turned
   the page), `-race-list.png`, `-class-list.png` (a click on Elf), `-hall-list.png`; spells / gold by a temporary,
   uncommitted preview tweak).
@@ -803,9 +820,9 @@ preceding `_mkicon`'s title ("Command").
   `P4ListWindow("_getmagic.0")` with every spell of the page (name and choice only where castable, else the letter alone)
   and the head choices after the page's spells (the five pages, then Quit), `SpellListChoice` (spell / page / Quit),
   `SpellPageHeads` (the head lines' string ids). Client (`P4DungeonScreen.Battle.cs`): C opens the list on page 0; the
-  text column lists the page's castable spells by name, then the pages and Quit (their text without the original's "1 :",
-  since the column's digits differ); a digit or the cursor picks; a page line turns the page; Quit and Backspace go back
-  to the orders. The window (pack list `_getmagic.0`: `_spelltop(0)`'s six lines from `0x44A98`, keys 1–6) is drawn (user s159) right of the field at the Command panel's place as the original's (x 496 in the original; the
+  text column lists the page's castable spells under their letters, then the pages and Quit as 1–6. The keys are the
+  original's (s231): a letter casts, 1–5 turn the page, 6 quits; the cursor and Return, a click and the pad pick any
+  line; Backspace goes back to the orders too. The window (pack list `_getmagic.0`: `_spelltop(0)`'s six lines from `0x44A98`, keys 1–6) is drawn (user s159) right of the field at the Command panel's place as the original's (x 496 in the original; the
   remaster's strip is right-aligned with its frame and shadow at x 640 − 8, so the frame's left column at 494 when the
   window is 136 wide (the original's area at 496, its frame at 495), 472 with English's 159), at the
   original's height (the bar from row 11, see above); while it is open the text column gives way: it
@@ -813,8 +830,7 @@ preceding `_mkicon`'s title ("Command").
   list opens, the page turns or the cursor moves),
   the key help goes under the field (`P4DungeonScreen.FightListUp`, `LayOutColumn` with the list's bottom), and
   when the list closes the column takes its full width again. A
-  click on a row or a head line presses its line's key (a digit, past 9 the cursor and Return). `[~]`: its keys 1–5
-  (pages) and A… (spells) are not the remaster's keys (the column's digits are, as in the Magic Training Hall's list). As the original, C opens the list even when nothing
+  click on a row or a head line puts the cursor there and presses Return. As the original, C opens the list even when nothing
   is castable (letters only; Quit goes back). Checked
   on Xvfb (a click on "M Flameball 1" (row 13: cursor and Return) gave the order;
   `parity/shots/p4-remaster-combat-spell-list.png`, the list right of the field, a click on "3 :Combat" turned to page 2,
@@ -975,8 +991,7 @@ unless tagged; P4.X read from the `jsr` sites, `tools/scripts/x68k_p4_panels.py`
   Client draws it as the training hall's titled window (`parity/shots/p4-remaster-mage-not-worthy.png`,
   `-mage-offer.png`, `-mage-short.png`; spells opened by a temporary preview change, not committed). The text column
   keeps its lines and keys. `[~]`: the English "learned" line (" learned the spell.") gets the member's name before it
-  (the original's "[original text]" has no subject); the remaster's SPACE wait after each lesson (`_mage` calls no
-  `_spc_wait`) is kept. Not seen on XEiJ.
+  (the original's "[original text]" has no subject). No wait after a lesson, as the original (s231, seen on XEiJ).
 - **`_gatebank`'s share-out window (static `[C]`; `0x4EF0`, every call site asserted by `x68k_p4_panels.py` → the
   pack's `gatebank`):** only with a party (`_par`+0C ≠ 0); `_clrtdraw`, `_font(0, 0, 0, 14)`, `_wopen(-1, 160, 132,
   312, 160, 1, "[original text]")`, `_wactive`, `_clrbtn`; "[original text] " (`0x3FEBC`) at (68, 136), the pool × 10 by
@@ -991,7 +1006,7 @@ unless tagged; P4.X read from the `jsr` sites, `tools/scripts/x68k_p4_panels.py`
   rows below the other windows' top), the rows coming up member by member, the gains over the shares
   (`parity/shots/p4-remaster-gatebank-shares.png`, `-gatebank-gains.png`, pool set by a temporary preview change). `[~]`:
   a save made at its wait loads without the window; the manual's entry gold deposit (D4-030) has no window of the
-  original's (text column only). Not seen on XEiJ.
+  original's (text column only). Seen on XEiJ (s231), as read.
 - **The final screen (`_endstory` `0xA9E6`–`0xAC30` read, static `[C]`):** `_clrtdraw`, `_wopen(32, 160, 32, 312,
   352, 1, "Phantasie IV")`; `_font(0, 8, 1, 16)` and the heading "THE GAME END" (`0x413C8`) by `_wprcen` centred on x 140
   at y 48 (font 0, **shadow**, colour 1); `_font(0, 0, 0, 16)`; lines 0–1 of `0x40D1C` at (32, 80) / (32, 96);
@@ -1002,15 +1017,15 @@ unless tagged; P4.X read from the `jsr` sites, `tools/scripts/x68k_p4_panels.py`
   window replaces the last ending picture); the Client draws the titled window in the picture's place with every line at
   its place, fonts and colours from the pack (bold and shadow by `X68kFontStyle`), English rows that would pass 16 short
   of the right edge wrapped and the later rows pushed down; it stays up under `_acgamend(1)`; the text column keeps its
-  lines and keys (`parity/shots/p4-remaster-final-screen.png`, `-final-screen-question.png`). The heading's shadow look
-  is unchecked on XEiJ `[~]` (the ending is not reached in a fresh boot).
+  lines and keys (`parity/shots/p4-remaster-final-screen.png`, `-final-screen-question.png`). The heading was
+  seen on XEiJ (s231, the flags poked): its ink is the remaster's pixel for pixel.
 - **The Town Gate (`_townent` read, static `[C]`):** at the first member who ages `_wopen(32, 160, 32, 312, 352,
   1, "Town Gate")` (the two sites are the two branches), then member m's row: the name by `_wlocpr(32, 8, 8 + 16 m)` and
   " has grown older." (`0x3FA6F`) / " has died of old age." (`0x3FA89`) by `_wprint`; `_spc_wait` after the loop. The
   ink is not set there (no `_font` call in `_townent` or in `_town` before it, `_clrtdraw` sets none, and
   `_wopen`'s `_wactive` saves and restores `_fgcol` round its title), so it is the `_fgcol` the screen before left: drawn
   colour 0, as the last `_mkicon` leaves it `[~]`. **Built:** Core `P4TownLoop.GateRows` (each aged member's
-  index, name and line while the aging wait is up; not kept by a save made at that wait `[~]`), the pack's `townent`,
+  index, name and line while the aging wait is up, kept by a save made at that wait), the pack's `townent`,
   the Client's titled window with the rows (`parity/shots/p4-remaster-town-gate.png`).
 - **Building windows under the picture (static `[C]`; `_inn` `0x2188`, `_bank` `0x57A4`, `_disppcg` `0x493A`,
   `_deposit` `0x4992`, `_withdraw` `0x5414`, `_endmsg` `0xA8B2` read; `x68k_p4_panels.py` → the pack's `inn`, `bank`,
@@ -1144,7 +1159,8 @@ that call it (`logic-specs/combat.md` section 9.4: every monster cast; party Hea
 deltas keep it. In a walled fight (location map, ship) `_dsp_exit` opens a window "Exit" (`p4x.0x442b8`) on the exit
 square: `_wopen68(-1, _cvx(152) + 48 · column, _cvy(60) + 40 · row, _fsize("Exit") + 16, 16, 0, "")` (no title), then
 `_font(-1, 2, 15, 16)` (font 2, colour 15, `_bgcol` 16 = no cell box), `_wprcen(win, width / 2, 2, "Exit")`, `_font(-1, 0,
-0, 16)` and `_wind_clr` (the window's record is freed, its drawing stays) `[C]`. **Seen on XEiJ `[C]`**
+0, 16)` and `_wind_clr` (the window's record is freed, its drawing stays) `[C]`. `_terr` calls it (`0x21FE8`) before `_obj`
+draws the figures, so a figure on the exit covers the word `[C]`; the remaster draws in that order. **Seen on XEiJ `[C]`**
 (`parity/shots/p4-x68k-exit-window.png`, `-zoom.png`; a random fight in the Fishing Village, `_encf` / `_encper` poked):
 **no box and no frame**, just the word "Exit" in white (colour 15, 234 grey) in the small **italic** font 2, straight on
 the floor (the floor's pattern shows round and between the letters), centred in the square's top 16 rows: ink rows
@@ -1282,7 +1298,7 @@ mixed case; `parity/shots/p4-remaster-mystic-bubble.png`); glyphs font 0 lacks (
 16 · (7 · `_towntyp` + pick) = (x, y, sheet x, sheet y): one 40 × 80 copy of the open door from the street sheet's
 right-hand strip (x 144 / 184), then a busy wait of 3 × 30 000 loop passes. Its zero entries (pick 6 on every street, so also type 2's
 remapped pick 5) are never read: `_town` calls `_animdoor` only for picks 0–5 (`0x32D2` / `0x32D8`) `[C]`. **`NTA`:** P4.X started with the argument `NTA` (`_main` `0x1B6`, string `0x3E048`)
-clears `_town_anim` (`0x7B8AA`, else 1); the street sheet load (`_tload` `0x2B6C`), the street, Guild, Inn, Bank and
+clears `_town_anim` (`0x7B8AA`, else 1; the Client's `--nta`); the street sheet load (`_tload` `0x2B6C`), the street, Guild, Inn, Bank and
 Shipwright animations and the doors check it; the title, the Mystic and the endings do not.
 
 The opening's records 27–29 (the torches; `OPENANI.PKH` is 72 × 93 = 3 × 3 cells of 24 × 31):
@@ -1828,15 +1844,10 @@ it into `_xlen` (`0x3A2F5`) and `_ylen` (`0x3A2F8`); style → `_wfopt` (`0x3A2E
   only toggled (`0x360C6`, no other write in P4.X), so it is 0 only at program start; the remaster's walk turn goes
   on across a new game or a load in one run of the Client (`P4EffectCues.Reset` empties only the waiting effects).
   Not modelled `[~]`:
-  - **timing:** the moments of one key play one after another, after the running effect (taken as `_ADPCMOUT` waiting
-    for a running output), at most four waiting. The remaster resolves a fight's round at once, so its steps, casts and
-    damage sound together after the key instead of with their animations; the original's `_voice` does not hold the game.
-    A round timeline needs the round's animations first: the remaster draws none (the walk pose and the missile /
-    spell flights are `[?]` timing, not drawn, `P4DungeonScreen.BattleArt`), so there is nothing to time the sounds to;
-    spacing them by guessed gaps would be an invented timing. Next step when the animations are built: Core marks each
-    moment with its action step, and an XEiJ `XEIJ_PCTRACE` on the wrappers (`_noise` `0x83528`, `_sdbeep` `0x83558`,
-    `_sdnoi` `0x83572`, `_sdwlk` `0x8358C`, `_sddam` `0x835D6`, `_sdmag` `0x835F0`: image + `0x4D4E0`) in a fight forced by
-    the `_encper` poke gives the real spacing.
+  - **timing (built s231):** in a fight each sound has its place in the round (`P4RoundTimeline`, combat.md section 16.11). A
+    second `_voice` while an effect plays waits for its end and holds the game: in the XEiJ trace two turns' noises are
+    76 ms apart, the noise's 77 ms, where the turn itself takes 2 `[C]`. Outside fights the moments of one key play one after another, after the running effect (`_ADPCMOUT` waits
+    for a running output), at most four waiting; a key that skips a round's rest plays its last four.
   - IV's own switch (`contr` 3) is not separate: the remaster's Sound switch stands for it.
   - (Built: `_endstory`'s second beep with the save question; `0xAC1A` runs after a YES's `_disk(1)` and after a
     NO alike, so both answers sound it; `ending.md` section 3.)
@@ -1860,9 +1871,40 @@ it into `_xlen` (`0x3A2F5`) and `_ylen` (`0x3A2F8`); style → `_wfopt` (`0x3A2E
   impedance (taken as 0; not on the sheet), C260's high-pass (≈ 0.17 Hz into the network's 204 kΩ), ideal op-amps, the
   stage's level relative to the OPM (each player keeps its own mix level). The first model's sheet (CZ-600CE, 6.11.3)
   has the same filter values and topology (MSM6258 IC8 → C21 → R26 / R41 / R25 68 kΩ, C14 560 pF, C19 1200 pF, C36
-  180 pF round an NJM072 follower) `[C]`; its pan switching is not read, and its summing stage is 12 kΩ ∥ 820 pF where
-  the band-pass above uses the CZ-134's 4.7 kΩ ∥ 1800 pF `[~]`.
+  180 pF round an NJM072 follower) `[C]`; its summing stage is 12 kΩ ∥ 820 pF (16.2 kHz; the
+  CZ-134's 4.7 kΩ ∥ 1800 pF: 18.8 kHz), and `X68000AdpcmFilter` uses the first model's since s231, like the OPM's filter.
+  Its pan switching is not read: the branch values above stay the CZ-134's `[~]`.
   - The remaster's post-fight item appraisal under a high Spot Item (`P4Battle`, a manual rule): P4.X calls `_ident_mi`
     only from `_ident` (Identify), so no original moment matches. Since the remaster prints `_ident_mi`'s text and
     `_ident_mi` sounds `_sdmag` on entry (`0x2DBB8` link, `0x2DBBC` the call, before any branch), the appraisal notes
     `spell.identify` with it; the moment itself stays the remaster's (D4-036).
+
+### 6.14 Follow-up reads (s231) `[C]`
+
+**A grate in the view's top row** (`_calim` `0x16D7A`). The north walk's test is "(row > 0 and north picture 31) or north
+picture 7": the grate half has no row test. From row 0 it steps to row −1 and sets `_lookf` byte c − 9, which is inside
+`_pibuf` (`0x7EF88`, 324 bytes, `_lookf` follows at `0x7F0CC`). The byte becomes 1:
+
+| Column c | Changed cell (column, row) | Effect on the cell's word |
+|---|---|---|
+| 0 | (6, 8) | low byte = 1 |
+| 1, 2 | (7, 8) | above the word: only an off-map cell (0xFFFF) stops counting as off-map |
+| 3 / 4 | (7, 8) | high byte = 1 / low byte = 1 |
+| 5, 6 | (8, 8) | as 1, 2 |
+| 7 / 8 | (8, 8) | high byte = 1 / low byte = 1 |
+
+The walk goes on north while the cell read at row −1 (the end of `_pinmap`) also holds picture 7; in column 4 each row
+reached, −1 included, also looks west and east. A changed cell shows only if it is seen. Simulated over every square of
+the shipped `IND*.PDT` (no event changes): row −1 is reached from 84 squares on 6 maps (3, 5, 12, 13, 18, 20) and the
+picture differs on 10 squares, 7 on map 18 (e.g. (11, 11), (15, 11)) and 3 on map 20 ((26, 9), (27, 9), (29, 9)), always
+in the bottom right cells. **Built** (`P4DungeonView.Calim`): on a copy of the nine-by-nine cells the table is applied when
+a grate in row 0 is passed, before the later walks read them (`Phantasie4ViewTests`).
+
+**Windows read a second time from the decompile.** Geometry and order agree with section 6.9 for `_mage`, `_gatebank`, Share
+out's equipment table (`_init_eq`, `_disp_eq`), `_deposit`, `_withdraw` and `_inn` as called by `_oinn`. Order points:
+- `_mage` opens on member 1 without a pick, then asks for the next member after each window; after a lesson it goes straight back
+  to the offer and the spell list (no wait). **Built:** no wait there either.
+- `_gatebank` / `_deposit`: all shares are asked first, member by member; the amounts are written after the last one.
+- `_oinn`: two lines, SPACE, `_inn` (its own SPACE), then `_dayout(1000)`.
+**Remaster:** the pack's `gatebank`, `mage`, `bank` (accounts, deposit), `inn` and `equipment` entries (`x68000-panels.json`)
+hold the same positions as this reading. All of them, Identify's window and `_sklup`'s header were seen on XEiJ (s231).

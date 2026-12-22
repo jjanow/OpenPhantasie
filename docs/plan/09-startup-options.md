@@ -197,7 +197,8 @@ request) never reads as "Custom".
   (`>> 4`). `p2.wizard-resurrection` (D2-015): `manual` (wizards learn #44 at level 13) or `st` (never). The first three
   are `manual` in Original (manual) and Remaster and `st` in Original (Atari ST). `p2.autosave` (D2-016): `toggle` (the
   ST's Town options item; every preset) or `always` (the Apple text; a player choice in no preset).
-- **Phantasie II, I's decisions again (user: manual, as I):** `p2.gold-cap` (D2-019; `manual` 65,000 or `st`
+- **Phantasie II, I's decisions again (user: manual, as I):** `p2.monster-spell-target` (D-033, s231; `manual` any living member or `st` the ST's
+  list and word), `p2.gold-cap` (D2-019; `manual` 65,000 or `st`
   65,535), `p2.guild-size` (D2-020; `manual` 21 or `st` 22 from `guild_by_platform` under `rules.json`
   `original_platform`), `p2.lifespans` (D2-021; `manual` bands or `st` factors), `p2.dispell-undead` (D2-022; `manual` =
   II's `monster-traits.json`, I's list plus PLUTO'S UNDEAD SNAKE, or `st` = XP divisible by 7) and `p2.fear` (D2-023;
@@ -320,8 +321,7 @@ the map fallback and auto-map colours, the confusable Amiga map-art and combat-p
 
 ## 7. Not in this step
 
-- Drawing the DOS CGA pack fully (per-cell overworld and dungeon, town crop) is still T5 work; the graphics row offers every
-  pack whose files are present, and a CGA picture the pack lacks shows nothing.
+- The graphics row offers every pack whose files are present, and a CGA picture the pack lacks shows nothing.
 - The Characters / Hall entry on the main menu (section 1). (Party transfer and the IV transfer and lineage options are
   built: `09-trilogy.md` T5.)
 - Gamepad navigation of the new screens follows the existing `InputMap` actions (Confirm / Cancel / directions).

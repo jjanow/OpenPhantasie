@@ -396,11 +396,13 @@ public sealed partial class P4Dungeon
 
     private void GiveGold(int w)
     {
-        var gold = Party.Gold + w;
+        // A wrapped purse (P4Town.Wrapped) is added on 32 bits, as _setgp 0x18B28 does, the second add included.
+        var wrapped = P4Town.Wrapped(_options, Party.Gold);
+        var gold = wrapped ? (uint)(Party.Gold + w) : Party.Gold + w;
         // The bug lives only under the code's cap: the manual's 65,000 clamps it away, and the Guild treasury (which lifts
         // the cap) must not make it reachable under the manual.
         if (gold > 990000 && (!_options.TreasuryOn || _options.P4GoldUncapped()))
-            gold += 990000;
+            gold = wrapped ? (uint)(gold + 990000) : gold + 990000;
         var before = Party.Gold;
         Party.Gold = P4Town.Cap(_options, _tables.Towns, gold, P4Town.GoldPath.Loot);
         Party.GoldSinceTown += Math.Max(0, Party.Gold - before);

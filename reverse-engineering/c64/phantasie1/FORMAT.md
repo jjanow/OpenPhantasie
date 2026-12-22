@@ -188,7 +188,7 @@ bytes `PELOR⌫⌫NOR` with two `0x08`, printed as PELNOR `[~]`).
 ### 3.5 Characters: `CHAR2` and the 170-byte record
 
 25 records × 170 B at `SA − 4250` (`SA = 39460`; `TOWNR` loads / saves `CHAR2` with length 4,250 `[C]`). Records
-0–20 the roster `[~]`, **21–23 the elementals** FIRE / WATER / EARTH (DOS: roster 22, elementals after it), 24 and
+0–20 the roster `[C]` (s231, `TOWNR` v1.4: New `0x1a76` tries records from −25 up for one with creation number 0, else NO ROOM; Add `0x2839` takes a pick above 21 as an elemental: 21 slots, 21 characters), **21–23 the elementals** FIRE / WATER / EARTH (DOS: roster 22, elementals after it), 24 and
 unused records hold leftover memory. `P(n)` = byte n of the record (byte 0 unused `[?]`). Fields named by the
 programs' own PRINT text (`TOWNR` sheet, Inn, Guild list) are `[C]`:
 

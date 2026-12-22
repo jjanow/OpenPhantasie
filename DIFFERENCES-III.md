@@ -68,6 +68,7 @@ they differ.
 | D3-077 | Apple-only III import: lines the Apple prints in its own words (Mystic, Greetings, SHARES FOR, the ending speech, combat / dungeon lines) shown as the remaster's fallback wording, or as the Apple's text like II's Apple import (D2-050) | DECIDED (user s215): the Apple's own text, like II; the fallbacks stay for lines the Apple lacks and for a [cr] v1.0 copy · built s216 (128 ids) |
 | D3-078 | C64 III's starter party, v1.0: its six's age clocks (6635 .. 8165, 255 .. 314 years on the C64's own sheet) do not fit the C64's creation formula (v1.2's do); under the manual's lifespans (D3-041) CHUMLEY, TRACKER, FINGERS and BONES die of old age at the first town entry with the party | DECIDED (user s218): v1.0's six get Guild New's start age; v1.2's stored ages kept · built |
 | D3-079 | C64-only III import, defaults applied without a decision (s218): the Apple's tables outrank the C64's; a played copy's town stock imported as played; the C64's dungeon descriptions matched to the dungeons by meaning; overworld place / inn / terrain names DOS's (mixed case) beside the C64's upper-case town, item and spell names | DECIDED (user s218): as built |
+| D3-080 | Options › Distribute loses a carried Wand of Nikademus (DOS and Amiga; the manual is silent); a wand brought over by a transfer | PENDING (user): keep the transferred-wand exception? · built: the wand is lost, a transferred one stays |
 
 ---
 
@@ -134,6 +135,8 @@ they differ.
   **Live s82:** with no `GUILD.DAT` but a `FINAL2.PIC` on the disk (the II test, ovl1 `0x128`), the game answered "Not a
   Phantasie I data disk!" and transferred nothing. The II branch picks mode 2 only after `guild.dat` failed to open
   and then opens `Guild.dat` again (ovl1 `0x0`), so on DOS it cannot succeed (`screens-s82/s82_d3004_final2pic_no_guild_not_p1_disk.png`).
+  **Amiga, read in full:** the same converter also takes a disk with `final2.pic` and reads its `Guild.dat` as II's 25 × 318 B, so its
+  II path works although every text says Phantasie I (`0x20404`, `FORMAT.md` section 6) `[C]` static.
   Related: III stores the Phantasie II score at `+0x18` (Filmon and the archive altar test it ≥ 200), so a II → III
   transfer would need to write it (`FORMAT.md` section 5).
 - **Decision:** (user s79) manual: I or II characters can enter III (as Apple III).
@@ -271,8 +274,9 @@ they differ.
   (I level 2, race patched to UNDEAD) → III Undead **level 20**, XP 200. All of them got social class 3 (Noble) and
   the class kit (4, 22, 41/44, 64). The Guild roster lists 1 / 20 (`screens-s81/s81_roster_after_transfer_levels.png`).
 - **Decision (user s81):** literal level 0: D3-007 stands (every transferred character starts at level 0, Undead too). III has no level-0 row; the missing table values are a manual-silent detail filled in when built. DOS's level 1 (Undead 20) as a rules option.
-- **Remaster:** level 0 reads level 1's training cells (`P3Training.TableLevel`: XP needed and price as for level
-  1; DOS's level-0 cells are neighbouring data, G = 25,362,764); HP dice, skills and the magic ceiling are creation's
+- **Remaster:** level 0 trains by the Japanese III's own level-0 rule (found s231, `training.md` section 2.1: the same curves at 0
+  and 3,333 XP credited, so the first training lacks no XP and costs the 5-gold minimum; DOS's level-0 cells are
+  neighbouring data, G = 25,362,764); HP dice, skills and the magic ceiling are creation's
   level-1 values; Divine Aid and spells learnable at level 1 wait for level 1.
 - **Side effects:** XP after transfer is 100 × old level either way.
 
@@ -596,9 +600,11 @@ they differ.
   whatever the option and on a Guild Add in a plane town; "the party has visited" = any member (the elemental not
   counted) has it. Per character, not per save: with several parties (D-069) a party that never reached the planes gets
   no shortcut past the quest route, and the flag follows characters through Guild Drop / Add.
+  The remaster writes no DOS III save (`DosSaveSet` is I's format), so no export loses the flag today. The DOS record has
+  room should one be built: word `+0x88` is never read or written by DOS (`FORMAT.md` character record).
 - **Side effects:** none with the option off. Under `visited` only a plane town some member has already reached by the
-  quest route is offered; a newcomer who joins such a party can be taken there without walking the route `[~]`
-  (`planes.md`).
+  quest route is offered; a newcomer who joins such a party can be taken there without walking the route
+  (`planes.md`). No original offers a plane town at all, so there is no rule of theirs for it; `off` is DOS's.
 - **Spec:** `reverse-engineering/dos/phantasie3/logic-specs/town.md` section 8.
 
 ## D3-036 — Parry
@@ -709,12 +715,11 @@ they differ.
   elemental be removed from the game.
 - **Remaster:** (s172, user: fold `p3.purge` into `elemental-purge`) the every-game option `elemental-purge`
   (`GuildHall.TryPurge`, `ElementalGuildRules.PurgeRule`) stays `game` in every preset, and III's `game` follows the
-  preset: the Original (manual), Remaster and Custom presets purge as III's Drop (`phantasie3/rules.json`
+  preset: the Original (manual) and Remaster presets purge as III's Drop (`phantasie3/rules.json`
   `elementals.purge` = `as-drop`), the Original (DOS) preset refuses ("[original text]",
-  `purge_original` = `refused`). `phantasie-i` / `as-drop` / `refused` pick a rule outright. Side effect of reading the
-  preset: a DOS-preset save whose rules are changed in any other option becomes Custom, and Custom reads the manual's
-  side, so its III Purge turns from refused to as-Drop while the option still says GAME'S OWN RULE (pick `refused` to keep
-  DOS's). The elemental records are Guild templates outside the roster; III's Purge list shows them after the characters
+  `purge_original` = `refused`). `phantasie-i` / `as-drop` / `refused` pick a rule outright. A Custom set keeps the
+  side of the preset it was changed from (`GameOptions.BasePreset`, saved as `BasePreset`): a DOS-preset save with another
+  option changed still refuses. A Custom set with no recorded preset (an older save) reads the manual's side. The elemental records are Guild templates outside the roster; III's Purge list shows them after the characters
   (as DOS's roster holds them in slots 0-2), and picking one is refused with DOS's string 406, "You cannot purge an
   Elemental." (`core.guild.cannot_purge_elemental` in III's table; Amiga `0xb524`, window 7). Purging only unloads the
   party copy, and the elemental can be loaded again. III's Drop list holds the loaded elemental after the
@@ -903,7 +908,7 @@ they differ.
   never empties a slot and gives ties to the later item; `0x5a9` drops only the last wand, for good (no quest bit); the
   shares are asked of every character, a dead one 0–3 (pre-filled 0), any other 1–3 (pre-filled with `+0x54`); the
   remainder of pool ÷ total shares goes out point by point to random characters, so nothing is lost. Options ›
-  Distribute empties the found list first and destroys a carried wand (not built `[~]`). The manual is silent on all of
+  Distribute empties the found list first and destroys a carried wand. The manual is silent on all of
   these details.
 - **Decision (user s142):** obey the manual.
 - **Remaster:** every ordinary town entry (`GameSession.EnterTown`,
@@ -915,10 +920,9 @@ they differ.
   asks "Shares for NAME :" for every character (`GameSession.TownEntryShareTakers`, no elemental; dead 0–3 lit on 0,
   others 1–3 lit on the stored `Phantasie3CharacterData.ExperienceShares`, the `+0x54` word, saved) and splits the pool
   DOS's way (`P3TownEntryPayout.ShareOut`: the remainder drawn point by point, nothing lost). A defeat had already
-  emptied the sack (Amiga `0x793c`). I / II keep Distribute only. Left `[~]`: found gold joins the purse on entry (the remaster's
-  rule; DOS's payout covers only the pool and the items); the town's Distribute still shares any pool (DOS's never does;
-  the pool is 0 in town after entry) and neither empties the found list nor destroys a carried wand as DOS's does; the
-  hand-out screen's "who can use" column still uses I's usability rule, not III's (`ItemDistribution`).
+  emptied the sack (Amiga `0x793c`). Options › Distribute (`ICampaign.DistributeLoss`) loses a carried
+  wand, D3-080. I / II keep Distribute only. Found gold joins the purse on entry (DOS pays a fight's gold straight into the purse,
+  root `0xed36`; the remaster's field spending counts both, so the sums are the same); the town's Distribute never shares a pool.
 - **Side effects:** Distribute in town has nothing left to share unless something is found in town; window 22 shows
   no stale pool after a town visit. Leaving town before the hand-out or the shares (not possible from the
   menus) drops them: the items and the pool stay in the sack for the next town.
@@ -1142,3 +1146,13 @@ they differ.
      body-area states, the Random race). The C64's monster name `Drip Slimes` (already plural) shows as
      "DRIP SLIMES(S)" in a fight's count line.
 
+## D3-080 — Options › Distribute loses a carried wand
+
+- **Manual:** silent on both losses below (III PDF 6). The transfer keeps a wand (D3-001).
+- **Code:** the pooling (DOS ovl2 `0x302..0x45a`, Amiga `0xbc7c`(2)) empties the found list first, then pools every carried
+  item except id 180, the Wand of Nikademus, which is gone `[C]` static (`logic-specs/town.md` section 4). In play the found
+  list is already empty in a town: the entry hand-out gives everything out or sells it.
+- **Decision:** PENDING (user, s231): should a wand that came over by a transfer stay an exception?
+- **Remaster:** a carried wand is lost, except as many as transferred characters brought (`TransferredWand`). What the
+  player stored through the remaster's SACK row (the originals have none) is pooled with the rest, never destroyed.
+- **Side effects:** a second wand found in III is lost at the next Distribute, as in the originals.

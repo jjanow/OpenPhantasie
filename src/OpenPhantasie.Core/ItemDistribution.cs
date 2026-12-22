@@ -12,6 +12,13 @@ public readonly record struct DistributeTarget(int Value)
 }
 
 /// <summary>
+/// Phantasie III's Options › Distribute (DOS ovl2 <c>0x302…0x45a</c>, Amiga <c>0xbfe4…0xc1b8</c>; <c>town.md</c>
+/// section 4): a carried <paramref name="Item"/> (the Wand of Nikademus) is not pooled but lost (D3-080). <paramref name="Keep"/>: how many of that item are pooled all the same, the wands a
+/// transfer brought (D3-001).
+/// </summary>
+public sealed record DistributeLoss(int? Item, int Keep);
+
+/// <summary>
 /// The DOS item hand-out screen (OV1 <c>0x2ab3</c> → <c>0x2bed</c>, <c>town-menus.md</c> §Distribute) [C]. Every item the
 /// party carries — worn ones included, DEAD members too — and every found item go into one pool; nothing stays worn. The
 /// pool is sorted by item id, highest first, and each item must go to SELL (V²/8 gold, the Armory's stock +1), the SACK
@@ -50,14 +57,18 @@ public sealed class ItemDistribution
 
     public bool IsDone => _pool.Count == 0;
 
+    /// <summary>The gold SELL pays for <paramref name="itemId"/> (III's hand-out shows it: "Disburse or Sell for", ovl2 <c>0x061f</c>).</summary>
+    public long SalePrice(int itemId) => _salePrice?.Invoke(itemId) ?? ItemRules.SellPrice(_items.Get(itemId)?.ValueFactor ?? 0);
+
     /// <summary>
     /// Pools every carried and found item (OV1 <c>0x2ac9..0x2bdc</c>); null with no party. <paramref name="salePrice"/> is
     /// the game's SELL price by item id (null = Phantasie I's <c>V²/8</c>; III: <see cref="ICampaign.DistributeSalePrice"/>).
+    /// <paramref name="loss"/>: what the pooling destroys (III; not on its town entry, <paramref name="foundOnly"/>).
     /// <paramref name="gear"/>: the game's best-gear pick and point values (<see cref="GameSession.Gear"/>; null = I's).
     /// </summary>
     public static ItemDistribution? Begin(
         Party party, LootSack sack, TownState town, IItemCatalog items, Func<int, long>? salePrice = null,
-        bool foundOnly = false, GearRules? gear = null)
+        bool foundOnly = false, GearRules? gear = null, DistributeLoss? loss = null)
     {
         gear ??= GearRules.PhantasieI;
         ArgumentNullException.ThrowIfNull(party);
@@ -75,8 +86,15 @@ public sealed class ItemDistribution
             ch.WornShield = ch.WornArmor = ch.WornWeapon = ch.WornBow = ch.WornThrown = 0; // nothing stays worn, any slot
             CombatGear.ApplyWornItemPoints(ch, gear.Points);
         }
+        // III's originals also empty the found list here, but it is always empty by then: their hand-out has no SACK row. What
+        // the player stored in the remaster's row is pooled, not lost (D3-080).
         pool.AddRange(sack.ItemIds.Where(id => id != 0));
         sack.ItemIds.Clear();
+        if (!foundOnly && loss is not null)
+        {
+            var kept = 0;
+            pool.RemoveAll(id => id == loss.Item && ++kept > loss.Keep);
+        }
         pool.Sort((a, b) => b.CompareTo(a)); // 0x2b79 bubble sort: larger id first
         return new ItemDistribution(party, sack, town, items, pool, salePrice, gear);
     }
@@ -104,7 +122,7 @@ public sealed class ItemDistribution
         }
         else if (target == DistributeTarget.Sell)
         {
-            var gold = _salePrice?.Invoke(id) ?? ItemRules.SellPrice(_items.Get(id)?.ValueFactor ?? 0);
+            var gold = SalePrice(id);
             _party.AddGold(gold); // D-048: over 65,000 is lost
             if (id < TownState.StockSlotCount)
                 _town.SetStock(id, Math.Min(MaxStock, _town.GetStock(id) + 1));

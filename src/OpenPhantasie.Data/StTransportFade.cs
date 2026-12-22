@@ -37,6 +37,12 @@ public sealed record StTransportFade(IReadOnlyList<string> Palette, double VblHz
     /// <summary>s163: whether the DisplayBeep flash is up <paramref name="seconds"/> after the fade began.</summary>
     public bool IsFlash(double seconds) => FlashVbl > 0 && seconds >= TotalSeconds && seconds < EndSeconds;
 
+    /// <summary>
+    /// The town is drawn again before the fade, with neither the picker nor a message (II ST <c>0x4082(" ", 6, 15)</c> →
+    /// <c>0x3fba</c>: the picture's buffer over rows 11–199). Off (I Amiga): the last frame fades, picker included.
+    /// </summary>
+    public bool RedrawsTown { get; init; }
+
     /// <summary>Registers faded (16 on the ST).</summary>
     public int Registers => Palette.Count;
 
@@ -69,6 +75,7 @@ public sealed record StTransportFade(IReadOnlyList<string> Palette, double VblHz
         {
             AfterSound = dto.AfterSound,
             OriginalScreensOnly = dto.OriginalScreensOnly,
+            RedrawsTown = dto.RedrawsTown,
             FlashVbl = dto.FlashVbl,
             FlashColour = dto.FlashColour ?? "#FFFFFF",
         };
@@ -85,6 +92,7 @@ public sealed record StTransportFade(IReadOnlyList<string> Palette, double VblHz
         [JsonPropertyName("silences_sound")] public bool SilencesSound { get; set; }
         [JsonPropertyName("after_sound")] public bool AfterSound { get; set; }
         [JsonPropertyName("original_screens_only")] public bool OriginalScreensOnly { get; set; }
+        [JsonPropertyName("redraws_town")] public bool RedrawsTown { get; set; }
         [JsonPropertyName("flash_vbl")] public int FlashVbl { get; set; }
         [JsonPropertyName("flash_colour")] public string? FlashColour { get; set; }
     }

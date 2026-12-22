@@ -4379,6 +4379,28 @@
     ]
    }
   ],
+  "p3combat.cast_upon_question": [
+   {
+    "from": "p3-dos-1988",
+    "parts": [
+     [
+      "MAIN.EXE",
+      98248,
+      26
+     ]
+    ]
+   },
+   {
+    "from": "p3-amiga-1.0",
+    "parts": [
+     [
+      "PhantasieIII",
+      24574,
+      26
+     ]
+    ]
+   }
+  ],
   "p3combat.window_status.0": [
    {
     "from": "p3-dos-1988",
@@ -5437,6 +5459,603 @@
     ]
    }
   ],
+  "p1town.the_inn": [
+   {
+    "from": "p1-dos-1987",
+    "parts": [
+     [
+      "OV1.OVR",
+      24857,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      41114,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-st-1.0",
+    "parts": [
+     [
+      "PHANT.PRG",
+      128644,
+      7
+     ]
+    ]
+   }
+  ],
+  "p1town.who_will_shop": [
+   {
+    "from": "p1-dos-1987",
+    "parts": [
+     [
+      "OV1.OVR",
+      23714,
+      14
+     ]
+    ]
+   },
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      24056,
+      14
+     ]
+    ]
+   },
+   {
+    "from": "p2-st-1.0",
+    "parts": [
+     [
+      "PHANT.PRG",
+      141859,
+      14
+     ]
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     [
+      "TOWNR",
+      2912,
+      14
+     ]
+    ]
+   },
+   {
+    "from": "p2-c64",
+    "parts": [
+     [
+      "TOWN2",
+      3181,
+      14
+     ]
+    ]
+   }
+  ],
+  "p1town.mystic_peers": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      141534,
+      28
+     ]
+    ]
+   }
+  ],
+  "p1town.mystic_ball": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      141563,
+      28
+     ]
+    ]
+   }
+  ],
+  "p1town.mystic_speaks": [
+   {
+    "from": "p1-dos-1987",
+    "parts": [
+     [
+      "OV1.OVR",
+      23502,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      51278,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-st-1.0",
+    "parts": [
+     [
+      "PHANT.PRG",
+      145973,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-apple2",
+    "parts": [
+     [
+      "TOWN2",
+      9402,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-apple2-2.1",
+    "parts": [
+     [
+      "TOWN2",
+      9402,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     [
+      "TOWNR",
+      10009,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p1-apple2",
+    "parts": [
+     [
+      "TOWN",
+      9443,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-c64",
+    "parts": [
+     [
+      "TOWN2",
+      10302,
+      7
+     ]
+    ]
+   }
+  ],
+  "p1town.mystic_your_score": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      141600,
+      13
+     ]
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     [
+      "TOWNR",
+      10024,
+      13
+     ]
+    ]
+   },
+   {
+    "from": "p1-apple2",
+    "parts": [
+     [
+      "TOWN",
+      9460,
+      13
+     ]
+    ]
+   }
+  ],
+  "p1town.mystic_you_are": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      141620,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-st-1.0",
+    "parts": [
+     [
+      "PHANT.PRG",
+      129043,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-apple2",
+    "parts": [
+     [
+      "TOWN2",
+      9910,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-apple2-2.1",
+    "parts": [
+     [
+      "TOWN2",
+      9910,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     [
+      "TOWNR",
+      10117,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p1-apple2",
+    "parts": [
+     [
+      "TOWN",
+      9916,
+      7
+     ]
+    ]
+   },
+   {
+    "from": "p2-c64",
+    "parts": [
+     [
+      "TOWN2",
+      10464,
+      7
+     ]
+    ]
+   }
+  ],
+  "p1town.is_resting": [
+   {
+    "from": "p1-dos-1987",
+    "parts": [
+     "{0,-9} ",
+     [
+      "OV1.OVR",
+      24871,
+      10
+     ],
+     " {1}"
+    ]
+   },
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     "{0,-9} ",
+     [
+      "game",
+      41127,
+      10
+     ],
+     " {1}"
+    ]
+   },
+   {
+    "from": "p2-st-1.0",
+    "parts": [
+     "{0,-9} ",
+     [
+      "PHANT.PRG",
+      128657,
+      10
+     ],
+     " {1}"
+    ]
+   },
+   {
+    "from": "p2-apple2",
+    "parts": [
+     "{0,-9} ",
+     [
+      "OUTDOORS2",
+      16939,
+      10
+     ],
+     " {1}"
+    ]
+   },
+   {
+    "from": "p2-apple2-2.1",
+    "parts": [
+     "{0,-9} ",
+     [
+      "OUTDOORS2",
+      16948,
+      10
+     ],
+     " {1}"
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     "{0,-9} ",
+     [
+      "TOWNR",
+      13515,
+      10
+     ],
+     " {1}"
+    ]
+   },
+   {
+    "from": "p1-apple2",
+    "parts": [
+     "{0,-9} ",
+     [
+      "TOWN",
+      13449,
+      10
+     ],
+     " {1}"
+    ]
+   },
+   {
+    "from": "p2-c64",
+    "parts": [
+     "{0,-9} ",
+     [
+      "TOWN2",
+      14542,
+      10
+     ],
+     " {1}"
+    ]
+   }
+  ],
+  "p1town.resting_in_peace": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     "{0,-9} ",
+     [
+      "game",
+      41164,
+      19
+     ]
+    ]
+   },
+   {
+    "from": "p2-st-1.0",
+    "parts": [
+     "{0,-9} ",
+     [
+      "PHANT.PRG",
+      128695,
+      19
+     ]
+    ]
+   }
+  ],
+  "p1town.exit_inn": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      143216,
+      8
+     ]
+    ]
+   }
+  ],
+  "p1town.each_share_is": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      141991,
+      14
+     ],
+     " "
+    ]
+   }
+  ],
+  "p1town.each_share_gold": [
+   {
+    "from": "p1-dos-1987",
+    "parts": [
+     "{0} ",
+     [
+      "OV1.OVR",
+      24024,
+      4
+     ]
+    ]
+   },
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     "{0} ",
+     [
+      "game",
+      25815,
+      4
+     ]
+    ]
+   },
+   {
+    "from": "p2-st-1.0",
+    "parts": [
+     "{0} ",
+     [
+      "PHANT.PRG",
+      126799,
+      4
+     ]
+    ]
+   },
+   {
+    "from": "p2-apple2",
+    "parts": [
+     "{0} ",
+     [
+      "OUTDOORS2",
+      2836,
+      4
+     ]
+    ]
+   },
+   {
+    "from": "p2-apple2-2.1",
+    "parts": [
+     "{0} ",
+     [
+      "OUTDOORS2",
+      2848,
+      4
+     ]
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     "{0} ",
+     [
+      "TOWNR",
+      1820,
+      4
+     ]
+    ]
+   },
+   {
+    "from": "p1-apple2",
+    "parts": [
+     "{0} ",
+     [
+      "TOWN",
+      1317,
+      4
+     ]
+    ]
+   },
+   {
+    "from": "p2-c64",
+    "parts": [
+     "{0} ",
+     [
+      "TOWN2",
+      1964,
+      4
+     ]
+    ]
+   }
+  ],
+  "p1town.distribute": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      143205,
+      10
+     ]
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     [
+      "TOWNR",
+      13674,
+      10
+     ]
+    ]
+   }
+  ],
+  "p1town.hand_out_heading": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      143235,
+      28
+     ]
+    ]
+   }
+  ],
+  "p1town.sell_item": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      143225,
+      9
+     ]
+    ]
+   },
+   {
+    "from": "p1-c64",
+    "parts": [
+     [
+      "TOWNR",
+      13398,
+      9
+     ]
+    ]
+   },
+   {
+    "from": "p1-apple2",
+    "parts": [
+     [
+      "TOWN",
+      10446,
+      9
+     ]
+    ]
+   }
+  ],
   "p1field.req.town_enter": [
    {
     "from": "p1-amiga-1.0",
@@ -5665,6 +6284,30 @@
       "game",
       41018,
       15
+     ]
+    ]
+   }
+  ],
+  "p1field.req.ninth_item": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      40864,
+      51
+     ]
+    ]
+   }
+  ],
+  "p1field.req.nine_items": [
+   {
+    "from": "p1-amiga-1.0",
+    "parts": [
+     [
+      "game",
+      141037,
+      24
      ]
     ]
    }

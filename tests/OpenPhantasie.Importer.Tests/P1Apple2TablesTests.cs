@@ -334,7 +334,7 @@ public class P1Apple2TablesTests
             {
                 "dungeons.json", "elementals.json", "item-descriptions.json", "messages.json", "monsters.json", "names.json",
                 "overworld.json", "scrolls.json", "towns.json", "graphics/fonts/amiga-topaz-8.json",
-                "graphics/fonts/amiga-z6font-6.json",
+                "graphics/fonts/amiga-z6font-6.json", "graphics/fonts/dos-font-8x8.json",
             };
             foreach (var file in Directory.EnumerateFiles(Repo.GameData, "*", SearchOption.AllDirectories))
             {

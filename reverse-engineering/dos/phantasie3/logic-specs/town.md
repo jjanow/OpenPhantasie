@@ -79,7 +79,7 @@ drop(i):                                         # ovl2 0x3d09…0x3d8e
   "adventurer 7" (PDF 6 / pr.7) and the tip "while in town adventurers may trade items without having to redistribute
   them" (PDF 14 / pr.23) — **D3-027**.
 - **Distribute** (Options ▸ Distribute, "[original text]", then ovl2 `0x0000` "[original text]"
-  and the disburse / sell screen ovl2 `0x061f` "Disburse or Sell for" / "Player: Class: SH AR BW WP") is the only way
+  and the disburse / sell screen ovl2 `0x061f` "[original text]" / "Player: Class: SH AR BW WP") is the only way
   to move an item from one character to another or to sell it in DOS. It needs an assembled party and the party not
   dead. Item usability uses the attribute sums of `../FORMAT.md` section 4.1.
 - **Sale price** (ovl2 `0x9a1…0xa1b`) `[C]`: `price = ⌊⌊value[id] · price_index[town] / 100⌋ · 75 / 100⌋`, at least 1
@@ -90,8 +90,25 @@ drop(i):                                         # ovl2 0x3d09…0x3d8e
   run). The sold item goes into this town's stock (section 7).
 - **Trade sale price** (D3-027; the remaster's `p3.trade` sell path): DOS has no Trade, so Distribute's price above is
   the DOS figure. Amiga: its Distribute sell (`PhantasieIII` flat `0xca1a…0xca74`) is the same formula (value ·
-  index / 100 · 75 / 100, minimum 1) `[~]`; its Trade routine (`0xf3dc…0xf684`, "[original text]") moves the item to
-  the chosen member and has no price maths; a sale path through it was not found `[?]`.
+  index / 100 · 75 / 100, minimum 1) `[~]`; its Trade routine (below) has no sale path and no price
+  maths `[C]`.
+- **The Amiga Trade routine `[C]` static** (`0xf2c0…0xf684`, called per giver by the G key, `0xb996…0xba14`; refused when
+  the party is empty, the defeat flag is set or the giver's item count is 0). In order:
+  1. the giver's carried list is sorted, larger id first (`0xd08c`), and listed; cursor keys / click / Return pick the
+     item, Esc or Cancel leaves;
+  2. "[original text]" (picker `0x127ce(0x41)`: the characters, never the elemental, **the giver included**);
+  3. the receiver's count (`+0x26`) ≥ 9 → "[original text]" and nothing moves (also when the giver
+     with 9 items picks himself);
+  4. the giver's list closes up over the item, the last slot is cleared, count − 1; the item goes to the end of the
+     receiver's list, count + 1;
+  5. **ready-best `0xce7c` runs for the giver, then for the receiver** (`0xf66e`, `0xf67a`).
+  **No worn slot is ever cleared.** `0xce7c` is DOS's `0x37f1`: it only replaces a worn id by a carried usable item
+  with at least as many points, returns at once with 0 items carried, and never empties a slot. So a member who trades away the
+  item he wears **keeps its id in the worn slot**, with its points, until a usable carried item of at least the same points
+  replaces it, or Distribute (which clears the slots) runs. That is the program's oversight, but it is what it does. Giving
+  to oneself moves the item to the end of the list. The routine ends after one item; the menu then asks for a giver again.
+  **Built:** `P3Town.Give` under `p3.trade` = `give-only` (the Amiga's Trade). Under `manual` (give and sell) the giver
+  still stops wearing an item he no longer has, and can't pick himself; the manual is silent on both.
 
 ## 4. Saving `[C]`
 
@@ -118,6 +135,37 @@ drop(i):                                         # ovl2 0x3d09…0x3d8e
   ruling: under every III layout): `P3ConfirmQuestion` / `Game1.P3Confirm.cs`, window 1 under the Amiga look, this menu
   otherwise; the remaster's game menu / F5 / F9 Save and Load ask too while the party is in a town or the Guild (DOS III's
   only Load / Save are the town's), not outside a town; leaving town with Auto save never asks.
+- **Sound before the questions `[C]` static.** DOS's question routine root `0x1820` calls the sound routine `0x33b5` with
+  **36** (`0x1858`), after the box is drawn and before the menu reads a key (the Amiga's `0xaae2` plays 36 before
+  drawing). But DOS's sound routine has **no effect for 36**: it acts only on 3, 6, 9 (`0x3480`), 12 and 42 (`0x355a`), 15
+  (`0x34c6`), 18 (`0x34fc`), 21 (`0x34a3`), 39 (`0x35f1`), 48 (`0x351f`) and 100–102 (`0x3588`, `0x363a`, `0x365d`); every
+  other number returns silently, and all are silent with sound off (`FAR:0x489e` = 0). So the DOS PC speaker is silent at the questions, though
+  the program asks for the same sound the Amiga plays. The remaster plays the game's sound numbers with the Amiga pack's
+  effects, so sound 36 before the DOS-look questions follows the call: no change needed.
+- **Distribute's refusal on the defeat flag `[C]` static: unreachable.** Root `0x83ac…0x83b6` shows S405 when
+  `FAR:0xfc9a` ≠ 0. The flag's non-zero writers are the wiped party (root `0x25df` damage, `0xdb39` fight, ovl3 `0x12b` leaving
+  town with nobody alive), the Astral Plane's return (2, root `0x23fd`) and the endgame (3, ovl4 `0x379`): all outside the town
+  menu. Every town arrival `0xa911` clears it (`0xa971`) before the town menu runs, and Load does not set it (it is not
+  in the save). So in a town it is always 0 and this test, like Use Item's (`0x8ce4`), Cast's (`0x8da9`) and the Guild's (`0xac53`, `0xacd8`),
+  never fires there. The Amiga's `0x2411c` is the same (cleared at `0x796c`). **Nothing to build.**
+- **Options › Distribute, the pooling `[C]` static** (ovl2 `0x0000`(2), `0x302…0x45a`; the Amiga's `0xbc7c`(2),
+  `0xbfe4…0xc1b8`, is the same):
+
+  ```
+  for each character (FAR:0xb614, never the elemental): worn shield, armour, bow, weapon = 0
+  found count = 0; all 60 found slots = 0                 # found items not yet handed out are LOST
+  for each character with count > 0, in party order, slots 0..8:
+      if 0 < id < 180: append id to the found list         # id 180 (the Wand of Nikademus) is NOT pooled: LOST
+  found count = appended; sort it, larger id first
+  every character: nine slots = 0, count = 0
+  the hand-out screen (ovl2 0x061f)
+  ```
+
+  Quest bit 2 ("has the wand") stays. In play the found list is already empty in a town, because the entry payout hands
+  everything out or sells it (the originals have no "back into the sack" row), and DOS characters carry a wand only when two were found
+  (the entry drops one). **Built:** `ItemDistribution.Begin` with `Phantasie3Campaign.DistributeLoss`: 
+  carried ids 180 are left out, except as many as characters a D3-001 transfer brought with a wand (D3-080). What the player
+  stored through the remaster's SACK row is pooled: the originals never have anything there to clear. The manual (III PDF 6) says nothing of either loss.
 
 ## 5. Mystic `[C]` (ovl2 `0x2ca2`)
 
@@ -185,15 +233,17 @@ See `elementals.md`.
 - **The hand-out** (`0x061f`, `[C]` static): the "who can use" column is `0x39b5(STR, DEX, id)` ≥ the table
   requirement for ids < 101 (`0x0788`); each item given to a character is appended to its list and ready-best `0x37f1`
   runs for that character at once (`0x0b25`). The screen never clears a worn slot.
-- **The hand-out's member rows** (`[C]` static): header "Player: Class:  SH AR BW WP Status" (`DS:0x5ade`, drawn at
+- **The hand-out's member rows** (`[C]` static): header "[original text]" (`DS:0x5ade`, drawn at
   x 4, y 11). Each row (`0x0c25`, 36 characters): the party number at column 0, the name at 2, the class (`S103 +
   class`) at 10, the status (`S135 + status`) at 30; then `0x0de6` writes, with 9 items carried (`+0x26` ≥ 9), "has 9
   items." at column 18, else the **table points** (`DS:0x113c`) of the worn **shield** (`+0x68`) at 18, **armour**
   (`+0x6a`) at 21, **bow** (`+0x86`) at 24 and **weapon** (`+0x6c`) at 27. The item rows below are not I's format (a
   `Y` / `N` per member, `*` on the current item, `0x06f5…0x08e3`; not read further `[?]`). Remaster: III's member
   rows show SH AR BW WP (`ICampaign.HandOutWornColumns` = III's `rules.json` slot order, points by
-  `GameSession.ItemPoints`), header `distribute.name_class_sh_ar_bw_wp`; I, II and IV keep WPN ARM SHL (the hook defaults to null). Not built
-  `[~]`: the remaster keeps its item-count column and SELL / SACK rows where DOS shows the status and "has 9 items.".
+  `GameSession.ItemPoints`), header `distribute.name_class_sh_ar_bw_wp`; I, II and IV keep WPN ARM SHL (the hook defaults to null). Built: with the
+  original screens on (`GameSettings.OriginalScreens`, the default) III's hand-out is DOS's screen: status, "has 9
+  items.", "Esc = Sell Item", no SACK row and no item count (`DistributeDialog.OriginalRows`); with the switch off the
+  remaster's rows (SELL, SACK, the count) show.
   **Seen live** (s143, `../screens-s143/s143_entry_item_handout.png`, `…_second.png`): "Player: Class:  SH AR BW WP
   Status", a new Fighter's row "4 2 1 4 Okay", WP 13 after the Sword +4 was given, and the menu's last row "Esc = Sell
   Item" `[C] live`.
@@ -208,7 +258,7 @@ See `elementals.md`.
     status test. The `*` is the Pts column's mark for an item without points, not a cursor;
   - **rows 6…9, the items after it** (`0x07b0…0x099e`): `min(found − idx − 1, 4)` of them, same columns, the name and
     points in colour 2 (the current item is the only yellow row); a shorter list blanks the row below (`0x07de`);
-  - "Disburse or Sell for" (`DS:0x5ac9`) at (12, 20) and the sale price (section 3) at (33, 20), redrawn when it changes;
+  - "[original text]" (`DS:0x5ac9`) at (12, 20) and the sale price (section 3) at (33, 20), redrawn when it changes;
   - the menu (`DS:0x542`: x 2, y 12, 7 rows; item count = characters + 1, set at `0x0c4f`): one row per character
     (`0x0c25`), then "  Esc = Sell Item" (`DS:0x5b76`). The "Sell" label at (4, 18) (`DS:0x5b01`) is drawn before the
     menu clears its rows and is never seen;
@@ -221,8 +271,9 @@ See `elementals.md`.
   and `N` (red) for him `[C] live`.
   Remaster: III's hand-out shows these item rows (`ICampaign.HandOutUsableRows`, `ItemDistribution.UsableLine`):
   header "Distributing: Pts: Usable?" with the member numbers, each item's name, points or `*`, and a `Y` / `N` per
-  member; I and II keep I's line (points, kind letter, member digits). Kept the remaster's: the whole remaining list
-  (DOS shows the current item and the next 4) with `<====` on the current item (DOS: the yellow row) `[~]`.
+  member; I and II keep I's line (points, kind letter, member digits). With the original
+  screens on, the current item (yellow) and the next four (red) show, as DOS; with them off, the whole remaining list with
+  `<====` on the current item.
 - **The describe line for a bow**: DOS III has no item-description screen (I's U)SE line is the remaster's, D-061),
   so the label is the remaster's own wording: items of kind `bow` (`items.json`, III 41–60, the manual's "Bows" table, III PDF 11)
   print `core.item.bow_damage_x` "BOW: DAMAGE n POINTS" where I's id range 41–100 prints "WEAPON:" (`ItemRules.Describe`).
@@ -251,7 +302,7 @@ See `elementals.md`.
 ```
 if not in_town (FAR:0xe596 == 0): "[original text]" (pointer DS:0x19d0); no cost
 t = menu("Transport to which town?", DS:0x560: 14 rows) + 1     # string 435
-if t == current town: "The party is already in this town." (string 436); no cost
+if t == current town: "[original text]" (string 436); no cost
 if t < 1 or t > 14: nothing, no cost (Esc)
 else: FAR:0xcc4 = 0, FAR:0x9e6 = −1, current town = t, redraw, "[original text]"; MP −= cost
 ```
@@ -259,6 +310,8 @@ else: FAR:0xcc4 = 0, FAR:0x9e6 = −1, current town = t, redraw, "[original text
 So the destinations are the **14 Scandor towns** (1 Pendragon … 14 Sciattica). It can be cast in any town, the plane
 towns 15–17 included, but cannot take the party to them. The manual: "transport the party interdimensionally from one
 town to another" (PDF 11 / pr.17) — **D3-035** (NOT A CONFLICT, user ruling; the remaster offers 1–14 as DOS).
+
+**Built:** the picker lists all 14, the current town too, and refuses that pick with string 436 at no cost.
 
 **Remaster option** (QoL, not DOS): `p3.transport-planes` = `visited` (off in every preset) also lists each plane town
 15–17 a member of the party has entered (a remaster-only per-character flag), after the 14; the pick runs the normal

@@ -110,7 +110,7 @@ public sealed partial class GameSession
     /// <summary>
     /// Answer the first pending treasure prompt. YES stores it in the found items; a full sack prints "Sack is full!!!" and the
     /// item is lost, as is a NO. Returns true if the item was kept. If an event script stopped at this offer
-    /// (<see cref="PendingDungeonScript"/>), its later ops run before this returns.
+    /// (<see cref="PendingStoppedEvent"/>), its later ops run before this returns.
     /// </summary>
     public bool AnswerTreasure(bool keep)
     {
@@ -121,7 +121,7 @@ public sealed partial class GameSession
         _pendingFinders.RemoveAt(0);
         var kept = keep && StoreTreasure(id);
         // An event script that stopped at this offer (op 6) runs its later ops now (s58: DOS asks mid-script).
-        if (_pendingTreasure.Count == 0 && PendingDungeonScript is not null && Dungeon is not null)
+        if (_pendingTreasure.Count == 0 && PendingStoppedEvent is not null && Dungeon is not null)
             Campaign.ResumeDungeonScript(this);
         return kept;
     }
@@ -251,7 +251,7 @@ public sealed partial class GameSession
             var defaults = Campaign.DefaultFeatureModules;
             _featureModules = value.Modules.SequenceEqual(defaults.Modules.Select(m => m.Descriptor.Id))
                 ? defaults
-                : value.CreateModules();
+                : value.CreateModules(_creation.Injury);
             if (Party is not null) // the constructor builds the party before it sets the options
                 Party.Modules = _featureModules;
             Campaign.ApplyRules(this, value); // T4: a game's own limits (III: found items, roster)
@@ -657,6 +657,16 @@ public sealed partial class GameSession
         Game != GameId.P4 && Options.Modules.Contains(FeatureModuleRegistry.Lineage.Id, StringComparer.Ordinal);
 
     /// <summary>
+    /// T5 lineage, two new ancestors: IV's Random Creature (<c>_mkcha(0x23)</c> → <c>_rrace</c>, <c>ancestry.md</c> section 14):
+    /// one rand(100) picks the rare or the usual list; the player chooses a race from it.
+    /// </summary>
+    public IReadOnlyList<int> RollAncestorRaces(LineageSetup setup)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        return P4Creation.RandomRaceList(setup.Tables, _rng, forAncestorOne: true, guildHasGiantOrGargoyle: false);
+    }
+
+    /// <summary>
     /// T5 lineage, Guild New's descendant (<c>ancestry.md</c> section 13): the pair is checked (<see cref="LineageRules.Pair"/>;
     /// a refused pair throws), the abilities are inherited by IV's rule (<see cref="LineageRules.Inherit"/>), then the
     /// game's own creation runs with them (<see cref="RollNewMember(Race, CharacterClass, bool)"/>'s other draws, clamped
@@ -909,10 +919,16 @@ public sealed partial class GameSession
         // D-037 (manual p.15; DOS 0x1954 calls the split 0x167d at 0x1992, before aging and the elemental leaving): the
         // fight pool's XP / gold are divided on arrival, Core's equal split. With the treasury on, the sweep above has
         // already banked the gold, so only the XP is split. Nobody living: the pool waits (Distribute would refuse).
+        _townEntryShare = null;
         if (Campaign.SplitsPoolOnTownEntry && (Sack.Experience > 0 || Sack.Gold > 0) && Party.LivingMembers.Any())
+        {
+            var sharers = Party.LivingMembers.Count();
+            _townEntryShare = (Sack.Gold / sharers, Sack.Experience / sharers);
             NoteResult(TownMenus.Distribute(Party, Sack, items: false, dropRemainder: Options.PayoutRemainderDropped));
+        }
         foreach (var line in Aging.ApplyTownEntry(Party, townId, TravelTime, Options.OriginalLifespans,
-                     Campaign.TownEntryAgeUnits(TravelTime), Campaign.AgesTheDead))
+                     Campaign.TownEntryAgeUnits(TravelTime), Campaign.AgesTheDead,
+                     Rules.ElementalRulesOrDefault.StaysLoaded))
             Note(line);
         TravelTime = 0; // [C] OV1 0x19d0
         // [C] (s41) 0x1954 ends with 0x8e1(town): the Armory churn (wipes ids 0..119, re-adds from the restock list).
@@ -926,7 +942,8 @@ public sealed partial class GameSession
         // TakeTownItemHandOut), then "Shares for <name> :" per character (SessionPrompts, ShareOutExperience). Before
         // the hand-out, with a pool or found items, DOS readies each character's best equipment (ovl2 0x37f1) and drops
         // the last wand from the found list (0x5a9): Campaign.BeforeTownEntryPayout (s144). A defeat already emptied the
-        // sack. Found gold joins the purse here as the s142 build did `[~]` (DOS's payout covers the pool and the items only).
+        // sack. Found gold joins the purse here: III's fights pay straight into the purse (root 0xed36), so its
+        // field spending already counts both (Phantasie3Campaign.PartyGold) and the sums are the same.
         TownItemHandOutPending = false;
         TownXpSharesPending = false;
         if (Campaign.PaysOutOnTownEntry && HasPayableCharacter)
@@ -941,6 +958,19 @@ public sealed partial class GameSession
             TownItemHandOutPending = Sack.ItemCount > 0 && ItemHandOut; // modern-inventory: found items wait in the stash
             TownXpSharesPending = Sack.Experience > 0;
         }
+    }
+
+    private (long Gold, long Experience)? _townEntryShare;
+
+    /// <summary>
+    /// D-037: what each living member's share of the pool was at the town entry just made (I Amiga's report "EACH SHARE IS:",
+    /// h29 <c>+0x76c</c>), once; null when nothing was split.
+    /// </summary>
+    public (long Gold, long Experience)? TakeTownEntryShare()
+    {
+        var share = _townEntryShare;
+        _townEntryShare = null;
+        return share;
     }
 
     /// <summary>
@@ -1028,6 +1058,19 @@ public sealed partial class GameSession
     }
 
     /// <summary>
+    /// Why <paramref name="caster"/> can cast nothing outside a fight, or null: Out or a useless right arm
+    /// (<see cref="P3BodyInjuryModule.BarsFieldCast"/>), in III Dead too. III asks right after the member is picked, before
+    /// "knows no spells" (root <c>0x8de1</c>, S417).
+    /// </summary>
+    public string? FieldCastRefusal(Character caster)
+    {
+        ArgumentNullException.ThrowIfNull(caster);
+        if (Game == GameId.P3 && caster.Status == CharacterStatus.Dead || P3BodyInjuryModule.BarsFieldCast(caster))
+            return GameText.S(Game == GameId.P3 ? "core.p3.cannot_train" : "core.magic.caster_unable");
+        return null;
+    }
+
+    /// <summary>
     /// Option → Cast spell outside combat. The place follows the mode (town OV1 <c>0x254e</c>; wilderness / dungeon OV2
     /// <c>0x4790</c>, D-035), and the field context carries what MONSTER EVAL. and VISION read (s41): the party cell's
     /// terrain subcode <c>[0x649c]</c> = tile % 10, the dungeon tier (buffer <c>0x4e7</c>) and the live region for the reveal.
@@ -1035,6 +1078,8 @@ public sealed partial class GameSession
     public MagicResult CastSpell(Character caster, int spellIndex, Character? healTarget = null)
     {
         TransportationPending = false;
+        if (FieldCastRefusal(caster) is { } unable)
+            return MagicResult.Fail(unable);
         CastLocation location;
         FieldCastContext? field = null;
         switch (Mode)
@@ -1148,12 +1193,14 @@ public sealed partial class GameSession
     /// <remarks>D-062 <c>dos</c> (<c>p1.transport-list</c>): every town, the current one included; picking it runs the full
     /// town entry, as DOS's <c>0x1954(pick)</c>.</remarks>
     /// <remarks>D2-030 <c>st</c> (<c>p2.transport-list</c>): the current town's same-plane list (<see cref="TownState.TransportDestinations"/>).</remarks>
+    /// <remarks>III lists its fourteen Scandor towns, the current one too, and refuses that pick (root <c>0x8e50</c>, string 436).</remarks>
     /// <remarks>D3-035 QoL (<c>p3.transport-planes</c>): III adds the plane towns the party has entered (<see cref="ICampaign.ExtraTransportTowns"/>).</remarks>
     public IReadOnlyList<int> TransportDestinations =>
         Options.SamePlaneTransport && CurrentTown?.TransportDestinations is { } samePlane
             ? samePlane.ToList()
             : Campaign.TransportTowns.Concat(Campaign.ExtraTransportTowns(this))
-                .Where(id => id != CurrentTownId || Options.IsDos(RuleOptionRegistry.TransportList)).ToList();
+                .Where(id => id != CurrentTownId || Options.IsDos(RuleOptionRegistry.TransportList)
+                    || IsPhantasie3 && Campaign.TransportTowns.Contains(id)).ToList();
 
     /// <summary>
     /// TRANSPORTATION destination (<c>endgame.md</c> §2.4, s49 [C]). The DOS picker (COM <c>0x16a2</c>, unpacked image) lists
@@ -1171,7 +1218,7 @@ public sealed partial class GameSession
         TransportationPending = false;
         var undo = _transportUndo;
         _transportUndo = null;
-        if (townId is int t)
+        if (townId is int t && !(IsPhantasie3 && t == CurrentTownId))
         {
             Cue(FieldCues.Transport); // II ST 0x262c: sound 22, then the palette fade (the pack's transport_fade, s140)
             StartTreasuryTrip(); // user s206: a town-to-town hop starts a new trip, as leaving town does (11-guild-treasury.md 8)
@@ -1181,8 +1228,10 @@ public sealed partial class GameSession
         }
         else if (undo is var (caster, mp, cast))
         {
-            caster.MagicCur = mp; // III: Esc costs nothing (town.md section 8)
+            caster.MagicCur = mp; // III: Esc and the party's own town cost nothing (town.md section 8)
             caster.CastSinceRest = cast;
+            if (townId is not null)
+                Note(GameText.S("core.p3.already_in_this_town"));
         }
         return true;
     }
@@ -1240,7 +1289,7 @@ public sealed partial class GameSession
         Action<Character> ready = Options.ModernInventory
             ? m => { if (ReferenceEquals(m, receiver)) WearArrival(m, id); else CombatGear.ApplyWornItemPoints(m, ItemPoints); }
             : ReadyBestEquipment;
-        var result = IsPhantasie3 ? P3Town.Give(giver, slot, receiver, Options, ready) : P3TradeResult.NoTrade;
+        var result = IsPhantasie3 ? P3Town.Give(giver, slot, receiver, Options, ready, Options.ModernInventory) : P3TradeResult.NoTrade;
         NoteTrade(result, () => GameText.F("core.p3.trade_x_to_x", ItemName(id), receiver.Name));
         return result;
     }
@@ -1292,6 +1341,11 @@ public sealed partial class GameSession
         EnsureMode(GameMode.Town);
         return NoteResult(Campaign.UseItem(this, user, itemId, option));
     }
+
+    /// <summary>A carried potion on <paramref name="target"/>: I's and II's (<see cref="Magic.UsePotion"/>) or III's rules (<see cref="P3Spells.UsePotion"/>).</summary>
+    public MagicResult UsePotion(Character owner, Character target, int slot) => IsPhantasie3
+        ? P3Spells.UsePotion(owner, target, slot, Options)
+        : Magic.UsePotion(owner, target, slot, Options);
 
     /// <summary>Town U)SE ITEM on a non-potion, non-scroll item: <see cref="ItemRules.Describe"/> (D-061).</summary>
     public IReadOnlyList<string> DescribeItem(int itemId) =>
@@ -1347,7 +1401,7 @@ public sealed partial class GameSession
             return null; // QoL modern-inventory: no pooling (it would strip every worn item)
         var town = RequireTownState();
         ItemDistribution = OpenPhantasie.Core.ItemDistribution.Begin(Party, Sack, town, _items,
-            Campaign.DistributeSalePrice(town, _items), foundOnly, Gear);
+            Campaign.DistributeSalePrice(town, _items), foundOnly, Gear, Campaign.DistributeLoss(this));
         return ItemDistribution;
     }
 
@@ -1743,7 +1797,7 @@ public sealed partial class GameSession
         Overworld.TileClassFightDone = false; // [C] OV2 0x9b: state 3 → 2 (dungeon → wilderness) clears [0x6496]
         DungeonTrapPrompt = null;
         DungeonLockPrompt = null;
-        PendingDungeonScript = null;
+        PendingStoppedEvent = null;
         DungeonPage = null;
         Mode = GameMode.Overworld; // no text: DOS goes straight to the overworld on either SAVE MAP answer (s58)
     }
@@ -1889,7 +1943,7 @@ public sealed partial class GameSession
         var id = monsterId ?? _wildernessMonsterIds[_rng.Next(0, _wildernessMonsterIds.Count)];
         // [C] OV2 0x352f: the build sets party slot 7's status to OK every encounter (HP untouched).
         if (Party.Elemental is { } elemental)
-            elemental.Status = CharacterStatus.Ok;
+            P3BodyInjuryModule.SetAwake(elemental);
         var own = Campaign.BuildEncounter(this, id, surprise ?? SurpriseFlags.Normal); // T4: III's two-group builder
         var enc = own ?? EncounterBuilder.Build(Party, id, _monsterRecord, _rng, blackKnightSpot, surprise ?? SurpriseFlags.Normal,
             Rules.EncounterRulesOrDefault);
@@ -2252,7 +2306,7 @@ public sealed partial class GameSession
         {
             result = new CombatResult { EncounterOver = true, PartyWiped = true, Log = result.Log };
         }
-        if (result.PartyWiped)
+        if (result.PartyWiped && !Rules.ElementalRulesOrDefault.StaysLoaded) // II: ST 0x12680 leaves record 6 alone
             Party.Elemental = null;
         return result;
     }
@@ -2314,6 +2368,7 @@ public sealed partial class GameSession
                     Defense = m.Defense,
                     AttackPower = m.AttackPower,
                     StatusFlags = m.StatusFlags,
+                    Body = m.Body?.ToStates(),
                 })).ToList(),
             };
             Campaign.OnCombatCaptured(this, Combat, combatSnap); // III: its fight state (P3Fight)
@@ -2384,7 +2439,7 @@ public sealed partial class GameSession
                     EventMessageId = DungeonEventPrompt?.MessageId,
                     EventLines = DungeonEventPrompt?.Message.Lines.ToArray(),
                     EventOptions = DungeonEventPrompt?.Message.Options.ToArray(),
-                    ScriptResume = PendingDungeonScript,
+                    StoppedEvent = PendingStoppedEvent,
                     PageLines = DungeonPage?.Lines.ToArray(),
                     PageWaits = DungeonPage?.WaitsForKey ?? false,
                 },
@@ -2452,7 +2507,7 @@ public sealed partial class GameSession
         DungeonEventPrompt = null;
         DungeonTrapPrompt = null;
         DungeonLockPrompt = null;
-        PendingDungeonScript = null;
+        PendingStoppedEvent = null;
         DungeonPage = null;
         PartyDefeatPending = false;
         PendingRewardScene = null; // shown only right after the fight (not saved; the reward itself is in the save)
@@ -2530,7 +2585,7 @@ public sealed partial class GameSession
                 else if (Dungeon.Level.Messages.TryGetValue(messageId, out var msg))
                     DungeonEventPrompt = new PendingDungeonEvent((byte)feature, messageId, msg);
             }
-            PendingDungeonScript = d.ScriptResume;
+            PendingStoppedEvent = d.StoppedEvent;
             if (d.PageLines is { } pageLines)
                 DungeonPage = new DungeonTextPage(pageLines, d.PageWaits);
         }
@@ -2587,6 +2642,7 @@ public sealed partial class GameSession
                 mon.Defense = m.Defense;
                 mon.AttackPower = m.AttackPower;
                 mon.StatusFlags = m.StatusFlags;
+                mon.Body = m.Body is { } areas ? P3BodyAreas.FromStates(areas) : null;
                 var group = legacy ? i : m.Group!.Value;
                 if (rank is null || rank.RankIndex != group)
                 {

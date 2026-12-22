@@ -59,9 +59,8 @@ public static class GameReset
 
     /// <summary>
     /// IV's side on a new game's <paramref name="party"/> (empty, in Pendragon): the Hall copied; with Keep, the save's
-    /// roster with each member's record written back to its Guild slot, the purse deposited by IV's own deposit (one share
-    /// each) or into the treasury, the treasury shared into the accounts, every record in Pendragon, then the new game's
-    /// treasury sweep.
+    /// roster with each member's record written back to its Guild slot, the purse shared into the members' accounts to the
+    /// last coin, or with the treasury on into the treasury, which comes over as it is; every record in Pendragon.
     /// </summary>
     public static void ResetPhantasie4(P4CampaignSnapshot save, P4Party party, GameOptions options, P4TownTables towns,
         ResetMode mode)
@@ -74,26 +73,30 @@ public static class GameReset
         if (mode != ResetMode.Keep)
             return;
 
-        var treasury = old.Treasury.Clone();
-        if (old.Gold > 0 && options.TreasuryOn)
-            treasury.Add(old.Gold, TreasuryEntryKind.Trip);
-        else if (old.Gold > 0)
+        // The members, or with no party every roster record (members are copies of roster records). Nothing is dropped.
+        List<P4Member> takers = old.Members.Count > 0 ? old.Members : [.. old.Roster.OfType<P4Member>()];
+        if (options.TreasuryOn)
         {
-            // The members, or with no party every roster record (members are copies of roster records).
-            List<P4Member> takers = old.Members.Count > 0 ? old.Members : [.. old.Roster.OfType<P4Member>()];
-            var accounts = P4Town.Deposit(options, towns, old.Gold, [.. takers.Select(m => m.Account)],
-                [.. takers.Select(_ => 1)]);
-            for (var i = 0; i < accounts.Length; i++)
-                takers[i].Account = accounts[i];
+            party.Treasury = old.Treasury.Clone(); // as it is, balance and ledger; the purse joins it
+            party.Treasury.Add(Math.Max(0, old.Gold), TreasuryEntryKind.Trip);
         }
-
-        if (old.ExperiencePool > 0 && old.Members.Count > 0)
+        else
         {
-            var xp = P4Town.ShareExperience(old.ExperiencePool, [.. old.Members.Select(m => m.Experience)],
-                [.. old.Members.Select(_ => 1)]);
-            for (var i = 0; i < xp.Length; i++)
-                old.Members[i].Experience = xp[i];
+            ExactShares.Give(old.Gold, takers.Count, (i, gold) =>
+            {
+                var m = takers[i];
+                var room = options.P4GoldUncapped() ? long.MaxValue : Math.Max(0, towns.GoldCapManual - m.Account);
+                var fits = Math.Min(gold, room);
+                m.Account += fits;
+                return gold - fits;
+            });
         }
+        ExactShares.Give(old.ExperiencePool * 10, takers.Count, (i, xp) => // the pool is stored in tens (_gatebank)
+        {
+            var fits = Math.Min(xp, Math.Max(0, P4Town.MaxExperience - takers[i].Experience));
+            takers[i].Experience += fits;
+            return xp - fits;
+        });
         // The pack is party storage (Distribute / Trade put items back with P, towns.md), so it comes over.
         Array.Copy(old.Pack, party.Pack, P4Party.PackSlots);
         Array.Copy(old.PackCharges, party.PackCharges, P4Party.PackSlots);
@@ -106,14 +109,6 @@ public static class GameReset
                 continue; // no room: cannot happen (members come from the roster) [~]
             m.GuildSlot = slot;
             roster[slot] = m.Clone();
-        }
-        var count = roster.Count(m => m is not null);
-        if (options.TreasuryOn && count > 0 && treasury.Balance > 0)
-        {
-            var share = treasury.Balance / count;
-            foreach (var m in roster)
-                if (m is not null)
-                    m.Account += share;
         }
         for (var i = 0; i < P4Party.RosterSlots; i++)
         {

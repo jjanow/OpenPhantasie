@@ -84,7 +84,7 @@ public sealed partial class CombatPresenter
                     new CombatPadPick("", [.. (spell + 1).ToString().Select(c => Keys.D0 + (c - '0')), Keys.Enter], spell))],
                 PickOnLeftRight: true, AFirstPick: true), // Up / Down scroll the list (no cursor)
             OrderStep.HealTarget => new CombatPadStep(id,
-                [.. members.Take(9).Select((m, k) => new CombatPadPick(m.Name, [Keys.D1 + k]))], AFirstPick: true),
+                [.. HealTargets(session).Take(9).Select((m, k) => new CombatPadPick(m.Name, [Keys.D1 + k]))], AFirstPick: true),
             _ => new CombatPadStep(id, []), // digits typed by the keyboard: A is Return
         };
     }

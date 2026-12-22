@@ -59,8 +59,10 @@ public sealed partial class P4DungeonScreen
     /// <summary>One frame of real time: the location-map view's cycling; the door's hold, else the animation of the picture now up.</summary>
     public void Tick(double milliseconds)
     {
+        TickRound(milliseconds);
         TickCursor(milliseconds); // s136: the typed prompts' cursor bar
         TickView(milliseconds);
+        _nowSavingLeft = Math.Max(0, _nowSavingLeft - milliseconds);
         TickWelcome(milliseconds); // s151: _tload's "Welcome!" while the street loads
         var set = Assets?.Pack?.PictureAnimations;
         if (!ReferenceEquals(set, _animationSet))
@@ -89,12 +91,26 @@ public sealed partial class P4DungeonScreen
             return;
         }
         _mystic = null;
-        if (SceneName is { } name && set.Scenes.TryGetValue(name, out var scene) && set.PassMillisecondsFor(scene) is double pass)
+        if (SceneName is { } name && !(NoTownAnimation && IsTownAnimation(name)) && set.Scenes.TryGetValue(name, out var scene) && set.PassMillisecondsFor(scene) is double pass)
             _animation.Show(name, scene.First, scene.Last, pass);
         else
             _animation.Hide();
         _animation.Advance(milliseconds);
     }
+
+    /// <summary>
+    /// P4.X's start-up argument <c>NTA</c> (<c>_main</c> <c>0x1B6</c>: <c>_town_anim</c> 0), here the switch <c>--nta</c>: the street,
+    /// the Guild, the inn, the bank and the shipwright stand still and no door opens; the title, the Mystic and the endings
+    /// go on.
+    /// </summary>
+    public static bool NoTownAnimation { get; set; }
+
+    /// <summary><see cref="NoTownAnimation"/>'s switch.</summary>
+    public const string NoTownAnimationSwitch = "--nta";
+
+    /// <summary>The scenes <c>_town_anim</c> stops.</summary>
+    public static bool IsTownAnimation(string scene) =>
+        scene is "p4.guild" or InnScene or "p4.bank" or "p4.shipwright" || scene.StartsWith("p4.street.", StringComparison.Ordinal);
 
     /// <summary>P4.X's building index on the street (<c>_bvs</c>'s pick, the door table's column), or −1.</summary>
     public static int DoorPick(P4Building building) => building switch
@@ -109,7 +125,7 @@ public sealed partial class P4DungeonScreen
     {
         var set = Assets?.Pack?.PictureAnimations;
         var pick = DoorPick(building);
-        if (set is { DoorHoldMilliseconds: double hold } && W.Scene == P4TownScene.Street && W.Site is { } site && pick >= 0
+        if (!NoTownAnimation && set is { DoorHoldMilliseconds: double hold } && W.Scene == P4TownScene.Street && W.Site is { } site && pick >= 0
             && site.Type < set.DoorsByTownType.Count && pick < set.DoorsByTownType[site.Type].Count
             && set.DoorsByTownType[site.Type][pick] is { } door
             && set.Scenes.TryGetValue($"p4.street.{site.Type}", out var street) && Assets!.Get(street.Sheet) is not null)

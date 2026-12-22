@@ -83,6 +83,8 @@ public sealed record P3SoundEffects(string Format, string FilePath, IReadOnlyDic
         public Dictionary<string, List<string?>>? Sounds { get; set; }
         /// <summary>II ST's second player (s136, <see cref="StDosoundEffects"/>): sound → body × count + tail.</summary>
         public Dictionary<string, RepeatDto>? Repeats { get; set; }
+        /// <summary>II ST: Dosound scripts that are not the program's own (hex bytes; the BIOS bell).</summary>
+        public Dictionary<string, string>? Scripts { get; set; }
         /// <summary>IV X68000 (s152, <see cref="X68kAdpcmEffects"/>): the effect lengths, the IOCS rate, moment → effects.</summary>
         public List<int>? Lengths { get; set; }
         public int? Rate { get; set; }

@@ -145,6 +145,7 @@ SHIP_DISPPCG, SHIP_OFFER, SHIP_LINE2, SHIP_LINE3, SHIP_YES, SHIP_NO = 0x4952, 0x
 # over the label's first byte, then `_wkprcen(34, 68, 308, 0x3F6C6 "＊はセーブ済み")`. `_disk` takes one `_mgetc`: New
 # Game -> `_load(0)` (the shipped start), slot k -> `_load(k)` (mode 1: `_save(k)`), the SPACE button -> back.
 DISK_SITE, DISK_TABLE, DISK_TITLE, DISK_CAPTION = 0x1C58, 0x3F5C8, 0x3F6BA, 0x3F6C6
+SAVING_PRINT, SAVING_WHOLE, SAVING_TEXT = 0x1A7A, 0x1AA2, 0x3F6AC
 ACGAMEND_SITE, ACGAMEND_TABLE, ACGAMEND_TITLE = 0xEA0, 0x3F362, 0x3F4C1
 # s152: _sklup (0xC0EE) from _calpow, the level-up's three skill picks. _sklupmenu (0xBF48): `_wopen(32, 160, 136, 312,
 # 248, 0, "")` (flag 0: no fill, no frame; it sits in _trang's titled window 32 = _wopen(32, 160, 32, 312, 352, 1, ...) at
@@ -207,6 +208,10 @@ TITLED = {
 
 def text(img: bytes, a: int) -> str:
     return img[a:img.index(b"\0", a)].decode("cp932")
+
+
+SAVING_NOTE = ('_save(k) (0x1A50) first clears window 34 (_wcls), prints the text centred on x at y (_wprcen(34, 68, 66, ...)) inside '
+               "_whole's sunken box (_whole(34, 4, 64, 128, 16)), then writes its files; it stays up while they are written.")
 
 
 def main() -> None:
@@ -465,7 +470,13 @@ def main() -> None:
                    "icons": disk,
                    "space": {"icon": space_icon, "key": "Space" if space_key == 0x20 else chr(space_key),
                              "label": f"p4x.0x{DISK_TABLE + 32:x}", "text": text(img, DISK_TABLE + 32)},
-                   "caption": {"x": 68, "y": 308, "label": f"p4x.0x{DISK_CAPTION:x}", "text": text(img, DISK_CAPTION)}}
+                   "caption": {"x": 68, "y": 308, "label": f"p4x.0x{DISK_CAPTION:x}", "text": text(img, DISK_CAPTION)},
+                   "_saving": SAVING_NOTE,
+                   "saving": {"x": 68, "y": 66, "label": f"p4x.0x{SAVING_TEXT:x}", "text": text(img, SAVING_TEXT),
+                              "box": {"x": 4, "y": 64, "width": 128, "height": 16}}}
+    assert jsr(SAVING_PRINT, 0x32F2C) and jsr(SAVING_WHOLE, 0x32F6E) \
+        and all(pushed_before(SAVING_PRINT, v, 8) for v in (SAVING_TEXT, 66, 68, 34)) \
+        and all(pushed_before(SAVING_WHOLE, v, 8) for v in (16, 128, 64, 4, 34))
     for site, target, values, span in (
             (SKL_WOPEN, 0x3379E, (248, 312, 136, 160, 32), 14), (SKL_BAR, 0x3302E, (20, 312, -20, 32), 12),
             (SKL_TITLE, 0x3406E, (SKL_TITLE_TEXT, -16, 156, 32), 8), (SKL_HEADER, 0x3403C, (SKL_HEADER_TEXT, 20, 16, 32), 8),

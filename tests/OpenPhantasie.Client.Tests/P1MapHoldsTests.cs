@@ -186,4 +186,41 @@ public partial class P1MapHoldsTests
         Assert.Null(q.Next(mapWaits: false));
         Assert.Equal(0, q.Count);
     }
+
+    [OriginalDataFact]
+    public void AHeldKey_RepeatsAsTheGameDisksPreferences() // devs/system-configuration: 0.8 s, then every 0.1 s
+    {
+        var cues = GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P1)).Find("amiga")!.CueSounds!;
+        Assert.Equal((0.8, 0.1), (cues.KeyRepeatDelaySeconds, cues.KeyRepeatSeconds));
+        var r = new P1KeyRepeat();
+        var down = new HashSet<int> { 40 };
+        (int, int)? At(double t, int? pressed = null, (int, int)? move = null) =>
+            r.Update(t, pressed, move, down.Contains, cues.KeyRepeatDelaySeconds, cues.KeyRepeatSeconds);
+        Assert.Null(At(0, 40, (0, 1)));  // the press itself is the map's own step
+        Assert.Null(At(0.79));
+        Assert.Equal((0, 1), At(0.81));
+        Assert.Null(At(0.85));
+        Assert.Equal((0, 1), At(0.91));
+        Assert.Equal((0, 1), At(2.0));   // a stalled frame is not made up for
+        Assert.Null(At(2.05));
+        down.Add(32);
+        Assert.Null(At(2.2, 32));        // another key takes over: no more steps
+        Assert.Null(At(4.0));
+        Assert.Null(At(5.0, 40, (1, 0)));
+        down.Clear();
+        Assert.Null(At(6.0));            // released
+    }
+
+    [Fact]
+    public void AListThatScrolls_Sounds_OpeningOrSwitchingItDoesNot() // s231: h26 +0x614 / +0x8f6 / +0xdb6 after ^ and @
+    {
+        var scroll = new P1ListScroll();
+        object roster = new(), stock = new();
+        Assert.False(scroll.Scrolled(roster, 3)); // opened at a remembered row
+        Assert.False(scroll.Scrolled(roster, 3)); // the cursor moved inside the rows shown
+        Assert.True(scroll.Scrolled(roster, 4));
+        Assert.False(scroll.Scrolled(stock, 0));
+        Assert.False(scroll.Scrolled(null, 0));
+        Assert.False(scroll.Scrolled(stock, 7));
+    }
 }

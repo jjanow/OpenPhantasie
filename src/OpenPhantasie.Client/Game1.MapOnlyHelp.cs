@@ -15,7 +15,11 @@ public partial class Game1
         var mapHelp = UiText.S("game.map_only_help");
         var (message, help) = MapOnlyBand(BandMessage, messageShows, _help, HelpForMode(s.Mode), mapHelp,
             CurrentGameSettings.StatusLines || PadHelpShown(mapHelp));
-        UiOverlays.DrawMapHud(_spriteBatch, _pixel, message, UiOverlays.TreasuryGoldLine(s), help);
+        if (FullScreenCellMap(s)) // the map has no row to spare: the band only while it says something, away from the party
+            UiOverlays.DrawMapHud(_spriteBatch, _pixel, messageShows || help.Length > 0 ? message : "", UiOverlays.TreasuryGoldLine(s), help,
+                overMap: true, atBottom: s.Overworld.Y < OverworldRegion.Height / 2);
+        else
+            UiOverlays.DrawMapHud(_spriteBatch, _pixel, message, UiOverlays.TreasuryGoldLine(s), help);
     }
 
     /// <summary>

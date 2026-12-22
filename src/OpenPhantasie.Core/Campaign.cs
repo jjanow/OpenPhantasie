@@ -87,7 +87,7 @@ public interface ICampaign
     void AnswerDungeonEvent(GameSession session, int choice);
 
     /// <summary>
-    /// A treasure offer that stopped an event (<see cref="GameSession.PendingDungeonScript"/>) was answered: run the rest
+    /// A treasure offer that stopped an event (<see cref="GameSession.PendingStoppedEvent"/>) was answered: run the rest
     /// of the event.
     /// </summary>
     void ResumeDungeonScript(GameSession session);
@@ -265,6 +265,9 @@ public interface ICampaign
     /// the town's price (<see cref="P3Town.SalePrice"/>).
     /// </summary>
     Func<int, long>? DistributeSalePrice(TownState town, IItemCatalog items) => null;
+
+    /// <summary>What Distribute destroys as it pools the items (III; null = nothing: I and II pool all of them).</summary>
+    DistributeLoss? DistributeLoss(GameSession session) => null;
 
     /// <summary>
     /// An ordinary arrival in <paramref name="town"/> (<see cref="GameSession.EnterTown"/>, after the aging and I's restock;
@@ -487,10 +490,10 @@ public sealed class CampaignAccess
     }
 
     /// <summary>An event stopped at a treasure offer (saved with the session), or null.</summary>
-    public DungeonScriptResume? PendingDungeonScript
+    public StoppedEvent? PendingStoppedEvent
     {
-        get => _session.PendingDungeonScript;
-        set => _session.PendingDungeonScript = value;
+        get => _session.PendingStoppedEvent;
+        set => _session.PendingStoppedEvent = value;
     }
 
     /// <summary>Set when no member is left standing (state 6); the loop then waits for <see cref="GameSession.ResolvePartyDefeat"/>.</summary>

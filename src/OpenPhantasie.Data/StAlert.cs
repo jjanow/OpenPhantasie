@@ -79,6 +79,17 @@ public sealed record StAlertLook(
     int Cell, int Outline, int ButtonBorder, int ButtonGap, (int X, int Y, int W, int H) Area, int FillPen, int InkPen,
     IReadOnlyDictionary<string, string> Palettes)
 {
+    /// <summary>The border of a button that is not the default one (the second of a two-button alert): EmuTOS
+    /// <c>aes/gemobjop.c</c> draws 1 px, 1 more for EXIT and 1 more for DEFAULT.</summary>
+    public int ExitBorder { get; init; } = ButtonBorder;
+
+    /// <summary>The pack's sound for a click outside the box (<c>fm_do</c>: <c>Bconout(2, 7)</c>, the BIOS bell), or null.</summary>
+    public int? Bell { get; init; }
+
+    /// <summary>The border of button <paramref name="index"/>: the first is <c>form_alert</c>'s default (<c>0x164e</c>).</summary>
+    public int BorderOf(int index) => index == 0 ? ButtonBorder : ExitBorder;
+
+
     /// <summary>The box for <paramref name="alert"/>.</summary>
     public StAlertLayout Layout(StAlert alert)
     {
@@ -105,7 +116,11 @@ public sealed record StAlertLook(
         if (dto.Area is not { Count: 4 } area || dto.Cell <= 0 || dto.Palettes is not { Count: > 0 } palettes)
             throw new InvalidDataException($"{manifestPath}: field_sounds.alerts.look: needs cell, area [x, y, w, h], palettes.");
         return new StAlertLook(dto.Cell, dto.Outline, dto.ButtonBorder, dto.ButtonGap, (area[0], area[1], area[2], area[3]),
-            dto.FillPen, dto.InkPen, palettes.ToDictionary(p => p.Key.ToLowerInvariant(), p => p.Value));
+            dto.FillPen, dto.InkPen, palettes.ToDictionary(p => p.Key.ToLowerInvariant(), p => p.Value))
+        {
+            ExitBorder = dto.ExitBorder ?? dto.ButtonBorder,
+            Bell = dto.Bell,
+        };
     }
 
     public sealed class Dto
@@ -114,6 +129,8 @@ public sealed record StAlertLook(
         public int Cell { get; set; }
         public int Outline { get; set; }
         [JsonPropertyName("button_border")] public int ButtonBorder { get; set; }
+        [JsonPropertyName("exit_border")] public int? ExitBorder { get; set; }
+        public int? Bell { get; set; }
         [JsonPropertyName("button_gap")] public int ButtonGap { get; set; }
         public List<int>? Area { get; set; }
         [JsonPropertyName("fill_pen")] public int FillPen { get; set; }

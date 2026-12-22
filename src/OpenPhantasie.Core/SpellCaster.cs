@@ -34,7 +34,8 @@ public static class SpellCaster
             return MagicResult.Fail(GameText.S("core.p3.spell_not_built"));
         }
 
-        var cost = Magic.TrySpendMp(caster, spellIndex, out var reason, SpellSlots.For(encounter.Rules));
+        var cost = Magic.TrySpendMp(caster, spellIndex, out var reason, SpellSlots.For(encounter.Rules),
+            floorsAtZero: encounter.Party.Rules.CombatMagicFloorsAtZero);
         if (cost < 0)
         {
             log.Add(GameText.F("core.magic.x_fails_to_cast_x", caster.Name, reason));
@@ -82,14 +83,15 @@ public static class SpellCaster
             return ApplyAoEDamage(encounter, caster, spellIndex, Magic.FlameboltParams,
                 SpellId.FlameboltI, armorResist: true, cost, rng, log);
 
-        return ApplySpecial(encounter, caster, spellIndex, cost, rng, log);
+        return ApplySpecial(encounter, caster, spellIndex, healTarget, cost, rng, log);
     }
 
     /// <summary>
     /// Non-combat CAST SPELL (categories E / N/*). Combat-only spells are rejected, and so are non-combat spells
     /// cast in the wrong place (<see cref="IsCastableAt"/>) — both before any MP is spent (D-035: manual; DOS lists
     /// every known spell in town and charges for ones that do nothing).
-    /// <paramref name="healTarget"/> is only used by HEALING; RESURRECTION picks its own target.
+    /// <paramref name="healTarget"/> is used by HEALING and III's Resurrection (<see cref="AsksMember"/>); I's and II's
+    /// RESURRECTION picks its own target.
     /// <paramref name="field"/> carries what MONSTER EVAL. and VISION read (OV2 <c>0x4790</c>, s41); without it MONSTER EVAL.
     /// reads terrain / tier 0 and VISION reveals nothing (the MP is still spent).
     /// </summary>
@@ -119,6 +121,12 @@ public static class SpellCaster
 
         if (!dosList && !IsCastableAt(spellIndex, location, rules))
             return MagicResult.Fail(GameText.S("core.magic.cant_cast_here"));
+
+        // III (root 0x8f1f, Amiga 0xf9d0): the cost first, then the member; one who is not Dead: S437 and no magic spent.
+        var askedMember = spellIndex == SpellId.Resurrection && AsksMember(spellIndex, rules);
+        if (askedMember && Magic.CanAfford(caster, spellIndex, SpellSlots.For(rules))
+            && (healTarget ?? caster).Status != CharacterStatus.Dead)
+            return MagicResult.Fail(GameText.S("core.p3.character_not_dead"));
 
         var cost = Magic.TrySpendMp(caster, spellIndex, out var reason, SpellSlots.For(rules));
         if (cost < 0)
@@ -154,6 +162,14 @@ public static class SpellCaster
                 mpSpent: cost, hpRestored: gained);
         }
 
+        if (askedMember)
+        {
+            P3Spells.AfterResurrection(rules, healTarget!, rng); // no roll (root 0x18b6)
+            if (location != CastLocation.Town)
+                party.DosLiving.Resurrected(party.Members);
+            return MagicResult.Ok(GameText.S("core.p3.life_is_restored"), mpSpent: cost);
+        }
+
         if (spellIndex == SpellId.Resurrection)
         {
             // [C] Town OV1 0x2693 rolls rand/327 (0..100); wilderness/dungeon OV2 0x113b rolls rand/328 (0..99).
@@ -163,7 +179,6 @@ public static class SpellCaster
             var raised = TryResurrect(party, caster, roll);
             if (raised is not null)
             {
-                P3Spells.AfterResurrection(rules, raised, rng); // III: HP 1, magic full, body whole, CON −1…2
                 if (location != CastLocation.Town)
                     party.DosLiving.Resurrected(party.Members); // field cast is OV2 0x113b too (0x11d4); OV1 town never
             }
@@ -245,7 +260,25 @@ public static class SpellCaster
     public static int VisionRadius(int mpLeft) => (mpLeft * 100 + 500) / 400;
 
     /// <summary>
-    /// RESURRECTION [C] (OV1 <c>0x2693</c> town, OV2 <c>0x113b</c> combat/wilderness/dungeon): no target
+    /// The spells cast on a member the player picks: HEALING I–IV, and in III Resurrection (string 433, root
+    /// <c>0x9bfd(0x2c)</c>, Amiga <c>0x127ce(0x2c)</c>).
+    /// </summary>
+    public static bool AsksMember(int spellIndex, GameOptions? rules) =>
+        spellIndex is >= SpellId.HealingI and <= SpellId.HealingIv
+        || spellIndex == SpellId.Resurrection && rules?.Game == GameId.P3;
+
+    /// <summary>
+    /// True when <paramref name="member"/> may be picked for <paramref name="spellIndex"/>: III's Resurrection lists the
+    /// characters, dead or alive, never the elemental; Healing takes anyone.
+    /// </summary>
+    public static bool CanPickMember(int spellIndex, Party party, Character member)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        return spellIndex != SpellId.Resurrection || !ReferenceEquals(member, party.Elemental);
+    }
+
+    /// <summary>
+    /// RESURRECTION in I and II (III: <see cref="AsksMember"/>) [C] (OV1 <c>0x2693</c> town, OV2 <c>0x113b</c> combat/wilderness/dungeon): no target
     /// choice. Walks the party in order; each DEAD member with CON &gt; 0 rolls once and the first roll below
     /// <c>50 + 5·(caster level − target level)</c> is raised: status OK, HP = max, CON untouched.
     /// At most one member per cast. Returns the raised member, or null.
@@ -258,7 +291,7 @@ public static class SpellCaster
                 continue;
             if (roll() >= 50 + 5 * (caster.Level - t.Level))
                 continue;
-            t.Status = CharacterStatus.Ok;
+            P3BodyInjuryModule.Raise(t);
             t.HpCur = t.HpMax;
             return t;
         }
@@ -282,7 +315,7 @@ public static class SpellCaster
         {
             if (m.Stats.Con > 0 || m.Stats.Str < 1)
                 continue;
-            m.Status = CharacterStatus.Ok;
+            P3BodyInjuryModule.Raise(m);
             m.Stats = m.Stats with { Con = 3 + rng.Next(0, 9) };
             m.AgeClock = (int)(m.AgeClock / 256 * 0.6) * 256 + m.AgeClock % 256;
             caster.SpellsKnown[SpellId.AppleDivine] = 0;
@@ -330,6 +363,26 @@ public static class SpellCaster
         spellIndex <= SpellId.HealingIv || spellIndex == SpellId.Resurrection || (location == CastLocation.Town
             ? spellIndex == SpellId.Transportation
             : spellIndex == SpellId.MonsterEval || (spellIndex == SpellId.Vision && location == CastLocation.Field));
+
+    /// <summary>
+    /// The members "who will cast" lists out of combat: everyone, or in the field of a game whose fallen cannot cast
+    /// (<see cref="RulesProfile.FallenCannotCast"/>) those with status OK. A town lists everyone in every game.
+    /// </summary>
+    public static IReadOnlyList<Character> OutOfCombatCasters(Party party, CastLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        return party.Rules.FallenCannotCast && location != CastLocation.Town
+            ? party.Members.Where(m => m.Status == CharacterStatus.Ok).ToList()
+            : party.Members;
+    }
+
+    /// <summary>Whether picking <paramref name="caster"/> ends the cast with nothing said (II ST's town, <c>0xe434</c>).</summary>
+    public static bool FallenCasterEndsCast(Party party, Character caster)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        ArgumentNullException.ThrowIfNull(caster);
+        return party.Rules.FallenCannotCast && caster.Status == CharacterStatus.Dead;
+    }
 
     /// <summary>
     /// The spells out-of-combat Cast offers <paramref name="caster"/> here: the castable known spells (D-035 manual), or
@@ -560,7 +613,7 @@ public static class SpellCaster
     }
 
     private static MagicResult ApplySpecial(
-        CombatEncounter encounter, Character caster, int spellIndex,
+        CombatEncounter encounter, Character caster, int spellIndex, int healTarget,
         int cost, IRandomSource rng, List<string> log)
     {
         switch (spellIndex)
@@ -622,15 +675,20 @@ public static class SpellCaster
                 // round's default order is PARRY; Core has no default-order model); 0x11d4 rebuilds the non-DEAD target
                 // list [0x64a2] and 0x11d7 adds 1 to [0x6490] (the rebuild's result is dropped, so the word keeps its
                 // index-or-count meaning: Party.DosLiving, D-033 dos). The survivor count is derived from status (Survivors).
-                var raised = TryResurrect(encounter.Party, caster, () => Roll0To99(rng));
+                // III (root 0xceec): the member kept in the order, no roll and no second status test (a member another
+                // caster raised earlier in the round goes back to HP 1 and loses CON again).
+                var picks = AsksMember(spellIndex, encounter.Rules);
+                var raised = picks ? encounter.Party.Members.ElementAtOrDefault(healTarget) : TryResurrect(encounter.Party, caster, () => Roll0To99(rng));
                 if (raised is not null)
                 {
-                    P3Spells.AfterResurrection(encounter.Rules, raised, rng); // III: HP 1, magic full, body whole, CON −1…2
+                    if (picks)
+                        P3Spells.AfterResurrection(encounter.Rules, raised, rng); // III: HP 1, magic full, body whole, CON −1…2
                     encounter.Party.DosLiving.Resurrected(encounter.Party.Members); // success path only
                     var slot = encounter.Party.Members.IndexOf(raised);
                     if ((uint)slot < (uint)encounter.Prep.Length)
                         encounter.Prep[slot].PackedAction = CombatAction.Cleared;
-                    log.Add(GameText.F("core.magic.x_is_resurrected", raised.Name));
+                    if (!picks) // III prints the cast's own line only (0xceec: header 0xbf9a, 0x18b6, the magic, no text)
+                        log.Add(GameText.F("core.magic.x_is_resurrected", raised.Name));
                 }
                 return MagicResult.Ok(GameText.S("core.spell.resurrection"), mpSpent: cost, log: log);
             }

@@ -464,7 +464,7 @@ code option of D4-051 (section 14).
 | 39 | Teleportation | rand(100) < 3 × level + 20 → the party leaves (as a flight: `_eexitc` 2, previous square outdoors / same square on a location map (section 11), no gold) |
 | 40 | Resurrection | target dead with Con (+32) ≠ 0: if rand(100) ≤ (caster L − target L) × 5 + 50 → placed on a random free square (10 tries), condition 1, HP = max, all wounds healed (`_heal(10)`) |
 | 41 | Fear | if rand(100) ≤ (L − `_emlevel`) × 5 + 50: `_emlevel` −= 6 (min 1). Nothing makes monsters leave directly `[~]` |
-| 42 | Summon El. | `[C]` (`0x2AAB4`): if `_par`+0C ≤ 6, the target square's walk byte is set (free walkable ground) and `_par`+14 (elemental 0–2, set at the guild) ≤ 2: `_par`+0C = 7, `_summflag` = 1, ELMS record `_par`+14 → slot 6 (MP and HP set to max, condition 1, wounds 0, `_pc` 3, `_set1(6)`: Wm = +6B + its stored +3B), placed on the target square; `_splfp[42]` = 1. No message either way. Its orders come from `_eauto1(6)` at the next options (automatic in manual mode too), so it acts from the next round (manual p. 53 agrees). In the cast round `_enc_patk` already counts slot 6, and `_chrexe(6)` runs its stale `_epatk`: `_enc_init` sets all seven to 0x0C (Parry) and every executed action resets it to 0x0C, so it is Parry (nothing happens) — unless an earlier elemental of the same fight left the field with an action it never got to run (its phase roll failed), which then runs at its old target (`[C]`; the remaster's new slot 6 always parries, that leftover case is not emulated). `_enc_end` clears slot 6's condition and restores +0C from `_svpmcnt` |
+| 42 | Summon El. | `[C]` (`0x2AAB4`): if `_par`+0C ≤ 6, the target square's walk byte is set (free walkable ground) and `_par`+14 (elemental 0–2, set at the guild) ≤ 2: `_par`+0C = 7, `_summflag` = 1, ELMS record `_par`+14 → slot 6 (MP and HP set to max, condition 1, wounds 0, `_pc` 3, `_set1(6)`: Wm = +6B + its stored +3B), placed on the target square; `_splfp[42]` = 1. No message either way. Its orders come from `_eauto1(6)` at the next options (automatic in manual mode too), so it acts from the next round (manual p. 53 agrees). In the cast round `_enc_patk` already counts slot 6, and `_chrexe(6)` runs its stale `_epatk`: `_enc_init` sets all seven to 0x0C (Parry) and every executed action resets it to 0x0C, so it is Parry (nothing happens). No leftover action can run: `_enc_init` resets it and there is one summon per fight (section 16.6). `_enc_end` clears slot 6's condition and restores +0C from `_svpmcnt` |
 | 43 | Dispel Undead | once per fight, only if the **first monster type** has the +44 flag: x = (L − `_emlevel`) × 5 − rand(100); x > −5 → all monsters melt (`_eexitc` 103: counted as killed); −45 < x ≤ −5 → they leave (104 = 'h': spoils of a win, no extra XP); else "It had no effect" |
 | 44, 45 | Ninja 1, 2 | caster: Hm 200 / 255, Wm 20 / 25, A 8 / 10, MV 11 / 14 |
 | 46 | Awaken | every member in condition 2 (asleep or paralysed) wakes |
@@ -859,6 +859,126 @@ no PENDING entry is needed. What this does **not** settle: the section 14 `[~]` 
 does not copy the code (the Constitution test for auto Resurrection instead of the walk byte, "in force" for lasting
 spells approximated, equipment picked at fight start, the manual Fear still routing event fights). For auto
 Resurrection and Fear PC-98 has the X68000 code's behaviour (walk byte; Fear only lowers `_emlevel`), so those two
-stay `[~]` as remaster choices against a code side now confirmed on two platforms; party "in force" (`_splfc`) and
-equipment were not read on PC-98. Not read on PC-98: initiative / MV (`_calmove`, phases), `_set1` (whether it calls `_equip`), the
-auto-flight HP thresholds, monster spells `_mmagic`, spoils section 11.
+stay `[~]` as remaster choices against a code side now confirmed on two platforms. The rest of the fight was read in
+s231 (section 15.1), which found **three differences**, so "no rule differs" above holds only for the table's rows.
+
+### 15.1 The rest of the fight on PC-98 (s231, static `[C]`)
+
+| Rule | PC-98 (image offset) | Against X68000 |
+|---|---|---|
+| Round (`_encount`) | `0x1F5FD` | same: set-up, options, phases 1 / 3 / 5 party then monsters, `_bturn` + 1, options, `_reset_act` (`0x1F522`, same keep table DS `0x7A2A`, 13 not in it); sleepers' `_pc` redone after the fight |
+| Equipment at the start (`_set1`) | `0x20374` | same: copies the record's stored values; no equip call |
+| Party MV (`_calmove`) | `0x19BB2` | same |
+| Monster MV (`_mcalmove`) | `0x200E9` | same, the uninitialised local included |
+| Spells in force (`_splfp` DS-far `0x22B2`, `_splfc`, `_psetcast` `0x1E704`) | `0x16DFB`, `0x289E8`, `0x17F4B` | same setting and clearing by opposites (section 16.2) |
+| **Random defence** (`_try_cast`) | `0x1E81F` | **differs:** only the spell picked is tested with `_csf`; X68000 refuses 9 / 10 when either is in force and 16–19 when any is |
+| **Monster strategy** (`_monexe`) | `0x1F9DA`–`0x1F9F2` | **differs:** `_mstrategy` = 4 whenever the spell ability +2E ≥ 1, so on PC-98 a monster that can cast walks to the free square farthest from the party's centre instead of closing in. X68000 adds a test of +30 that can never hold, which turns the rule off |
+| **Damage messages** (`_pdamage`) | `0x1CCFE` | **differs:** the damage and "fell" lines print whatever the message speed is; `_say` (`0x1C741`) does test it for 0 |
+| Automatic flight (`_b_chkflee`) | `0x20EEC` | same: member 30 / 55 % of HP max for A = 1 / 2, monster 30 % of +26, 0 in an event fight |
+| Monster spells (`_mmagic`) | `0x17F4B` | same amounts, rolls, order and draws |
+| End codes (`_enc_end`) | `0x1C401`, table `0x1C5F0` | same: ends 2, 3, 4 restore the outdoor square; 106 no gold; 103 adds count × XP; `_monevf(1)` for 101 and 103 |
+| Experience and gold (`_esub01`) | `0x1C1BC` | same, signed clamp 0 … 999,999,999 |
+| Treasure (`_esub02`, `_findit`) | `0x1C0DB`, `0x1BFF8` | same chances and table (DS `0x77CC`), uninitialised local included; no skill read |
+
+The X68000 stays the reference, so none of the three asks for a change. The remaster follows the X68000 in the first two.
+Not read on PC-98: `_enc_mons` / `_echkdisp` line by line, `_equip`'s callers.
+
+
+## 16. Follow-up reads (s231) `[C]` unless marked
+
+1. **Automatic Resurrection.** `_try_cast` offers 40 for a member who is **not on the field** (`_is_alive` `0x22978`: his
+   `_tmark` square holds his own number), not for one who is dead, and only when the walk byte of that last square is set.
+   Constitution is not read there. So: a member killed in this fight is offered while nobody stands on, and nothing blocks,
+   the square he fell on; a living member who **left the field** is offered too (the cast then does nothing and costs its
+   MP); a member dead since before the fight never is (`_tmark` = 255 reads `0x7ACE1`, inside `_mns` record 6, which
+   `_enc_mons` clears and never fills). The cast itself (`_pmagic2`) does need condition 0 and Constitution ≠ 0.
+   **Built** (`P4Battle.Auto.cs`, `TryCast`): "not on the field", a last square, and its walk byte; no Constitution test there.
+2. **Spells "in force"** (`_csf`): `_splfp[s]`, set when the spell **takes effect**, or chosen this round (`_splft`).
+   Set for 9–12, 13, 14 (only when a flier landed), 16–19, 24–29, 38, 42 (only on success), 44, 45 and 59–62; no write was
+   found for 20–23, 30–33, 34–37, 39–41, 43, 46, 48 or 51–58. Cleared by `_enc_init` and by the opposite spell: a
+   monster's Slow 11 / 12 clears the party's 9 / 10, its Speed 9 / 10 clears 11 / 12, its Sink clears 13. The party does
+   the same to `_msplf` (base `0x7B804`): Slow r clears the monsters' Speed r, Speed r their Slow r, Levitation their 14, Sink
+   their 13, and **Protection r (16–19) their Weakness r (30–33)** (`0x2C5F0`–`0x2C600`: `clr.b` at `0x7B804` + 30 + r; the
+   flag only, the weakened values stay). A monster's Protection has no such write. **A monster's Slow and Sink clear the
+   party's flag late:** Slow only when at least one member was slowed (`0x29D8E`) **and** the message speed is not 0
+   (`0x29D96`, clear at `0x29DB8`); Sink the same (`0x29EA6`, `0x29EAE`, clear of `0x7B5BF` at `0x29EC0`). Its Speed clears
+   without a test (`0x29C6E`–`0x29C7E`). **Built** (`P4Battle.Rounds.cs`, `InForce` and the monsters' casts;
+   `Phantasie4BattleFollowUpTests`).
+3. **Monster spells in force** (`_msplf`): `_reset_act` (`0x22678`) clears every id at the end of each round except
+   9–12, 14, 16–19, 30–33, 38 (table `0x442C4`). Levitation (13) is not in it, so it lasts for one round's re-pick test and
+   one `_try_cast`. **Built:** 13 leaves `_monsterSpellsInForce` after the members' orders are given.
+4. **Equipment.** A fight never equips: `_set1` (`0x20634`) copies record +B7, +6B + +3B, +6A, +3C and +48. `_equip` is
+   called only by `_exittown`, `_distribute`, `_armory` and `_trade`. **Built:** `P4Member.Worn` (saved) holds the five item
+   ids and values, set at those four places; `SetUpMembers` and the arrival share-out's equipment table read it.
+5. **Attack memory across fights.** `_atk_list` is cleared only by `_try_attack`, when the member's square differs from
+   `_tmark`+4, which `_enc_init` sets to 0. An old fight's memory matters in two cases: his first automatic attack is made
+   from square 0; or he has movement D = 3 and stands next to a monster at his first automatic move, because `_b_amove` reads the
+   memory **before** `_try_attack` clears it (any entry > 0 → he does not move). **Built:** `P4Party.AttackMemory` keeps the
+   49 values per party slot between fights (not saved); the last square is 0 at each start.
+6. **An elemental's unused action** is not carried into another fight: `_enc_init` sets all seven `_epatk` to Parry. Nor
+   within one: after a summon +0C stays 7 until `_enc_end` even if the elemental dies (`_setdead` clears only
+   `_summflag`), so there is one summon per fight. This corrects section 9.1's "leftover case" for spell 42. Remaster matches.
+7. **Fear.** The same code runs in every fight: only `_emlevel` drops, no monster runs. An event fight's monsters
+   never flee for any reason (`_b_chkflee` `0x2743E`: `_evmon` ≥ 0 → threshold 0). The manual's Fear (D4-052) in an event
+   fight is therefore a remaster rule with no original; as built it can end such a fight with 102, which does not set the
+   story flag (`_enc_end` calls `_monevf(1)` only for 101 and 103). For the user to decide.
+8. **Found items.** `_esub02` / `_findit` read no skill and show no appraisal: D4-036 (amount 50, user) stands alone.
+9. **Teleportation's `random` and `entrance`** have no original: `_enc_end` only copies the old outdoor square (section 11).
+10. **Message switch.** `contr` 2 is the combat message speed, 0–10, default 5, set by T in the member menu (`_timelag(1)`
+    `0x1CB7C`). At 0 every combat message tested is skipped, with its wait: `_say` (names of actions and spells, "Miss!",
+    "Wake Up!"), damage and "fell!" (`_pdamage`, `_mdamage`), the wound lines (`_getpd`, `_getmd`), "Critical hit!", the
+    clean bare-hand strike and the spells' result lines. Leaving the field (`_b_chkedge`) and the option replies
+    (`_enc_opt`) print regardless. **Built:** `P4Party.CombatMessageSpeed` (0–10, default 5, saved), D in the member menu; 0
+    drops those lines.
+11. **Pictures of a round.** Combatants have four facings with two poses each, (frame, mirrored) at `0x44278`: standing
+    (0,0) (4,0) (2,0) (2,1), step (1,0) (4,1) (3,0) (3,1), in the order front, back, left, right. `_e_drpos(sq, 1)`
+    (`0x22270`) draws the square's column with the step pose, runs an empty loop of 1000 passes, then draws the standing pose;
+    `_e_drpos(sq, 0)` draws the step pose only.
+    - **Walk** (`_b_chauto`, per step): turn (`_b_face`: noise 0 unless flying, a redraw if the facing changed), move, then
+      `_e_drpos(from, 0)`, `_e_drpos(to, 0)`. No wait: a step lasts as long as its drawing.
+    - **Missile** (`_shoot` `0x29296`): the grid is 6 × 5 cells of 8 pixels per square; one cell per step along the longer
+      axis; each step draws the picture (`_flpix`), runs 1000 empty passes, restores the ground. The arrow's picture is 7 +
+      0 … 7 by direction (`_itmpix` `0x290C8`: down 0, up 1, left 2, right 3, up-right 4, up-left 5, down-left 6, down-right 7).
+    - **Flash** (kinds ≥ 100): `_flpix` on the target, 1500 empty passes, `_e_drpos(target, 1)`; kinds 100–299 redraw the
+      attacker with both poses first.
+    - **Message:** shown for `contr` 2 × 35 × 200 empty passes.
+    - **Order of an attack:** action name, turn + swing or missile, rolls, "Critical hit!", hit flash (bow / throw), damage
+      sound, damage line, wound line, "fell!" with a second damage sound, redraw.
+    - **Lengths, measured (s231, XEiJ PC trace, 10 MHz 68000 model, two members against Ducks in dungeon 17, message
+      speed 5; emulated ms, min / median / max).** They depend on drawing speed, so they vary with the scene.
+
+      | Item | ms |
+      |---|---|
+      | one step-pose draw, `_e_drpos(sq, 0)`; a walked square is two (from, to) | 156 / 200 / 245 |
+      | `_e_drpos(sq, 1)`: step pose + its loop, then the standing draw | 313 / 317 / 349, then 180–210 (500–550 in all; the step pose shows about 200) |
+      | turn (`_b_face`) to the next draw; gap after a walked square | 1–2; 14–19 |
+      | missile, per cell (3.7 drawing, 21 loop) | 25 (30 cells 751, 25 cells 628) |
+      | hit flash of a bow, before its `_e_drpos(target, 1)` | 22 / 23 / 23 |
+      | `_say` (action name, Miss!) to the next event | 356 / 375 / 420 |
+      | `_msg` with a text to its wait | 406 / 415 / 460 |
+      | `_bwait` to the next action | 550 / 650 / 740 |
+      | last pose of a walk to the next actor's `_chrexe` | 820–835 |
+      | noise (effect 0) after `_b_face` | 0.2 (390–450 apart in a walk) |
+      | damage sound (7) after the flash's redraw ends | 37–48, 1 before the damage line |
+      | magic sound (8) after the spell name's `_say` | 385–418 |
+
+      No blocked-move sound was heard in a fight. Whole rounds took 7.8 to 19.5 s from the round's first message.
+      Other message speeds were not measured `[~]`: the wait's loop is linear in `contr` 2, the draw part is not.
+    - **Built (s231):** Core records each step in this order with the field after it (`P4Battle.Beats.cs`, `TakeBeats`);
+      `P4RoundTimeline` gives them the pack's lengths (`combat_timing`); the Client plays them (`P4DungeonScreen.Rounds.cs`)
+      and any key, click or button shows the end. From the table: draw 190, the loop after the step pose 127, `_bwait` 65.6 a
+      speed step (328 at 5: the gap between a damage line and `_msg(0)`), `_msg(0)` 322 after its own `_bwait`, `_say` 47 +
+      `_bwait`. `[~]`: the wait at speeds other than 5 (linear, as the loop is); the Shock Wave's cell, 94, computed from
+      its loops; the 828 before the first actor, measured after automatic walks and used in manual rounds too; where a
+      flying picture's centre lies in its square.
+    - **Read for it `[C]`:** `_e_drpos` draws on the hidden page and pastes, so a change shows when the draw ends (a walker's
+      square is empty for one draw). `_mdamage` / `_pdamage` print the damage line on **every** hit, the killing one too, wait,
+      then the wound line in the same window, then either `_msg(0)` or the second sound, "fell!" and `_msg(0)`; the
+      remaster printed the wound first and left the last damage out (fixed). `_chrexe` and `_monexe` `_say` the spell's
+      **name** (table `0x3DF44`; `0x256A4` for monsters), Awaken's line is said by each sleeper (`0x2B05A`). `_f2f` kinds: party
+      melee 100, bow 7 and throw 1 then 306 on a hit, a monster's aim 200, its melee 206; under 300 the attacker swings
+      first; the picture is kind − 200 or − 300, 6 for 100. Shock Wave: 20, then 302, 303, 304 and `_e_drpos` on each square
+      hit. `_b_chkedge`: the empty square drawn, picture 4 on it, then the message.
+12. **A monster's turn before a spell** (section 9.4): `_f2f` at `0x25578` gets the square the monster stood on **before**
+    its move (`fp-20`, set at `0x25200`, set again only at `0x2587A` for melee). A monster that walked first is not turned, and the
+    aimed member turns toward the square it left. **Built** (`P4Battle.Rounds.cs`).

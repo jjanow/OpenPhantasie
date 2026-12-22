@@ -56,6 +56,21 @@ short = need − XP (+0x102)
   race acts only through the attributes it allows. Not raised as a conflict (the manual's wording is satisfied
   indirectly), noted here for the user.
 
+### 2.1 Level 0 (a transfer under the manual, D3-016)
+
+DOS's tables have no level-0 row and need none: its transfer starts at level 1. The Japanese III (PC-98 Program disk, disk image
+`0x8727`–`0x8AF7`) starts transferred characters at level 0, as the manual says, and trains them `[C]`:
+
+```
+need  = (1.8^L − 0.8) · 1000 / (class sum / divisor) / (1 + (Dark Lord) + 5 (Super Hero))    # the same curve; L = 0 gives 200 / …
+short = need − XP;  if L = 0: short −= 3333                                                   # 0x899F–0x89B0
+cost  = L^2.2 · (20 − CHA)² · the town's price, at most 15000                                 # L = 0 gives 0
+```
+
+So the first training never lacks experience. Phantasie IV keeps the 3333 (`P4Training`). **Remaster:** `rule-tables.json`
+`transfer.level_zero` (G[0] = 100, T[0] = 0, credit 3333; `P3LevelZeroTraining`) in DOS's integer formulas, so the price is section 3's
+minimum, 5 gold.
+
 ## 3. Gold cost `[C]`
 
 ```

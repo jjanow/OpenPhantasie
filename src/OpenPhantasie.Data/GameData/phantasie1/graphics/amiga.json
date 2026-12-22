@@ -38,8 +38,9 @@
     "_leaving_note": "s154 static [C] (FORMAT.md 'Screens', LEAVING): h5 +0xde calls h29 +0x168 when the town loop returns: sprintf 'LEAVING %s' (h30 +0x2c) of the record's 10-character name, h80 +0x818(text, 4) (the line cleared, the text centred: x 106 for PELNOR, pen 4 of 0x1947C = EE0, shot p1-amiga-town-leaving-pelnor), the auto-save if h30 +0x2a is set (off at boot), then h92 +0 (rts) and the overworld's load; no wait of its own. leaving_seconds: s154 film (FS-UAE NTSC, two leaves at 60 fps, capture_s154_leaving.md): the line shows 0.16-0.17 s after the click for 2 film frames (1-3 Amiga frames) [~], then the whole screen is black 2.1-2.35 s (the map's load, not modelled: no disk waits on the map) before the map.",
     "leaving_colour": "#EEEE00",
     "leaving_seconds": 0.033,
-    "_leaving_black_note": "s156: the black after the line, from s154's two filmed leaves (capture_s154_leaving.md: everything black at 0.193 / 0.205 s, the overworld whole at 2.543 / 2.343 s after the click: 2.35 / 2.14 s), the mean [~] (the map's load from disk likely; the auto-save's time in it not measured). The pointer shows for the first 1.6-1.8 s of it, then vanishes [?]: the remaster's own pointer is not changed.",
-    "leaving_black_seconds": 2.24
+    "_leaving_black_note": "s156: the black after the line, from s154's two filmed leaves (capture_s154_leaving.md: everything black at 0.193 / 0.205 s, the overworld whole at 2.543 / 2.343 s after the click: 2.35 / 2.14 s), the mean [~] (the map's load from disk likely; the auto-save's time in it not measured). The pointer shows until the last 0.55 s of it (s231: h77 +0x110e stops the sprite DMA after the read, +0x111e starts it before the map's palette).",
+    "leaving_black_seconds": 2.24,
+    "leaving_pointer_off_seconds": 0.55
   },
   "title_sequence": {
     "_note": "The Amiga boot (reverse-engineering/amiga/FORMAT.md 'Title' and 'Title tune'): s/startup-sequence runs game; main (hunk 2 +0x38) calls h77 +0x2de: cover1 is blitted, palette h69 +0xb4 set, tamb.dat (the title tune) plays until it ends or a key / mouse button (IDCMP RAWKEY / MOUSEBUTTONS, h80 +0x4e4) stops it [C]. tamb.dat is an ST Dosound script read by the Amiga player h89 +0x304 (Paula, a 16-byte ramp waveform, Delay(n*6/5) ticks of 1/50 s): 338 steps, 2678 ticks = 53.56 s [C], so cover1 lasts the tune (a key ends both). Its period factor 1.7897732 is the NTSC Paula clock over the ST PSG clock, so clock_hz is NTSC [~]. Then cover2 (credits) and main's Delay(250) = 5 s (dos.library ticks are 1/50 s on PAL and NTSC) [C]; the Amiga ignores keys there, the remaster lets a key end it.",
@@ -106,10 +107,10 @@
         { "title": "p1field.menu.party_options", "title_x": 67, "highlight": [58, 0, 128, 10],
           "items": ["p1field.item.beg_mercy", "p1field.item.threaten", "p1field.item.greetings", "p1field.item.fight",
             "p1field.item.flee", "p1field.item.show_names", "p1field.item.party_health"],
-          "box": [55, 9, 138, 76], "item_height": 10, "item_x": 69, "item_y": 12 },
+          "box": [55, 9, 138, 76], "item_height": 10, "item_x": 69, "item_y": 12, "item_select": [59, 13, 130, 8] },
         { "title": "p1field.menu.speed", "title_x": 195, "highlight": [186, 0, 62, 10],
           "items": ["p1field.item.fast", "p1field.item.normal", "p1field.item.slow"],
-          "box": [183, 9, 78, 36], "item_height": 10, "item_x": 189, "item_y": 12 }
+          "box": [183, 9, 78, 36], "item_height": 10, "item_x": 189, "item_y": 12, "item_select": [187, 13, 70, 8] }
       ]
     },
     "orders": {
@@ -143,7 +144,7 @@
     },
     "message": { "box": [33, 67, 255, 47], "fill_pen": 10, "border_pen": 12, "text_pen": 15, "text_x": 41,
       "center_columns": 40, "rows_y": [80, 88, 96],
-      "extra_ticks": [60, 120, 180], "ticks_per_second": 60, "clock_wrap_seconds": 8,
+      "extra_ticks": [60, 120, 180], "ticks_per_second": 60, "clock_wrap_seconds": 8, "clock_tick_seconds": 0.1,
       "_list_ticks_note": "s154 static [C] (FORMAT.md 'The combat screen', Show names): h44 +0x138c blanks slots 101-103, writes 'RANK %1d : %1d  %s(S)' (h45 +0xee) for each living rank into the next slot (h23 +0xd28: not centred, from the top row) and shows requester 23 through h80 +0x546(0x17, h3 + 360) at +0x1468.",
       "list_ticks": 360,
       "keys": ["core.combat.monsters_take_gold", "core.combat.monsters_surrender",
@@ -182,14 +183,14 @@
       "menus": [
         { "title": "p1field.menu.info", "title_x": 12, "highlight": [3, 0, 55, 9],
           "items": ["p1map.item.about"], "actions": ["about"],
-          "box": [0, 9, 148, 16], "item_height": 10, "item_x": 14, "item_y": 12 },
+          "box": [0, 9, 148, 16], "item_height": 10, "item_x": 14, "item_y": 12, "item_select": [4, 13, 140, 8] },
         { "title": "p1map.menu.options", "title_x": 67, "highlight": [58, 0, 80, 9],
           "items": ["p1map.item.inspect", "p1map.item.health", "p1map.item.cast_spell", "p1map.item.use_potions", "p1map.item.look"],
           "actions": ["inspect", "health", "cast", "use_potion", "look"],
-          "box": [55, 9, 118, 56], "item_height": 10, "item_x": 69, "item_y": 12 },
+          "box": [55, 9, 118, 56], "item_height": 10, "item_x": 69, "item_y": 12, "item_select": [59, 13, 110, 8] },
         { "title": "p1field.menu.speed", "title_x": 147, "highlight": [138, 0, 62, 9],
           "items": ["p1field.item.fast", "p1field.item.normal", "p1field.item.slow"], "actions": ["fast", "normal", "slow"],
-          "box": [135, 9, 78, 36], "item_height": 10, "item_x": 141, "item_y": 12 }
+          "box": [135, 9, 78, 36], "item_height": 10, "item_x": 141, "item_y": 12, "item_select": [139, 13, 70, 8] }
       ]
     },
     "_line_note": "s155 static [C] (FORMAT.md 'The map's message line'): the dungeon's message line h41 +0x10c6 = h80 +0x84a(text, pen 3, 192): any y but 185 gives TopEdge 192 and the 53-blank clear (h81 +0x45f) at LeftEdge 0 (185 would give 51 blanks at 8, the fight's line); the JAM2 IntuiText h81 +0x5e (BackPen 0, z6font TextAttr h78 +0x36) centred on 320 by IntuiTextLength (h80 +0x892). Its callers: a message cell (h41 +0x83c / +0x8da -> +0x1052: the MESS id's first record, skipped when it is the last one shown), the redraw after a requester (h65 +0x1a6: the dungeon's last message again; the overworld branch h56 +0x860 prints none), op 12 (' ', the line cleared). The overworld prints no line: no h47 / h59 / h65 / h74 path reaches h80 +0x818 / +0x84a (s155 transitive check; h38's '%s TAKES %d DAMAGE' takes the line only with mode 2, which no caller passes: the trap, ops 1-4 and the swim pass 1). The remaster prints its own lines (MOVED TO, blocked moves, refusals, outcomes) here on both maps.",
@@ -290,6 +291,8 @@
     "town": {
       "guild_add_move": "p1field.req.not_in_town",
       "training_cost": "p1field.req.it_will_cost",
+      "nine_items": "p1field.req.nine_items",
+      "ninth_item": "p1field.req.ninth_item",
       "done": "p1field.req.done",
       "scroll_printout": "p1field.req.printout",
       "prepare_printer": "p1field.req.prepare_printer"
@@ -359,6 +362,40 @@
         { "box": [169, 100, 64, 9], "label": "p1field.sheet.keep", "text": [14, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 }
       ]
     },
+    "_blocked_visit_note": "s163 filmed: STYX / OCEAN: the party sprite stands on the refused cell for 2 frames before the box (h59 +0xc8 moves it before +0xd2 reads the tile); NTSC 60 Hz.",
+    "blocked_visit_seconds": 0.0333,
+    "_windows_note": "s231 static [C] (FORMAT.md 'Requesters and holds, s231'): the town's h86 windows as stored (h84 +0x3fc6 + n * 0x70), stored pens on town_palette; a GRELRIGHT | GRELBOTTOM gadget at (dx, dy) stands at (w - 1 + dx, h - 1 + dy). who_will_shop = requester 6 (h8 +0x76 -> h23 +0x1f8, rows h24 +0xd2, seven rows with EXIT); mystic = requester 5 (h23 +0x7b2; rows here = the score IText 32, the tier 34 / 36, THE GODS. 35); inn_report = requester 15 (h26 +0xaea); hand_out = requester 18 (h8 +0x93c, h23 +0xb5a): member rows, then the current item (pen 2) and the next five. Its SACK button is the remaster's (DOS's SACK row; the Amiga has none).",
+    "_each_share_note": "s231 static [C]: requester 7 (h84 +0x42d6), the town entry's report h29 +0x76c after the shares: ITexts 45 (slot 46 'EACH SHARE IS: '), 46 ('%u GOLD') and 47 ('AND %u XP') pen 0, Borders 6 / 7 pen 13. It comes before the town's picture is loaded (h5 +0x8a), on the cleared screen (h77 +0x246); after TRANSPORTATION (h8 +0x132c) over the new town.",
+    "windows": {
+      "each_share": {
+        "box": [74, 63, 171, 74], "fill_pen": 8, "borders": [ { "rect": [0, 0, 171, 74], "pen": 13 }, { "rect": [1, 1, 169, 72], "pen": 13 } ],
+        "texts": [ { "at": [12, 21], "pen": 0, "text": "p1town.each_share_is" } ],
+        "rows": [ { "at": [102, 21], "pen": 0 }, { "at": [12, 33], "pen": 0 } ],
+        "buttons": [ { "box": [99, 56, 64, 9], "label": "p1field.scroll.ok", "text": [20, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 } ]
+      },
+      "who_will_shop": {
+        "box": [43, 46, 233, 107], "fill_pen": 0, "borders": [ { "rect": [0, 0, 233, 107], "pen": 2 }, { "rect": [1, 1, 231, 105], "pen": 2 } ],
+        "texts": [ { "at": [7, 13], "pen": 15, "text": "p1town.who_will_shop" } ], "rows": [ { "at": [7, 29], "pen": 15 }, { "at": [7, 37], "pen": 15 }, { "at": [7, 45], "pen": 15 }, { "at": [7, 53], "pen": 15 }, { "at": [7, 61], "pen": 15 }, { "at": [7, 69], "pen": 15 }, { "at": [7, 77], "pen": 15 } ], "row_size": [224, 7],
+        "buttons": [ { "box": [161, 89, 64, 9], "label": "p1field.sheet.exit", "text": [20, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 } ]
+      },
+      "mystic": {
+        "box": [70, 62, 180, 76], "fill_pen": 0, "borders": [ { "rect": [0, 0, 180, 76], "pen": 2 }, { "rect": [1, 1, 178, 74], "pen": 2 } ],
+        "texts": [ { "at": [6, 6], "pen": 15, "text": "p1town.mystic_peers" }, { "at": [6, 14], "pen": 15, "text": "p1town.mystic_ball" }, { "at": [6, 22], "pen": 15, "text": "p1town.mystic_speaks" }, { "at": [6, 30], "pen": 15, "text": "p1town.mystic_your_score" }, { "at": [132, 30], "pen": 15, "text": "p1town.mystic_you_are" } ],
+        "rows": [ { "at": [89, 30], "pen": 15 }, { "at": [6, 38], "pen": 15 }, { "at": [6, 46], "pen": 15 } ],
+        "buttons": [ { "box": [108, 58, 64, 9], "label": "p1field.scroll.ok", "text": [20, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 } ]
+      },
+      "inn_report": {
+        "box": [42, 57, 236, 85], "fill_pen": 14, "borders": [ { "rect": [0, 0, 236, 85], "pen": 8 }, { "rect": [1, 1, 234, 83], "pen": 8 } ],
+        "rows": [ { "at": [7, 7], "pen": 15 }, { "at": [7, 15], "pen": 15 }, { "at": [7, 23], "pen": 15 }, { "at": [7, 31], "pen": 15 }, { "at": [7, 39], "pen": 15 }, { "at": [7, 47], "pen": 15 }, { "at": [7, 55], "pen": 15 } ],
+        "buttons": [ { "box": [24, 67, 64, 9], "label": "p1town.distribute", "text": [2, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 }, { "box": [146, 67, 64, 9], "label": "p1town.exit_inn", "text": [8, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 } ]
+      },
+      "hand_out": {
+        "box": [28, 35, 254, 130], "fill_pen": 6, "borders": [ { "rect": [0, 0, 254, 130], "pen": 2 }, { "rect": [1, 1, 252, 128], "pen": 2 }, { "rect": [0, 0, 254, 68], "pen": 2 }, { "rect": [1, 1, 252, 66], "pen": 2 } ],
+        "texts": [ { "at": [6, 6], "pen": 2, "text": "p1town.hand_out_heading" } ], "rows": [ { "at": [6, 14], "pen": 0 }, { "at": [6, 22], "pen": 0 }, { "at": [6, 30], "pen": 0 }, { "at": [6, 38], "pen": 0 }, { "at": [6, 46], "pen": 0 }, { "at": [6, 54], "pen": 0 } ], "row_size": [170, 7],
+        "items": [ { "at": [6, 75], "pen": 2 }, { "at": [6, 83], "pen": 15 }, { "at": [6, 91], "pen": 15 }, { "at": [6, 99], "pen": 15 }, { "at": [6, 107], "pen": 15 }, { "at": [6, 115], "pen": 15 } ],
+        "buttons": [ { "box": [182, 50, 64, 9], "label": "p1town.sell_item", "text": [5, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 }, { "box": [182, 30, 64, 9], "label": "p1town.sack", "text": [20, 2], "face_pen": 15, "border_pen": 2, "text_pen": 0 } ]
+      }
+    },
     "_scroll_text_note": "s165 static [C] (FORMAT.md 'Requester 19'): h29 +0x24e(item - 121) reads the scroll's 20 rows of 40 bytes from scrolls.dtx (h20 +0xa0: 800 B a scroll, NUL-ended rows, upper case, leading blanks kept), asks DO YOU WANT PRINTOUT?, and on NO / ABORT (+0x2c4) points ITexts 0x98-0xab at the rows and shows requester 19 (h86 +0(0x13)), then the tone h89 +0xd2 (+0x318). Requester 19 = h84 +0x3fc6 + 19 * 0x70: Left 33, Top 14, 254 x 172, backfill 6, Borders 0x1b9a (0, 0) 254 x 172 / 0x1baa (1, 1) 252 x 170 pen 2, ITexts 0x98-0xab pen 0 JAM1 z6font at (8, 8 + 7k), one gadget (h84 +0x2e96, id 1, GRELRIGHT | GRELBOTTOM (-71, -17) 64 x 9 = (182, 154) here, Borders 0 / 1 / 4) whose IText 8 h86 +0x55a points at slot 9 'O.K.' (h84 +0xd6e), at (20, 2) pen 0. Requesters 0-19 keep their stored pens in the town (h77 +0x1230), so these are drawn on town_palette. Not filmed (no scroll on the master disk's party).",
     "scroll_text": {
       "box": [33, 14, 254, 172], "fill_pen": 6,
@@ -369,17 +406,17 @@
   },
   "cue_sounds": {
     "_note": "s153 static (FORMAT.md 'Sound effects', the h89 callers): step = h65 +0x158 plays the tone h89 +0xd2 (pack sound 31) when the map's input routine (h65 +0, called by h47 +0x7a) returns a direction, so every overworld / dungeon step (live s153: a 0.064 s tone after each step click); overworld_entry = h59 +0x342 (19) before 'A TOWN.  ENTER?' and h41 +0x320 (19) before 'A DUNGEON.  ENTER?'; black_knights = h74 +0x204 (27) before the BLACK KNIGHTS menu (h65 +0x168). The Amiga blocks for each (tone 0.075 s, 19 0.43 s, 27 1.34 s: the sound model's holds) before the step or menu. s154 static [C]: h65 +0 returns any code 0-8 (moves 5-8, the Options picks 0-4) and +0x158 plays the tone first, so a refused move (OCEAN / STYX requester, the dungeon wall's beep 32 and box) gets it too; built s154 (P1MapHolds): the move runs after the tone's hold, 19 / 27's question shows after its hold, no input meanwhile (a move pressed then is made after); 0 with the Sound switch off. s156: the tone before the Options picks 0-4 (Game1.MapOptionAfterTone). resurrected (s156): h38 +0x2ea outside a round (state != 5) shows requester 23 '%s IS RESURRECTED' (h44 +0x466), then 12 (+0x466); s165: the box is drawn first (requester 23 over the map, one row, its whole seconds), 12 when it closes (Game1.StartP1ResurrectedBox).",
-    "step": 31, "overworld_entry": 19, "black_knights": 27, "resurrected": 12,
+    "step": 31, "_key_repeat_note": "s231 static [C]: h80 +0x152 takes every RAWKEY 0x4c-0x4f, repeats included; times = the game disk's devs/system-configuration (KeyRptDelay 0.8 s, KeyRptSpeed 0.1 s).", "key_repeat_delay_seconds": 0.8, "key_repeat_seconds": 0.1, "overworld_entry": 19, "black_knights": 27, "resurrected": 12,
     "_sheet_tone_note": "s158 static [C]: h89 +0xd2 (pack 31) after each answer of the character sheet's requester 14 (h29 +0xcf4, EXIT too), after each view's EXIT (+0xe86 SKILLS / requester 9, +0xf52 EQUIPMENT / 10, +0x934 POTIONS / 11), after each gadget of SPELLS' requester 12 (h23 +0x734: a row, a live scroll gadget, EXIT) and after Guild > New's PURGE / KEEP (h23 +0xc56). The player blocks: the Amiga acts after the tone; the remaster shows the new step at once and holds input for the tone [~].",
     "sheet_tone": 31,
     "_transport_note": "s158 / s162 static [C] (FORMAT.md 'Sound effects', the town TRANSPORTATION): h8 +0x12bc ('`guild.transport_to_which_town`') runs h26 +0xc72's list window; after each gadget (h86 +0x132 returns) +0xdb6 plays the tone h89 +0xd2 (list_tone, the cancel and the scrolls too); a town picked -> +0xe0a -> +0xe30: the line cleared (h80 +0x818(' ', 2)), 22 (+0xe4a), then the fade (transport_fade, top level). Both sounds block in h89's player, so the fade starts after them.",
     "transport": 22,
-    "_list_tone_note": "s162 static [C]: h26 +0xdb6, the `guild.transport_to_which_town` list's tone after each gadget (pack 31). s163: also Use item's: the member choosers' cancel (h23 +0x22a: WHO WILL USE?, a potion's ON WHOM?), the item list's answer (h26 +0x16a), the scroll text's close (h29 +0x318). s165: also the other choosers' cancel (town Cast spell / HEALING target, Bank withdraw, Guild Drop / Learn / Training), Guild New's race and class picks (h23 +0xa34), the Guild's roster list (h26 +0x614: Add, Purge, Rename, Inspect; not the Armory's, corrected), the Armory's stock list (+0x8f6: a buy, leaving) and Show party's close (+0x33e). No remaster moment: WHO WILL SHOP?, the Temple (+0x88e), the Inn's report (+0xafe), the entry hand-out (h29 +0x75e / +0x7dc); h23 +0xbf8 not traced (FORMAT.md 'Sound effects').",
+    "_list_tone_note": "s162 static [C]: h26 +0xdb6, the `guild.transport_to_which_town` list's tone after each gadget (pack 31). s163: also Use item's: the member choosers' cancel (h23 +0x22a: WHO WILL USE?, a potion's ON WHOM?), the item list's answer (h26 +0x16a), the scroll text's close (h29 +0x318). s165: also the other choosers' cancel (town Cast spell / HEALING target, Bank withdraw, Guild Drop / Learn / Training), Guild New's race and class picks (h23 +0xa34), the Guild's roster list (h26 +0x614: Add, Purge, Rename, Inspect; not the Armory's, corrected), the Armory's stock list (+0x8f6: a buy, leaving) and Show party's close (+0x33e). s231: also WHO WILL SHOP?'s cancel, the Mystic (+0x88e), the Inn's report (+0xafe) and hand-out (h23 +0xbf8), the entry's EACH SHARE IS (h29 +0x7dc); its shares window (+0x75e) has no remaster moment (D-037).",
     "list_tone": 31,
     "_cues_note": "s162 static [C]: Core's cue -> the sound that blocks before the Amiga's alert. town.cast_done (a town Healing on a living member, a town Resurrection that raised one): h8 +0x12ae (Healing) / +0x1134 (Resurrection: h8 +0x10ac rolls the dead in party order and returns after the first raised, s163, so once a cast as Core) call h26 +0x38: the default beep h89 +0xe0 (pack 32), then requester 0 'D O N E ![O.K.]' (h84 +0x11e; map_requesters.town.done, drawn s163 after the beep).",
     "cues": { "town.cast_done": 32 },
     "_printout_note": "s162 static [C]: both printout questions beep first (h26 +0x6e: the default beep, pack 32, then requester 0). scroll_read: the town's Use item on a scroll (items 121-140, h8 +0x1548 -> +0x155e) runs h29 +0x24e: the scroll's text read from disk, then +0x1da `p1field.req.printout` (h84 +0x16e); YES -> +0x1f6, NO -> the text on screen. printout: the town's Printout (h5 +0x6c4 -> h29 +0x10ba) asks only +0x1f6 `p1field.req.prepare_printer` (h84 +0x18c), again (with its beep) until Open('prt:') succeeds; ABORT prints nothing. s163: h86 +0x32a returns 0 for the first button; the scroll's YES + O.K. prints and shows no text, NO / ABORT show the text (requester 19), then the tone +0x318. Built s163: both questions drawn (map_requesters.town.scroll_printout / prepare_printer); O.K. writes a text file (the remaster's printer); the beep plays with each question (the Amiga: before it [~]).",
-    "scroll_read": 32, "printout": 32,
+    "_scroll_read_seconds_note": "s231 film (FS-UAE, one read [~]): the list gone to the question 1.39 s, less the list tone and the 0.2-s beep.", "scroll_read_seconds": 1.12, "scroll_read": 32, "printout": 32,
     "transport": 22,
     "alerts": {
       "_note": "s158 static [C]: h26 +0x6e(text) plays h89 +0xe0 (pack 32, the default beep) and then h86 +0x32a's requester 0; h26 +0x1a8 the same before 'YOU NEED %ld MORE'. The remaster shows these as its message line (the move question as requester 0, s156): the beep plays with the line or the requester, matched from the line's start in the modes listed (P2AlertBeeps, II ST's shape). The wilderness inn's '`p1field.req.cant_afford`' (h71 +0xe76) and the requester 0 / 23 texts of h86 +0x32a called straight have no beep.",

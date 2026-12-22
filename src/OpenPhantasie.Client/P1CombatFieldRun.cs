@@ -45,6 +45,9 @@ public sealed class P1CombatFieldRun
         /// <summary>Requester 23's rows when the line is a message box (shown from <see cref="PrintMs"/> to <see cref="EndMs"/>), else null.</summary>
         public IReadOnlyList<string>? Box { get; init; }
 
+        /// <summary>s231: the member the line raised (RESURRECTION): back on the row before the line's sound.</summary>
+        public Character? Raised { get; init; }
+
         /// <summary>When the attack frame starts (after the silhouette).</summary>
         public double AttackStartMs => StartMs + FlashMs;
     }
@@ -58,6 +61,17 @@ public sealed class P1CombatFieldRun
     {
         /// <summary>Requester 23's rows while a message box is up, else null.</summary>
         public IReadOnlyList<string>? Box { get; init; }
+
+        /// <summary>s231: the members raised so far (h38 <c>+0x428</c> → h53 <c>+0x46e</c> re-lays the row with them).</summary>
+        public IReadOnlySet<Character> Raised { get; init; } = new HashSet<Character>();
+
+        /// <summary>
+        /// s231: the party row now, in record order: <paramref name="row"/> (the round's start) without <see cref="Removed"/>,
+        /// with <see cref="Raised"/>.
+        /// </summary>
+        public IReadOnlyList<Character> RowOf(IReadOnlyList<Character> row, IReadOnlyList<Character> members) =>
+            Raised.Count == 0 ? [.. row.Where(m => !Removed.Contains(m))]
+                : [.. members.Where(m => Raised.Contains(m) || (row.Contains(m) && !Removed.Contains(m)))];
 
         /// <summary>The spell sparkle on screen, or null (s133).</summary>
         public SparkleShown? Sparkle { get; init; }
@@ -90,7 +104,8 @@ public sealed class P1CombatFieldRun
     /// <summary>
     /// The fight's start on the field when it opens with Party Options (s136: state 11, h44 <c>+0x0</c> → <c>+0xca</c> → h71
     /// <c>+0x1050</c> → h53 <c>+0x274</c>): <see cref="Black"/> while sound 17 holds the BltCleared screen (the bar too), then
-    /// the set-up (<see cref="SetupDrawn"/> steps; the frame comes last, <see cref="Frame"/> stays false); the bar follows. A
+    /// the set-up (<see cref="SetupDrawn"/> steps; the frame, <see cref="Frame"/>, comes 2 video frames after the last picture and
+    /// the bar one after it, s138 live). A
     /// fight that opens with round 1 (the surprise flags) plays its black in that round's run instead
     /// (<see cref="Plan"/>'s <c>leadBlackMs</c>).
     /// </summary>
@@ -111,10 +126,13 @@ public sealed class P1CombatFieldRun
         var frame = layout.SetupFrameSeconds * 1000;
         if (frame <= 0)
             return null;
-        var steps = CombatFieldLayout.SetupSteps(members, monsters);
+        var steps = CombatFieldLayout.SetupSteps(members, monsters) + FrameAfterBlit - 1; // then the frame, then the bar
         var t = ms - blackMs;
-        return t < steps * frame ? new IntroView(false, (int)(t / frame), false) : null;
+        return t < (steps + 1) * frame ? new IntroView(false, (int)(t / frame), t >= steps * frame) : null;
     }
+
+    /// <summary>Video frames from a fight's last set-up picture to the field's frame (s138 live); a bar follows it by one.</summary>
+    private const int FrameAfterBlit = 2;
 
     /// <summary>When the round's lines start (after the set-up), ms from the run's start.</summary>
     public double SetupMs { get; private init; }
@@ -168,11 +186,13 @@ public sealed class P1CombatFieldRun
     /// the run starts (null: not modelled); <paramref name="leadBlackMs"/> / <paramref name="opensFight"/>: a surprise opening's
     /// round 1 (<see cref="OpensFight"/>); a box that would cross a multiple of
     /// <see cref="CombatFieldMessage.ClockWrapSeconds"/> on it closes there (h80 <c>+0xd2a</c>, s136).
+    /// <paramref name="members"/>: the whole party, for a member the round raises (null: the row only).
     /// </summary>
     public static P1CombatFieldRun Plan(CombatFieldLayout layout, IReadOnlyList<string> log, IReadOnlyList<CombatLineTag> tags,
         IReadOnlyList<Character> party, IReadOnlyList<Monster> monsters, Func<Monster, bool> deadAfter, int speed,
         Func<int, double> soundSeconds, IReadOnlyList<CombatHit>? hits = null, Func<int, int>? pick = null,
-        bool roundEnd = true, double? clockMs = null, double leadBlackMs = 0, bool opensFight = false)
+        bool roundEnd = true, double? clockMs = null, double leadBlackMs = 0, bool opensFight = false,
+        IReadOnlyList<Character>? members = null)
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(log);
@@ -183,9 +203,9 @@ public sealed class P1CombatFieldRun
         ArgumentNullException.ThrowIfNull(soundSeconds);
         var tick = layout.TickSeconds * 1000;
         var lead = Math.Max(0, leadBlackMs); // a surprise opening's round 1: h53 +0x274's BltClear and sound 17 first (s136)
-        // A surprise opening's set-up ends with the frame's PolyDraw (h77 +0x6dc after the BltClear): one more frame with the
-        // whole picture (s138 live: the frame 2 video frames after the last blit, the next fill 1 later).
-        var setupSteps = CombatFieldLayout.SetupSteps(party.Count, monsters.Count) + (opensFight ? 1 : 0);
+        // A surprise opening's set-up ends with the frame's PolyDraw (h77 +0x6dc after the BltClear), s138 live: the frame 2
+        // video frames after the last blit, the next fill 1 later.
+        var setupSteps = CombatFieldLayout.SetupSteps(party.Count, monsters.Count) + (opensFight ? FrameAfterBlit : 0);
         var setupMs = lead + (roundEnd ? setupSteps * layout.SetupFrameSeconds * 1000 : 0);
         var poll = layout.PollSeconds * 1000;
         var waitMs = layout.LinePolls(speed) * poll;
@@ -195,6 +215,7 @@ public sealed class P1CombatFieldRun
         var sounds = new List<(double, int)>();
         var unclaimed = monsters.Where(deadAfter).ToList();
         var dead = new HashSet<Character>(ReferenceEqualityComparer.Instance);
+        var row = party.ToList(); // the row's members, the raised ones added
         var at = setupMs; // h53 +0x2fc: the field cleared and redrawn one picture a WaitTOF
         void Play(int n)
         {
@@ -214,12 +235,12 @@ public sealed class P1CombatFieldRun
                 return;
             ended = true;
             var won = monsters.Count > 0 && monsters.All(deadAfter);
-            var lost = party.Count > 0 && party.All(dead.Contains);
+            var lost = row.Count > 0 && row.All(dead.Contains);
             void Setup()
             {
                 if (lost || frameMs <= 0)
                     return;
-                endSetupSteps = CombatFieldLayout.SetupSteps(party.Count - dead.Count, won ? 0 : monsters.Count(m => !deadAfter(m)));
+                endSetupSteps = CombatFieldLayout.SetupSteps(row.Count - dead.Count, won ? 0 : monsters.Count(m => !deadAfter(m)));
                 endSetupMs = at;
                 at += endSetupSteps * frameMs;
             }
@@ -292,7 +313,15 @@ public sealed class P1CombatFieldRun
             var kind = Match(layout, text, out var name);
             var member = tag?.Member ?? (name is null ? null : party.FirstOrDefault(m => m.Name == name));
             var monster = member is null ? tag?.Monster : null;
-            var isParty = member is not null || (monster is null && name is null);
+            Character? raised = null;
+            if (kind?.Key == ResurrectedKey)
+            {
+                // The one who was DEAD: he fell this round or was not on the row when it began.
+                raised = (members ?? party).FirstOrDefault(m => m.Name == name && (dead.Contains(m) || !row.Contains(m)));
+                if (raised is not null && !dead.Remove(raised))
+                    row.Add(raised);
+            }
+            var isParty = member is not null || raised is not null || (monster is null && name is null);
             var flash = kind?.Flash == true && (member ?? (object?)monster) is not null ? flashMs : 0;
             var attack = tag is { Swing: not CombatSwing.None } || flash > 0 ? attackMs : 0;
             at += flash + attack;
@@ -300,7 +329,7 @@ public sealed class P1CombatFieldRun
             Character? dying = null;
             if (text == GameText.F("core.combat.x_dies", name ?? "\0"))
             {
-                dying = party.FirstOrDefault(m => !dead.Contains(m) && m.Name == name);
+                dying = row.FirstOrDefault(m => !dead.Contains(m) && m.Name == name);
                 if (dying is not null)
                     dead.Add(dying);
                 else if (unclaimed.FirstOrDefault(m => m.Name == name) is { } m)
@@ -323,7 +352,7 @@ public sealed class P1CombatFieldRun
             }
             else if (kind?.SkipsWait(isParty) != true && text.Trim().Length > layout.ShortLine)
                 at += waitMs;
-            lines.Add(new Line(text, member, monster, start, flash, attack, print, at, dying, relaid, slain));
+            lines.Add(new Line(text, member, monster, start, flash, attack, print, at, dying, relaid, slain) { Raised = raised });
             if (kind?.ThenBlank == true) // s154: h38 +0x440's +0xb80(" ", -1) clears the line after its wait
                 lines.Add(new Line(" ", null, null, at, 0, 0, at, at, null, 0, null));
         }
@@ -335,6 +364,9 @@ public sealed class P1CombatFieldRun
             LeadBlackMs = lead, OpensFight = opensFight,
         };
     }
+
+    /// <summary>The field line of a RESURRECTION (h38 <c>+0x428</c>).</summary>
+    private const string ResurrectedKey = P1MapMessageRun.ResurrectedKey;
 
     private double FrameMs { get; init; }
 
@@ -357,6 +389,7 @@ public sealed class P1CombatFieldRun
         var graves = new HashSet<Character>(ReferenceEqualityComparer.Instance);
         var removed = new HashSet<Character>(ReferenceEqualityComparer.Instance);
         var gone = new HashSet<Monster>(ReferenceEqualityComparer.Instance);
+        var raised = new HashSet<Character>(ReferenceEqualityComparer.Instance);
         IReadOnlyList<string>? box = null;
         foreach (var line in Lines)
         {
@@ -374,12 +407,20 @@ public sealed class P1CombatFieldRun
                 (attackingMember, attackingMonster) = (line.Member, line.Monster);
             if (line.Slain is { } slain && ms >= line.AttackStartMs + line.AttackMs)
                 gone.Add(slain);
+            if (line.Raised is { } back && ms >= line.AttackStartMs + line.AttackMs)
+            {
+                raised.Add(back);
+                removed.Remove(back);
+            }
             if (ms >= line.PrintMs)
                 text = line.Text;
             if (line.Dying is { } dying && ms >= line.PrintMs)
             {
                 if (ms >= line.RelaidMs)
+                {
                     removed.Add(dying);
+                    raised.Remove(dying);
+                }
                 else
                     graves.Add(dying);
             }
@@ -396,6 +437,7 @@ public sealed class P1CombatFieldRun
             BarCleared = OpensFight,
             FrameHidden = OpensFight && ms < SetupMs - FrameMs,
             Box = box,
+            Raised = raised,
             Sparkle = Sparkles.FirstOrDefault(s => ms >= s.StartMs && ms < s.EndMs),
         };
     }

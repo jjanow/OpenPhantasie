@@ -40,7 +40,7 @@ public sealed class Phantasie4Campaign
         _tables = tables ?? throw new ArgumentNullException(nameof(tables));
         _rng = rng ?? throw new ArgumentNullException(nameof(rng));
         _itemName = itemName ?? throw new ArgumentNullException(nameof(itemName));
-        _battle = battle;
+        _battle = battle is not null && services is not null ? battle with { SpellNames = services.Names.Spells } : battle;
         Options = options ?? throw new ArgumentNullException(nameof(options));
         if (options.Game != GameId.P4)
             throw new ArgumentException($"IV runs on IV's rules, not {options.Game.Prefix()}'s.", nameof(options));
@@ -380,10 +380,10 @@ public sealed record P4MemberMore(
     int[] ItemCharges, int[] Abilities, int[] Wounds, long Experience, long Account, int AgingFactor, int AgeUnits,
     bool HasAged, int Town, int[]? Spells = null, int[]? Strategy = null, P4MemberRecord? Record = null, int Lifespan = 0);
 
-/// <summary>A saved IV member's record bytes the guild, training and leaving a town read (+1A, +09, +1C, +36, +72, +3B, +01, +B9, +29).</summary>
+/// <summary>A saved IV member's record bytes the guild, training and leaving a town read (+1A, +09, +1C, +36, +72, +3B, +01, +B9, +29, the worn items +64–6B / +B6 / +B7).</summary>
 public sealed record P4MemberRecord(
     int Social, int Score, int Origin, int MagicLevel, bool MpGrowth, int MeleeBonus, int GuildSlot,
-    int SavedRace = 0, int MoveBase = 0, P4AncestorRef[]? Ancestors = null);
+    int SavedRace = 0, int MoveBase = 0, P4AncestorRef[]? Ancestors = null, P4Worn? Worn = null);
 
 /// <summary>A saved IV member: every field <see cref="P4Member"/> holds.</summary>
 public sealed record P4MemberSnapshot(
@@ -395,7 +395,7 @@ public sealed record P4MemberSnapshot(
         new P4MemberMore([.. m.ItemCharges], [.. m.Abilities], [.. m.Wounds], m.Experience, m.Account, m.AgingFactor,
             m.AgeUnits, m.HasAged, m.Town, [.. m.Spells], [.. m.Strategy],
             new P4MemberRecord(m.Social, m.Score, m.Origin, m.MagicLevel, m.MpGrowth, m.MeleeBonus, m.GuildSlot,
-                m.SavedRace, m.MoveBase, [.. m.Ancestors]), m.Lifespan));
+                m.SavedRace, m.MoveBase, [.. m.Ancestors], m.Worn), m.Lifespan));
 
     public P4Member ToMember()
     {
@@ -417,7 +417,7 @@ public sealed record P4MemberSnapshot(
             MagicLevel = More.Record?.MagicLevel ?? 0, MpGrowth = More.Record?.MpGrowth ?? false,
             MeleeBonus = More.Record?.MeleeBonus ?? 0,
             GuildSlot = More.Record?.GuildSlot ?? -1, SavedRace = More.Record?.SavedRace ?? 0,
-            MoveBase = More.Record?.MoveBase ?? 0,
+            MoveBase = More.Record?.MoveBase ?? 0, Worn = More.Record?.Worn ?? P4Worn.None,
             Ancestors = More.Record?.Ancestors is { Length: 2 } an ? [.. an] : [P4AncestorRef.None, P4AncestorRef.None],
         };
     }
@@ -426,7 +426,8 @@ public sealed record P4MemberSnapshot(
 /// <summary>A saved IV party's travel fields: days, the experience pool and the ship (<see cref="P4PartySnapshot.Travel"/>).</summary>
 public sealed record P4PartyTravel(
     int DaysOut, int Daytime, long ExperiencePool, P4ShipState Ship, int ShipNavigator, int ShipMap, int ShipX, int ShipY,
-    int ShipSeaSteps, long GoldSinceTown = 0);
+    int ShipSeaSteps, long GoldSinceTown = 0, int CombatMessageSpeed = P4Party.DefaultMessageSpeed,
+    int MessageSpeed = P4Party.DefaultMessageSpeed);
 
 /// <summary>A saved IV guild and shop: the roster (<c>guils</c>), <c>_par</c>+0A, <c>goods</c> and the live shop stock.</summary>
 public sealed record P4PartyGuild(
@@ -446,7 +447,7 @@ public sealed record P4PartySnapshot(
         [.. p.Members.Select(P4MemberSnapshot.From)], p.Gold, p.AverageLevel, p.Levitating, p.LevitationSteps, [.. p.Pack],
         [.. p.PackCharges], [.. p.StoryFlags], [.. p.LocationFlags],
         new P4PartyTravel(p.DaysOut, p.Daytime, p.ExperiencePool, p.Ship, p.ShipNavigator, p.ShipMap, p.ShipX, p.ShipY,
-            p.ShipSeaSteps, p.GoldSinceTown), p.Elemental,
+            p.ShipSeaSteps, p.GoldSinceTown, p.CombatMessageSpeed, p.MessageSpeed), p.Elemental,
         new P4PartyGuild([.. p.Roster.Select(m => m is null ? null : P4MemberSnapshot.From(m))], p.MaxScore,
             [.. p.GoodsCount], [.. p.GoodsTown], [.. p.ShopStock], p.EncounterLevel, [.. p.HallDescendants],
             [.. p.HallImports]),
@@ -464,6 +465,8 @@ public sealed record P4PartySnapshot(
             DaysOut = Travel.DaysOut, Daytime = Travel.Daytime, ExperiencePool = Travel.ExperiencePool, Ship = Travel.Ship,
             ShipNavigator = Travel.ShipNavigator, ShipMap = Travel.ShipMap, ShipX = Travel.ShipX, ShipY = Travel.ShipY,
             ShipSeaSteps = Travel.ShipSeaSteps, GoldSinceTown = Travel.GoldSinceTown, Elemental = Elemental,
+            CombatMessageSpeed = Travel.CombatMessageSpeed,
+            MessageSpeed = Travel.MessageSpeed,
             Treasury = OpenPhantasie.Core.Treasury.From(Treasury),
         };
         p.Members.AddRange(Members.Select(m => m.ToMember()));

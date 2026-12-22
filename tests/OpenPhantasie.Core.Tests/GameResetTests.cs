@@ -91,16 +91,56 @@ public class GameResetTests
     }
 
     [OriginalDataFact]
-    public void Keep_TreasuryOn_SharesTheTreasury_ThenTheNewGameCollectsIt()
+    public void Keep_TreasuryOn_TheTreasuryStaysAsItIs_AndTheTripGoldJoinsIt()
     {
         var (data, save) = PlayedI("trip");
-        var balance = (save.Treasury?.Balance ?? 0) + 130; // the trip gold joins the treasury
+        save.Treasury = new TreasurySnapshot { Balance = 1001, Trip = 4 }; // odd: a share-out over two would lose a coin
         var banks = save.RosterSlots.OfType<Character>().Sum(c => (long)c.GoldInBank); // not swept yet in the save
         var reset = GameReset.ResetSession(save, data, ResetMode.Keep, dosFog: true);
         var kept = reset.RosterSlots.OfType<Character>().ToList();
         Assert.Equal(2, kept.Count);
-        Assert.All(kept, c => Assert.Equal(0, c.GoldInBank)); // swept into the new game's treasury
-        Assert.Equal(balance / 2 * 2 + banks, reset.Treasury!.Balance); // the treasury's odd remainder is dropped, as for transfers
+        Assert.All(kept, c => Assert.Equal(0, c.GoldInBank));
+        Assert.Equal(1001 + 130 + banks, reset.Treasury!.Balance);
+        Assert.Equal(4, reset.Treasury.Trip);
+    }
+
+    [OriginalDataTheory]
+    [InlineData("off")]
+    [InlineData("trip")]
+    public void Keep_AParkedPartysTripGoldAndXp_GoToItsOwnMembers(string treasury)
+    {
+        var (data, save) = PlayedI(treasury);
+        var bravo = Array.FindIndex(save.RosterSlots, c => c?.Name == "Bravo");
+        var (bank, xp) = (save.RosterSlots[bravo]!.GoldInBank, save.RosterSlots[bravo]!.Experience);
+        var balance = save.Treasury?.Balance ?? 0;
+        var banks = save.RosterSlots.OfType<Character>().Sum(c => (long)c.GoldInBank);
+        save.OtherParties =
+        [
+            new SessionSnapshot { PartySlotIndices = [bravo], PartyGold = 7, Sack = new() { Gold = 4, Experience = 9 } },
+        ];
+        var reset = GameReset.ResetSession(save, data, ResetMode.Keep, dosFog: true);
+        Assert.Equal(xp + 9, reset.RosterSlots[bravo]!.Experience);
+        if (treasury == "off")
+            Assert.Equal(bank + 11, reset.RosterSlots[bravo]!.GoldInBank);
+        else
+            Assert.Equal(balance + banks + 130 + 11, reset.Treasury!.Balance);
+    }
+
+    [Theory]
+    [InlineData(10, new long[] { 100, 100, 100 }, new long[] { 4, 3, 3 }, 0)] // the odd coin to the first
+    [InlineData(10, new long[] { 1, 100, 100 }, new long[] { 1, 5, 4 }, 0)] // what one can't hold goes to the others
+    [InlineData(10, new long[] { 1, 2, 3 }, new long[] { 1, 2, 3 }, 4)] // only what nobody can hold is lost
+    [InlineData(10, new long[0], new long[0], 10)]
+    public void ExactShares_LoseNothingThatFits(long amount, long[] room, long[] expected, long left)
+    {
+        var got = new long[room.Length];
+        Assert.Equal(left, ExactShares.Give(amount, room.Length, (i, share) =>
+        {
+            var fits = Math.Min(share, room[i] - got[i]);
+            got[i] += fits;
+            return share - fits;
+        }));
+        Assert.Equal(expected, got);
     }
 
     [OriginalDataFact]
@@ -216,7 +256,7 @@ public class GameResetTests
 
     // ---- IV -------------------------------------------------------------------------------------------------------------
 
-    private static P4CampaignSnapshot PlayedIV(GameOptions o, out P4Party fresh)
+    private static P4CampaignSnapshot PlayedIV(GameOptions o, out P4Party fresh, TreasurySnapshot? treasury = null)
     {
         var game = Phantasie4World.NewGame(o, new SeededRandomSource(3));
         var p = game.Party;
@@ -226,6 +266,7 @@ public class GameResetTests
         member.Level = 9; // the party copy is the newer record
         p.Members.Add(member);
         p.Gold = 40;
+        p.Treasury = Treasury.From(treasury);
         p.Pack[0] = 5;
         p.StoryFlags[3] = 1;
         p.HallDescendants[1] = 7;
@@ -243,13 +284,25 @@ public class GameResetTests
             ResetMode.Keep);
         Assert.Empty(party.Members);
         Assert.Equal(9, party.Roster[0]!.Level);
-        Assert.Equal(40, party.Roster[0]!.Account); // 1 + 39: IV's ShareOut truncates 40 / 1.0001 (P4Town.ShareOut)
+        Assert.Equal(41, party.Roster[0]!.Account); // 1 + the whole purse
         Assert.Equal(10, party.Roster[2]!.Account);
         Assert.All(party.Roster.OfType<P4Member>(), m => Assert.Equal(P4TownLoop.Pendragon, m.Town));
         Assert.Equal(0, party.Gold);
         Assert.Equal(5, party.Pack[0]); // the pack is party storage (Distribute's P): it comes over
         Assert.Equal(0, party.StoryFlags[3]);
         Assert.Equal(7, party.HallDescendants[1]); // the Hall stays
+    }
+
+    [OriginalDataFact]
+    public void IV_Keep_TreasuryOn_TheTreasuryStaysAsItIs()
+    {
+        var o = GameOptions.ForPreset(GameId.P4).With("treasury", "trip");
+        var save = PlayedIV(o, out var party, new TreasurySnapshot { Balance = 1001, Trip = 4 });
+        GameReset.ResetPhantasie4(save, party, o, Phantasie4World.NewGame(o, new SeededRandomSource(5)).Tables.Towns,
+            ResetMode.Keep);
+        Assert.Equal(1001 + 40 + 11, party.Treasury.Balance); // the purse and the two accounts (1 + 10) join it
+        Assert.Equal(4, party.Treasury.Trip);
+        Assert.All(party.Roster.OfType<P4Member>(), m => Assert.Equal(0, m.Account));
     }
 
     [OriginalDataFact]

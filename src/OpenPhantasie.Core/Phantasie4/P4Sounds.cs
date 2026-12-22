@@ -102,11 +102,11 @@ public static class P4Sounds
 
 /// <summary>
 /// s152: the sound moments (<see cref="P4Sounds"/>) a Phantasie IV game noted, for the front end: a sequence that only
-/// grows, and the last 32 moments. Not saved.
+/// grows, and the last 4096 moments. Not saved.
 /// </summary>
 public sealed class P4SoundLog
 {
-    private const int Kept = 32;
+    public const int Kept = 4096; // a round of IV's combat, played later in its own time
     private readonly List<string> _moments = [];
 
     /// <summary>How many moments were ever noted.</summary>

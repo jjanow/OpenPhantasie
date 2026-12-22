@@ -30,7 +30,9 @@ public static class GameIdExtensions
 /// games that have it by default per the manuals, and whether its rules are decoded and built. A module that is not
 /// <see cref="Implemented"/> is a placeholder: it has no behaviour and can't be enabled. A module that is not
 /// <see cref="CrossGame"/> is a game's own combat core (its order set): an option only in the games that have it by
-/// default, never offered elsewhere (the cross-game variants are T5's).
+/// default, never offered elsewhere (the cross-game variants are T5's). <see cref="OnlyIn"/> (null = every game) names the
+/// games a module can be added to: III's combat parts plug into the shared round loop of I and II, while IV has its own.
+/// <see cref="Needs"/> names a module this one does nothing without: switching this one on switches that one on too.
 /// </summary>
 public sealed record FeatureModuleDescriptor(
     string Id,
@@ -40,14 +42,19 @@ public sealed record FeatureModuleDescriptor(
     string Source,
     IReadOnlyList<GameId>? AlsoDefaultIn = null,
     bool CrossGame = true,
-    bool BuiltIntoHome = false)
+    bool BuiltIntoHome = false,
+    IReadOnlyList<GameId>? OnlyIn = null,
+    string? Needs = null)
 {
     /// <summary>
     /// Can be switched on or off in <paramref name="game"/>'s rules. A <see cref="BuiltIntoHome"/> module is no switch in
     /// its home game (the rule is part of that game's own code there).
     /// </summary>
     public bool IsOptionalIn(GameId game) =>
-        Implemented && !(BuiltIntoHome && game == HomeGame) && (CrossGame || IsDefaultIn(game));
+        Implemented && !(BuiltIntoHome && game == HomeGame) && (CrossGame || IsDefaultIn(game)) && FitsIn(game);
+
+    /// <summary>The module has a place in <paramref name="game"/> (<see cref="OnlyIn"/>).</summary>
+    public bool FitsIn(GameId game) => OnlyIn is null || OnlyIn.Contains(game);
 
     /// <summary>
     /// On by default in <paramref name="game"/>: its home game, or a game the manuals say has it unchanged. Never for a
@@ -109,6 +116,20 @@ public interface IMonsterMeleeModule : IFeatureModule
         List<string> log);
 }
 
+/// <summary>
+/// To-hit hook: a module that changes the chance of a hand-weapon blow in Phantasie I / II's melee. The chance comes in
+/// units of 1 / <c>unit</c> percent: the party's is a plain percentage (unit 1), a monster's is DOS's metric (unit 6, hit
+/// while <c>roll · 6 &lt; metric</c>). Modules run in set order; with none the chance is untouched.
+/// </summary>
+public interface IHitChanceModule : IFeatureModule
+{
+    /// <summary>A party member's melee swing at <paramref name="target"/>.</summary>
+    int PartyMelee(CombatEncounter encounter, Character member, Monster target, int chance, int unit);
+
+    /// <summary>A monster's melee swing at <paramref name="target"/>.</summary>
+    int MonsterMelee(CombatEncounter encounter, MonsterRank group, Character target, int chance, int unit);
+}
+
 /// <summary>Where a hit came from: combat (melee, specials, spells) or the dungeon and wilderness outside combat.</summary>
 public enum DamageSource
 {
@@ -157,6 +178,9 @@ public sealed class DamageHit
     /// <summary>The spell (<see cref="SpellId"/> index) for <see cref="DamageSource.PartySpell"/>, else null.</summary>
     public int? SpellIndex { get; init; }
 
+    /// <summary>A party melee blow aimed at the head or torso (III's Aim, <see cref="P3AimModule"/>).</summary>
+    public bool Aimed { get; init; }
+
     /// <summary>The trap's level <c>a</c> for <see cref="DamageSource.Trap"/>, else null.</summary>
     public int? TrapLevel { get; init; }
 
@@ -173,7 +197,26 @@ public interface IDamageModule : IFeatureModule
 {
     void BeforeDamage(DamageHit hit, List<string> log);
 
+    /// <summary>
+    /// Between the HP loss (and its "takes n damage" line) and the death test, for hits in combat and outside it.
+    /// <paramref name="hpBefore"/> is the HP before the hit. True = the target dies whatever HP is left (III: head or torso
+    /// gone).
+    /// </summary>
+    bool AfterHpLoss(DamageHit hit, int hpBefore, List<string> log) => false;
+
     void AfterDamage(DamageHit hit, bool killed, List<string> log);
+}
+
+/// <summary>
+/// Order hook, asked before the action modules: a module that replaces whatever order a member picks (III: a useless
+/// right arm forces PARRY).
+/// </summary>
+public interface IOrderGateModule : IFeatureModule
+{
+    bool TryGate(in CombatOrderRequest request, IRandomSource rng, out int packedAction);
+
+    /// <summary>True while <paramref name="member"/>'s orders are replaced, so the menu asks no rank and a blow is lost.</summary>
+    bool ForcesParry(Character member);
 }
 
 /// <summary>
@@ -228,11 +271,17 @@ public static class FeatureModuleRegistry
         + "09-trilogy.md Open user decisions (s72)",
         BuiltIntoHome: true);
 
-    /// <summary>Placeholder: III's body-part injury (damage hook). Not decoded.</summary>
+    private static readonly GameId[] SharedRoundLoop = [GameId.P1, GameId.P2];
+
+    /// <summary>
+    /// III's body-part injury for I and II (<see cref="P3BodyInjuryModule"/>): melee hits injure, break or remove a body
+    /// area, on members and monsters. III itself has it in <see cref="P3CombatActions"/>.
+    /// </summary>
     public static readonly FeatureModuleDescriptor BodyPartInjury = new(
-        "p3.body-part-injury", GameId.P3, Implemented: false,
-        "Head/Torso/arms/legs, Okay/Injured/Broken/Gone, on adventurers and monsters (not decoded)",
-        "09-trilogy-matrix.md §2; 09-trilogy-manual-p3.md");
+        "p3.body-part-injury", GameId.P3, Implemented: true,
+        "Head/Torso/arms/legs, Okay/Injured/Broken/Gone, on adventurers and monsters",
+        "III PDF 7, 9, 14-15; reverse-engineering/dos/phantasie3/logic-specs/body-areas.md; docs/plan/17-cross-game-modules.md",
+        BuiltIntoHome: true, OnlyIn: SharedRoundLoop);
 
     /// <summary>Placeholder: III's bows ("8) Fire", Fire Bow skill). Not decoded.</summary>
     public static readonly FeatureModuleDescriptor Bows = new(
@@ -240,27 +289,43 @@ public static class FeatureModuleRegistry
         "Bow slot, Fire Bow skill, Fire order; replaces II's rocks (not decoded)",
         "09-trilogy-matrix.md §2; III PDF 4, 8");
 
-    /// <summary>Placeholder: III's Aim (one blow at head or torso). Not decoded.</summary>
+    /// <summary>
+    /// III's Aim for I and II (<see cref="P3AimModule"/>): one blow with III's Aim row for the hit location. Only the location
+    /// sets it apart, so it needs <see cref="BodyPartInjury"/>. III itself has it in <see cref="P3CombatActions"/>.
+    /// </summary>
     public static readonly FeatureModuleDescriptor Aim = new(
-        "p3.aim", GameId.P3, Implemented: false,
-        "Aim: one blow at head or torso, lower hit chance (not decoded)",
-        "09-trilogy-matrix.md §2; III PDF 8-9");
+        "p3.aim", GameId.P3, Implemented: true,
+        "Aim: one blow at head or torso, half the attack percentage, from 150 on",
+        "III PDF 8-9; D3-013; reverse-engineering/dos/phantasie3/logic-specs/combat-actions-and-ranks.md section 3; "
+        + "docs/plan/17-cross-game-modules.md",
+        BuiltIntoHome: true, OnlyIn: SharedRoundLoop, Needs: "p3.body-part-injury");
 
-    /// <summary>Placeholder: III's party ranks Front / Middle / Back. Not decoded.</summary>
+    /// <summary>
+    /// III's party ranks Front / Middle / Back for I and II (<see cref="P3PartyRanksModule"/>): III's rank term on hand-weapon
+    /// blows both ways, and Change Rank in the order menu. III itself has them in <see cref="P3CombatActions"/>.
+    /// </summary>
     public static readonly FeatureModuleDescriptor PartyRanks = new(
-        "p3.party-ranks", GameId.P3, Implemented: false,
-        "Front/Middle/Back ranks with relative hit and defence bonus (not decoded)",
-        "09-trilogy-matrix.md §2; III PDF 8");
+        "p3.party-ranks", GameId.P3, Implemented: true,
+        "Front/Middle/Back ranks: 30 % per step from the party's average on hand-weapon blows, both ways",
+        "III PDF 8; reverse-engineering/dos/phantasie3/logic-specs/combat-actions-and-ranks.md section 1; docs/plan/17-cross-game-modules.md",
+        BuiltIntoHome: true, OnlyIn: SharedRoundLoop);
 
-    /// <summary>All known modules in menu order: built ones first, then the placeholders.</summary>
+    /// <summary>All known modules in menu order. Ranks before injury: III adds the rank term, then the target's status rule.</summary>
     public static IReadOnlyList<FeatureModuleDescriptor> All { get; } =
-        [P1CombatOrders, P3CombatActions, RockThrowing, Lineage, BodyPartInjury, Bows, Aim, PartyRanks];
+        [P1CombatOrders, P3CombatActions, RockThrowing, Lineage, PartyRanks, BodyPartInjury, Bows, Aim];
+
+    /// <summary>
+    /// The other games' modules <paramref name="game"/>'s options offer. None in IV: its fights (<c>P4Battle</c>), creation
+    /// and training run no module, so a switch there (II's Toss Rock) would do nothing.
+    /// </summary>
+    public static IReadOnlyList<FeatureModuleDescriptor> OfferedTo(GameId game) =>
+        game == GameId.P4 ? [] : [.. All.Where(m => !m.IsDefaultIn(game) && m.CrossGame && m.HomeGame != game && m.FitsIn(game))];
 
     public static FeatureModuleDescriptor? Find(string id) =>
         All.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.Ordinal));
 
     /// <summary>A fresh instance of a built module; throws for a placeholder or an unknown id.</summary>
-    public static IFeatureModule Create(string id)
+    public static IFeatureModule Create(string id, InjuryTables? injury = null)
     {
         var descriptor = Find(id) ?? throw new ArgumentException($"Unknown feature module '{id}'.", nameof(id));
         if (!descriptor.Implemented)
@@ -270,6 +335,9 @@ public static class FeatureModuleRegistry
             "p1.combat-orders" => new P1CombatOrdersModule(),
             "p2.rock-throwing" => new P2RockThrowingModule(),
             "p3.combat-actions" => new P3CombatModule(),
+            "p3.party-ranks" => new P3PartyRanksModule(),
+            "p3.body-part-injury" => new P3BodyInjuryModule(injury),
+            "p3.aim" => new P3AimModule(),
             "p4.lineage" => new LineageModule(),
             _ => throw new NotSupportedException($"Feature module '{id}' has no implementation."),
         };
@@ -285,6 +353,8 @@ public sealed class FeatureModuleSet
     private readonly ICombatActionModule[] _actions;
     private readonly IDamageModule[] _damage;
     private readonly IMonsterMeleeModule[] _monsterMelee;
+    private readonly IHitChanceModule[] _hitChance;
+    private readonly IOrderGateModule[] _gates;
 
     private FeatureModuleSet(GameId game, IReadOnlyList<IFeatureModule> modules)
     {
@@ -293,6 +363,8 @@ public sealed class FeatureModuleSet
         _actions = modules.OfType<ICombatActionModule>().ToArray();
         _damage = modules.OfType<IDamageModule>().ToArray();
         _monsterMelee = modules.OfType<IMonsterMeleeModule>().ToArray();
+        _hitChance = modules.OfType<IHitChanceModule>().ToArray();
+        _gates = modules.OfType<IOrderGateModule>().ToArray();
         CombatChoices = _actions.SelectMany(a => a.Choices).ToArray();
     }
 
@@ -313,7 +385,7 @@ public sealed class FeatureModuleSet
     /// A game's own placeholders are left out (see <see cref="MissingDefaults"/>).
     /// </summary>
     public static FeatureModuleSet ForGame(
-        GameId game, IEnumerable<string>? enable = null, IEnumerable<string>? disable = null)
+        GameId game, IEnumerable<string>? enable = null, IEnumerable<string>? disable = null, InjuryTables? injury = null)
     {
         var on = new HashSet<string>(StringComparer.Ordinal);
         foreach (var d in FeatureModuleRegistry.All)
@@ -327,12 +399,15 @@ public sealed class FeatureModuleSet
             if (!d.IsOptionalIn(game))
                 throw new NotSupportedException($"Feature module '{id}' is {d.HomeGame.Prefix()}'s own and can't be used in {game.Prefix()}.");
             on.Add(id);
+            if (d.Needs is { } needs)
+                on.Add(needs);
         }
         foreach (var id in disable ?? [])
             on.Remove(id);
+        on.RemoveWhere(id => FeatureModuleRegistry.Find(id)?.Needs is { } needs && !on.Contains(needs));
         var modules = FeatureModuleRegistry.All
             .Where(d => on.Contains(d.Id))
-            .Select(d => FeatureModuleRegistry.Create(d.Id))
+            .Select(d => FeatureModuleRegistry.Create(d.Id, injury))
             .ToArray();
         return new FeatureModuleSet(game, modules);
     }
@@ -364,6 +439,9 @@ public sealed class FeatureModuleSet
         ArgumentNullException.ThrowIfNull(request.Member);
         ArgumentNullException.ThrowIfNull(request.Prep);
         ArgumentNullException.ThrowIfNull(rng);
+        foreach (var g in _gates)
+            if (g.TryGate(request, rng, out var gated))
+                return gated;
         foreach (var a in _actions)
             if (a.TryChoose(request, rng, out var packed))
                 return packed;
@@ -374,6 +452,9 @@ public sealed class FeatureModuleSet
     internal void ResolvePartyAction(
         CombatEncounter encounter, int memberIndex, int packedAction, IRandomSource rng, List<string> log)
     {
+        // III's 0xc03b: an arm broken since the order was given loses the blow; a cast goes ahead (0xce66 has no such test).
+        if (ForcesParry(encounter.Party.Members[memberIndex]) && !CombatAction.TryDecodeCast(packedAction, out _, out _))
+            return;
         foreach (var a in _actions)
             if (a.TryResolve(encounter, memberIndex, packedAction, rng, log))
                 return;
@@ -390,9 +471,27 @@ public sealed class FeatureModuleSet
         return false;
     }
 
+    /// <summary>A party member's melee chance after the modules (<see cref="IHitChanceModule"/>); unchanged with none.</summary>
+    public int PartyMeleeChance(CombatEncounter encounter, Character member, Monster target, int chance)
+    {
+        foreach (var m in _hitChance)
+            chance = m.PartyMelee(encounter, member, target, chance, 1);
+        return chance;
+    }
+
+    /// <summary>A monster's melee metric after the modules (<see cref="IHitChanceModule"/>); unchanged with none.</summary>
+    internal int MonsterMeleeMetric(CombatEncounter encounter, MonsterRank group, Character target, int metric)
+    {
+        foreach (var m in _hitChance)
+            metric = m.MonsterMelee(encounter, group, target, metric, CombatMath.MonsterMetricPerPercent);
+        return metric;
+    }
+
     /// <summary>The menu's rank question for an order (<see cref="ICombatActionModule.AsksRank"/>); null = no module rule.</summary>
     public bool? AsksRank(CombatEncounter encounter, int memberIndex, CombatChoice choice)
     {
+        if (ForcesParry(encounter.Party.Members[memberIndex]))
+            return false;
         foreach (var a in _actions)
             if (a.AsksRank(encounter, memberIndex, choice) is { } asks)
                 return asks;
@@ -406,6 +505,18 @@ public sealed class FeatureModuleSet
             d.BeforeDamage(hit, log);
         return hit.Amount;
     }
+
+    /// <summary>Every damage module's <see cref="IDamageModule.AfterHpLoss"/>; true when one says the target dies.</summary>
+    internal bool AfterHpLoss(DamageHit hit, int hpBefore, List<string> log)
+    {
+        var dies = false;
+        foreach (var d in _damage)
+            dies |= d.AfterHpLoss(hit, hpBefore, log);
+        return dies;
+    }
+
+    /// <summary>A module replaces every order of <paramref name="member"/> with PARRY (<see cref="IOrderGateModule"/>).</summary>
+    public bool ForcesParry(Character member) => Array.Exists(_gates, g => g.ForcesParry(member));
 
     internal void AfterDamage(DamageHit hit, bool killed, List<string> log)
     {

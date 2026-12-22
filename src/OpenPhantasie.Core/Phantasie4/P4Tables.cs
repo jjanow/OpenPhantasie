@@ -14,11 +14,21 @@ public sealed record P4Tables(
     P4OutdoorTables Outdoor,
     P4ManualAmounts Amounts,
     P4ServiceTables? Services = null,
-    SharedAgingModel? SharedAging = null) // QoL shared-aging (13-aging-normalised.md): GameData/shared/aging.json
+    SharedAgingModel? SharedAging = null, // QoL shared-aging (13-aging-normalised.md): GameData/shared/aging.json
+    P4TransferTables? Transfers = null)
 {
+    /// <summary>The numbers of the transfers into IV (<c>transfer</c>); a table set built without them cannot run one.</summary>
+    public P4TransferTables Transfer => Transfers ?? throw new InvalidOperationException("IV's transfer tables are not loaded.");
+
     /// <summary>The service tables (towns, guild, menus); a table set built without them cannot run those screens.</summary>
     public P4ServiceTables Service => Services ?? throw new InvalidOperationException("IV's service tables are not loaded.");
 }
+
+/// <summary>
+/// The remaster's transfers into IV (<c>ancestry.md</c> sections 8.3, 8.4): the experience a III character brings per level,
+/// and the social class an I / II character gets in the Hall.
+/// </summary>
+public sealed record P4TransferTables(int JoinXpPerLevel, int EarlierGameSocial);
 
 /// <summary>Classes, races and abilities by number (IV numbering, <c>names.json</c>).</summary>
 public static class P4Ids

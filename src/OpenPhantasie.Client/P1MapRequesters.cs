@@ -182,7 +182,12 @@ public static class P1MapRequesters
             need = Math.Max(need, s.Rows[i].X + rows[i].Length * GlyphAdvance);
         if (need + EdgeRoom > b.W)
             b = b with { W = need + EdgeRoom };
-        Frame(ops, b, s.FillPen, s.Borders, b.W - s.Box.W);
+        // T5 p3.body-part-injury: hurt body areas get rows under the buttons, and the requester grows by them.
+        var hurt = InjuryText.SheetLines(member, (b.W - 2 * s.LevelAt.X) / GlyphAdvance);
+        b = b with { H = b.H + 9 * hurt.Count };
+        Frame(ops, b, s.FillPen, s.Borders, b.W - s.Box.W, b.H - s.Box.H);
+        for (var i = 0; i < hurt.Count; i++)
+            Text(ops, b, (s.LevelAt.X, s.Box.H - 4 + 9 * i), s.LevelPen, hurt[i]);
         if (!rolled) // h23 +0xc08 points IText 123 at the blank slot
             Text(ops, b, s.NameAt, s.NamePen, member.Name, title: true);
         Text(ops, b, s.LevelAt, s.LevelPen, level);
@@ -374,6 +379,7 @@ public static class P1MapRequesters
     {
         ArgumentNullException.ThrowIfNull(layout);
         IEnumerable<string> ids = [.. layout.Menus.Values, .. layout.Oks.Values, .. layout.Kinds.Values, .. layout.Town.Values];
+        ids = ids.Concat(layout.Windows.Values.SelectMany(w => w.Texts.Select(t => t.Text).Concat(w.Buttons.Select(b => b.Label))));
         if (layout.ScrollText is { } scroll)
             ids = ids.Append(scroll.Exit.Label);
         if (layout.BlackKnights is { } k)
@@ -387,18 +393,19 @@ public static class P1MapRequesters
         return ids;
     }
 
-    private static void Text(List<RequesterOp> ops, Box b, (int X, int Y) at, int pen, string text, bool title = false) =>
+    internal static void Text(List<RequesterOp> ops, Box b, (int X, int Y) at, int pen, string text, bool title = false) =>
         ops.Add(new RequesterOp(RequesterOpKind.Text, new Box(b.X + at.X, b.Y + at.Y, 1, 1), pen, text, title));
 
-    private static void Frame(List<RequesterOp> ops, Box b, int fill, IReadOnlyList<RequesterOutline> borders, int grow = 0)
+    internal static void Frame(List<RequesterOp> ops, Box b, int fill, IReadOnlyList<RequesterOutline> borders, int grow = 0,
+        int growDown = 0)
     {
         ops.Add(new RequesterOp(RequesterOpKind.Fill, b, fill));
         foreach (var o in borders) // grow: a widened requester's outlines widen with it
-            ops.Add(new RequesterOp(RequesterOpKind.Outline, new Box(b.X + o.Rect.X, b.Y + o.Rect.Y, o.Rect.W + grow, o.Rect.H), o.Pen));
+            ops.Add(new RequesterOp(RequesterOpKind.Outline, new Box(b.X + o.Rect.X, b.Y + o.Rect.Y, o.Rect.W + grow, o.Rect.H + growDown), o.Pen));
     }
 
     /// <summary>The game's button render: Borders 0 / 1 at (−2, −2) and (−1, −1), the face, the label (JAM1).</summary>
-    private static void Button(List<RequesterOp> ops, Box r, int face, int border, string label, int dx, int dy, int ink)
+    internal static void Button(List<RequesterOp> ops, Box r, int face, int border, string label, int dx, int dy, int ink)
     {
         ops.Add(new RequesterOp(RequesterOpKind.Outline, new Box(r.X - 2, r.Y - 2, r.W + 4, r.H + 4), border));
         ops.Add(new RequesterOp(RequesterOpKind.Outline, new Box(r.X - 1, r.Y - 1, r.W + 2, r.H + 2), border));

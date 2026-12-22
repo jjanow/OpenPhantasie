@@ -28,9 +28,9 @@ public static class P3Spells
     public const int ResurrectionConFloor = 3;
 
     /// <summary>
-    /// III's Resurrection (#44, root <c>0x18b6</c>) after the shared caster raised <paramref name="raised"/>: HP 1, magic
+    /// III's Resurrection (#44, root <c>0x18b6</c>) on the picked <paramref name="raised"/>, with no roll: HP 1, magic
     /// full, all six body areas Okay, CON − <c>rnd(2)</c> with a floor of 3 (III loses no CON at death, unlike I; the
-    /// manual agrees). The raise chance itself is the shared caster's (I's) `[~]`.
+    /// manual agrees).
     /// </summary>
     public static void AfterResurrection(GameOptions? rules, Character raised, IRandomSource rng)
     {
@@ -48,18 +48,42 @@ public static class P3Spells
     }
 
     /// <summary>
-    /// After a Healing I–IV cast in III: the target's body areas take the tier's cure points (root <c>0x194d</c>, manual
+    /// After a Healing I–IV cast in III (and in I / II with <c>p3.body-part-injury</c>; nobody has a body without it): the target's body areas take the tier's cure points (root <c>0x194d</c>, manual
     /// D3-031 order, D3-014 tier IV), and its status follows the body.
     /// </summary>
     public static void CureBody(GameOptions? rules, Character target, int spellIndex)
     {
-        if (rules?.Game != GameId.P3 || spellIndex > SpellId.HealingIv || target.BodyCondition is null)
+        if (spellIndex > SpellId.HealingIv)
             return;
-        var body = P3BodyAreas.Of(target);
-        if (body.AllOkay)
-            return;
-        body.Heal(P3BodyAreas.HealingCurePoints(spellIndex + 1, rules), rules);
-        target.BodyCondition = body.ToCondition();
-        Phantasie3Campaign.ApplyBodyStatus(target, body);
+        P3BodyInjuryModule.Cure(target,
+            P3BodyAreas.HealingCurePoints(spellIndex + 1, rules ?? GameOptions.ManualPhantasieI), rules);
+    }
+
+    /// <summary>
+    /// III's Use Item on a potion (DOS root <c>0x94a5</c>, Amiga <c>0xec76</c>; <c>body-areas.md</c>): a Dead member refuses
+    /// it and it is kept (string 417); Healing 1–10 gives n² HP and cures the body as Healing I–IV do (1–3, 4–6, 7–9, 10);
+    /// Magic 1–10 gives 3n. Then the list closes up over it (I leaves a gap).
+    /// </summary>
+    public static MagicResult UsePotion(Character owner, Character target, int slot, GameOptions rules)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(target);
+        if ((uint)slot >= (uint)owner.InventoryItemIds.Count)
+            return MagicResult.Fail(GameText.S("core.magic.no_item_in_slot"));
+        var id = owner.InventoryItemIds[slot];
+        if (!Magic.IsPotion(id))
+            return MagicResult.Fail(GameText.S("core.magic.not_a_potion"));
+        if (target.Status == CharacterStatus.Dead)
+            return MagicResult.Fail(GameText.S("core.p3.cannot_train")); // the same line as Training's refusal
+        owner.InventoryItemIds.RemoveAt(slot);
+        if (Magic.IsHealingPotion(id))
+        {
+            var gained = Magic.ApplyHealing(target, Magic.PotionHealingAmount(id));
+            P3BodyInjuryModule.Cure(target, P3BodyAreas.PotionCurePoints(id - 100, rules), rules);
+            return MagicResult.Ok(GameText.S("core.p3.potion_health_improves"), hpRestored: gained);
+        }
+        var restored = Math.Min(Math.Max(0, target.MagicMax - target.MagicCur), Magic.PotionMagicAmount(id));
+        target.MagicCur += restored;
+        return MagicResult.Ok(GameText.S("core.p3.potion_magic_restores"), mpRestored: restored);
     }
 }

@@ -1,6 +1,6 @@
 {
  "_schema": "phantasie.strings-fallback/v1",
- "_note": "The remaster's own wording for the shared and Phantasie I table lines an import without I's tables lacks (10-importer.md 7.6): the ids with original parts (strings/en.sources.json) that the Atari ST II, the Apple II II, DOS III, Amiga III or X68000 IV does not give, for a game that shows them (II leaves out III's ids; IV shows only its Hall's core.p4. ids of these tables). Left out: I's Amiga field / map / town screens (p1field., p1map., p1town., amiga.; s165: but p1field.scroll.ok, requester 19's O.K. label, whose text the ST holds too), I's ending (core.endgame.) and IV's p4. ids. Single words, game terms (classes, races, stats, spell names), short labels and fixed-width sheet rows keep the table's text; lines are reworded, format items unchanged. The II, III and IV pipelines write it (II and III with their own game's fallback) to strings/en.fallback.<profile>.json in the import, under every other imported file, so a version that holds the line (DOS I, Amiga I, the game's own copy) still wins.",
+ "_note": "The remaster's own wording for the shared and Phantasie I table lines an import without I's tables lacks (10-importer.md 7.6): the ids with original parts (strings/en.sources.json) that the Atari ST II, the Apple II II, DOS III, Amiga III or X68000 IV does not give, for a game that shows them (II leaves out III's ids; IV shows only its Hall's core.p4. ids of these tables). Left out: I's Amiga field / map / town screens (p1field., p1map., p1town., amiga.; s165: but p1field.scroll.ok, requester 19's O.K. label, and s231: p1town.the_inn, .who_will_shop, .resting_in_peace, whose text the ST holds too), I's ending (core.endgame.) and IV's p4. ids. Single words, game terms (classes, races, stats, spell names), short labels and fixed-width sheet rows keep the table's text; lines are reworded, format items unchanged. The II, III and IV pipelines write it (II and III with their own game's fallback) to strings/en.fallback.<profile>.json in the import, under every other imported file, so a version that holds the line (DOS I, Amiga I, the game's own copy) still wins.",
  "language": "en",
  "tables": {
   "shared": {
@@ -95,6 +95,9 @@
    "core.p4.hall_game_iii": "Phantasie III",
    "core.p4.hall_list_ii": "== Phantasie II ==",
    "p1field.scroll.ok": "O.K.",
+   "p1town.the_inn": "THE INN",
+   "p1town.who_will_shop": "WHO IS SHOPPING?",
+   "p1town.resting_in_peace": "{0,-9} LIES IN PEACE",
    "core.item.bow_damage_x": "BOW: {0} DAMAGE POINTS",
    "distribute.name_class_sh_ar_bw_wp": "MEMBER      CLASS  SH  AR  BW  WP   #",
    "pad.combat.rank_x": "RANK {0}",
@@ -264,9 +267,7 @@
    "ui.x_gold_x_party_x_x": "{0} GOLD {1} PARTY {2}/{3} {4}",
    "ui.x_gold_x_party_x_x_2": "{0}   GOLD {1}   PARTY {2}/{3}   SCALE x{4}",
    "ui.x_x_party_x_x": "{0} {1} PARTY {2}/{3} {4}",
-   "ui.x_party_x_x": "{0} PARTY {1}/{2} {3}",
    "ui.x_x_party_x_scale_x": "{0}   {1}   PARTY {2}/{3}   SCALE x{4}",
-   "ui.x_party_x_scale_x": "{0}   PARTY {1}/{2}   SCALE x{3}",
    "ui.phantasie": "PHANTASIE",
    "ui.x_armory": "{0} ARMORY",
    "ui.gold_x_shopper_x": "Gold {0}  Shopper {1}",
@@ -448,6 +449,7 @@
    "core.guild.learn_failed": "Not learned",
    "core.guild.learn_learned": "Learned",
    "core.magic.x_is_resurrected": "{0} LIVES AGAIN",
+   "ui.cmp_nothing": "NOTHING",
    "core.magic.monsters_at_level_x": "MONSTER LEVEL: {0}",
    "core.magic.cast_spell_x": "Spell #{0}.",
    "core.magic.x_is_healed": "{0} HEALS",

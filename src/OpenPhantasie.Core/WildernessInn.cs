@@ -73,6 +73,7 @@ public static class WildernessInn
             lines.Add(Pad(m.Name) + (gains ? GameText.S("core.inn.gains_more_magic") : GameText.S("core.inn.is_resting")));
             m.MagicCur = m.MagicMax;
             m.HpCur = m.HpMax;
+            P3BodyInjuryModule.InnStay(m, rules);
             if (ages)
                 m.AgeClock += TownMenus.InnStayAgeClockUnits; // D-008 (DOS: time += 1000 instead)
         }

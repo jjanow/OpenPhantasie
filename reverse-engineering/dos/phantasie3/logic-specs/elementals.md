@@ -64,8 +64,8 @@ add(r):                                       # r = roster index
 
 - The elemental **does not count** toward the six (manual "does not count as a member") and needs **at least one
   character** in the party, not six (manual question Q12; I's "will only serve a party of six" is not III's rule).
-- Guild ▸ Add with all 7 slots filled: "The party is fully assembled." (elemental present) or "You can only add an
-  elemental." `[C]` strings, `[~]` exact branch.
+- Guild ▸ Add with all 7 slots filled: "[original text]" (elemental present) or "You can only add an
+  elemental." `[C]`; as the characters stop at six, only the first is ever seen (Amiga FORMAT.md 8.4).
 - Drop Member on the elemental clears the flag and `filled_slots` (ovl2 `0x3c92`). Built (`drops_elemental`): the
   remaster's Drop list holds the loaded elemental after the characters (`GameSession.TryDropElemental`).
 - Drop Member on a **character** with an elemental loaded `[C]` (static, ovl2 `0x3d09…0x3e5a`): the records after

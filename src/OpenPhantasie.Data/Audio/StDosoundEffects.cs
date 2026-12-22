@@ -19,8 +19,11 @@ public sealed record StDosoundEffects(string FilePath, IReadOnlyDictionary<int, 
     /// </summary>
     public IReadOnlyDictionary<int, StDosoundRepeat> Repeats { get; init; } = new Dictionary<int, StDosoundRepeat>();
 
-    /// <summary>Whether the pack has sound <paramref name="sound"/> (a table script or a repeat).</summary>
-    public bool Has(int sound) => Sounds.ContainsKey(sound) || Repeats.ContainsKey(sound);
+    /// <summary>Dosound scripts the manifest holds itself (hex bytes), not the program's: the BIOS bell.</summary>
+    public IReadOnlyDictionary<int, byte[]> Scripts { get; init; } = new Dictionary<int, byte[]>();
+
+    /// <summary>Whether the pack has sound <paramref name="sound"/> (a table script, a repeat or a script of its own).</summary>
+    public bool Has(int sound) => Sounds.ContainsKey(sound) || Repeats.ContainsKey(sound) || Scripts.ContainsKey(sound);
 
     /// <summary>The script <c>0xb92a</c> passes to Dosound for <paramref name="repeat"/> (null when out of the image).</summary>
     public static byte[]? BuildRepeat(byte[] image, StDosoundRepeat repeat)
@@ -45,6 +48,8 @@ public sealed record StDosoundEffects(string FilePath, IReadOnlyDictionary<int, 
     public DosoundScore? Score(byte[] image, int sound)
     {
         ArgumentNullException.ThrowIfNull(image);
+        if (Scripts.TryGetValue(sound, out var own))
+            return DosoundScore.Parse(own);
         if (Repeats.TryGetValue(sound, out var repeat))
             return BuildRepeat(image, repeat) is { } script ? DosoundScore.Parse(script) : null;
         return Sounds.TryGetValue(sound, out var offset) && offset < image.Length
@@ -81,9 +86,24 @@ public sealed record StDosoundEffects(string FilePath, IReadOnlyDictionary<int, 
                 throw Bad($"repeat {n}: count / tail_length");
             repeats[n] = new StDosoundRepeat(Offset(r.Body, n), r.Count, Offset(r.Tail, n), r.TailLength);
         }
+        var scripts = new Dictionary<int, byte[]>();
+        foreach (var (key, hex) in dto.Scripts ?? [])
+        {
+            if (!int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 0)
+                throw Bad($"script number '{key}'");
+            try
+            {
+                scripts[n] = Convert.FromHexString(hex.Replace(" ", "", StringComparison.Ordinal));
+            }
+            catch (FormatException)
+            {
+                throw Bad($"script {n}: not hex bytes");
+            }
+        }
         return new StDosoundEffects(Path.GetFullPath(Path.Combine(rootDirectory, dto.File)), sounds, dto.ClockHz)
         {
             Repeats = repeats,
+            Scripts = scripts,
         };
 
         int Offset(string? v, int n) =>

@@ -95,45 +95,51 @@ public class TransferToIVOptionsTests
     {
         var hero = Earlier("SIEGFRIEDXX");
         hero.Deeds = [BlackLord];
-        var h = P4Hall.FromEarlierGame(hero, GameId.P1, 3);
+        var h = P4Hall.FromEarlierGame(T.Transfer, hero, GameId.P1, 3);
         Assert.Equal(("SIEGFRIEDX", P4Ids.Dwarf, (int)CharacterClass.Fighter, 9), (h.Name, h.Race, h.Class, h.Level));
-        Assert.Equal((P4Hall.EarlierGameSocial, 0), (h.Social, h.Origin)); // Noble; Gelnor
+        Assert.Equal((3, 0), (h.Social, h.Origin)); // Noble; Gelnor
         Assert.Equal([17, 9, 12, 16, 10], h.Stats);
         Assert.Equal([100, 0, 0], h.Results);
         Assert.Equal("p4x.0x41c35", P4TownLoop.HallDeeds(h).First); // defeated the Black Lord
 
-        Assert.Equal([1, 0, 0], P4Hall.FromEarlierGame(Earlier("PLAIN"), GameId.P1, 4).Results);
-        Assert.Equal("p4x.0x41c54", P4TownLoop.HallDeeds(P4Hall.FromEarlierGame(Earlier("PLAIN"), GameId.P1, 4)).First);
+        Assert.Equal([1, 0, 0], P4Hall.FromEarlierGame(T.Transfer, Earlier("PLAIN"), GameId.P1, 4).Results);
+        Assert.Equal("p4x.0x41c54", P4TownLoop.HallDeeds(P4Hall.FromEarlierGame(T.Transfer, Earlier("PLAIN"), GameId.P1, 4)).First);
 
         // A II character who came from I and finished both; one made in the Netherworld who finished nothing.
         var veteran = Earlier("VET");
         veteran.Deeds = [BlackLord, Orb];
         veteran.P2.Origin = Phantasie2Origin.Gelnor;
-        var v = P4Hall.FromEarlierGame(veteran, GameId.P2, 5);
+        var v = P4Hall.FromEarlierGame(T.Transfer, veteran, GameId.P2, 5);
         Assert.Equal([100, 100, 0], v.Results);
         Assert.Equal(0, v.Origin);
         Assert.Equal(("p4x.0x41c6a", "p4x.0x41c81"), P4TownLoop.HallDeeds(v)); // freed Ferronrah
 
         var shade = Earlier("SHADE");
         shade.P2.Origin = Phantasie2Origin.Netherworld;
-        var s = P4Hall.FromEarlierGame(shade, GameId.P2, 6);
+        var s = P4Hall.FromEarlierGame(T.Transfer, shade, GameId.P2, 6);
         Assert.Equal([0, 1, 0], s.Results);
         Assert.Equal(2, s.Origin);
         Assert.Equal(("p4x.0x41c6a", "p4x.0x41c91"), P4TownLoop.HallDeeds(s)); // failed to free Ferronrah
 
-        // An I character who came over from II (II → I) played II too; an Undead keeps its living race; a dead one is Dead.
+        // An I character who came over from II (II → I) played II too; an Undead is race 15, as III hands it on; a dead one is Dead.
         var back = Earlier("BACK");
         back.P2.Origin = Phantasie2Origin.Ferronrah;
         back.Race = Race.Undead;
         back.Status = CharacterStatus.Dead;
-        var b = P4Hall.FromEarlierGame(back, GameId.P1, 7);
+        var b = P4Hall.FromEarlierGame(T.Transfer, back, GameId.P1, 7);
         Assert.Equal([1, 1, 0], b.Results);
-        Assert.Equal((P4Ids.Dwarf, false), (b.Race, b.Alive));
+        Assert.Equal(((int)Race.Undead, false), (b.Race, b.Alive));
+
+        // The game's own score counts as III hands it on (100 or more = completed), with or without a recorded deed.
+        var scored = Earlier("SCORED");
+        scored.Score = 116;
+        scored.P2.QuestScore = 40;
+        Assert.Equal([116, 40, 0], P4Hall.FromEarlierGame(T.Transfer, scored, GameId.P2, 8).Results);
 
         // Completed → its descendants know Divine Aid (_chkwon); played only → not.
         Assert.True(new P4Ancestor(h.Race, h.Class, h.Stats, h.Slot, h.Social, h.Results).CompletedAGame);
         Assert.False(new P4Ancestor(s.Race, s.Class, s.Stats, s.Slot, s.Social, s.Results).CompletedAGame);
-        Assert.Throws<ArgumentOutOfRangeException>(() => P4Hall.FromEarlierGame(hero, GameId.P3, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => P4Hall.FromEarlierGame(T.Transfer, hero, GameId.P3, 3));
     }
 
     [OriginalDataFact]
@@ -275,5 +281,35 @@ public class TransferToIVOptionsTests
             new SeededRandomSource(1));
         var m = back.Party.Roster[1]!;
         Assert.Equal(("ALPHA", 700L, 3, true), (m.Name, m.Experience, m.Social, back.Options.P4TransferJoinsGuild()));
+    }
+
+    /// <summary>QoL SAVE SLOTS: with several saves of the game the Hall asks which one; with one it asks nothing.</summary>
+    [OriginalDataFact]
+    public void SeveralSaves_TheHallAsksWhichOne()
+    {
+        P4TownLoop At(IReadOnlyList<string> saves, List<int> read)
+        {
+            var w = new P4TownLoop(GameOptions.ForPreset(GameId.P4, OptionPreset.Dos), T, Atlas, Party(), new SeededRandomSource(1), Data)
+            {
+                HallTransferSource = _ => { read.Add(-1); return [Third("NEWEST")]; },
+                HallTransferSaves = _ => saves,
+                HallTransferSave = (_, at) => { read.Add(at); return [Third("PICKED")]; },
+            };
+            w.Arrive(1);
+            w.Enter(P4Building.HallOfGlory);
+            w.Choose(2); // T
+            w.Answer(true);
+            return w;
+        }
+        var read = new List<int>();
+        var one = At(["1 NEWEST"], read);
+        Assert.Equal([-1], read);
+        Assert.Equal("NEWEST", Assert.Single(one.TransferList).Character.Name);
+        read.Clear();
+        var two = At(["AUTO NEWEST", "3 PICKED"], read);
+        Assert.Empty(read);
+        two.Choose(1);
+        Assert.Equal([1], read);
+        Assert.Equal("PICKED", Assert.Single(two.TransferList).Character.Name);
     }
 }

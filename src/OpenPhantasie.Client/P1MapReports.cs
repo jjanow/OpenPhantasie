@@ -89,7 +89,7 @@ public static class P1MapReports
         {
             var m = members[i];
             var hitEff = prep is not null && i < prep.Length ? prep[i].WeaponHitEff : m.Skills.Attack;
-            var letter = m.Status switch { CharacterStatus.Dead => 'D', CharacterStatus.Sleep => 'S', _ => ' ' };
+            var letter = m.Status switch { CharacterStatus.Dead => 'D', CharacterStatus.Sleep => 'S', _ => InjuryText.Letter(m.Status) ?? ' ' };
             rows.Add(UiText.F("p1field.health_row", Cut(m.Name, 9), letter, m.HpCur, m.HpMax, hitEff / 75 + 1, m.MagicCur,
                 m.MagicMax));
         }
@@ -100,7 +100,7 @@ public static class P1MapReports
     {
         CharacterStatus.Dead => UiText.S("p1field.status.dead"),
         CharacterStatus.Sleep => UiText.S("p1field.status.sleep"),
-        _ => UiText.S("p1field.status.ok"),
+        _ => InjuryText.Word(m.Status) ?? UiText.S("p1field.status.ok"),
     };
 
     private static string Cut(string s, int n) => s.Length > n ? s[..n] : s;

@@ -125,12 +125,14 @@ public sealed class TransportDialog : IModalDialog, IPagedDialog, IPadArrows
 
 /// <summary>
 /// Guild A)DD MEMBER (OV1 <c>0x2786</c>): roster members in no party (D-069: parked parties keep theirs), then — when
-/// the party has six members and no elemental is loaded — the three elementals (roster rows 22–24). Arrows + Return pick. A member who lives in another
+/// the party has six members and no elemental is loaded — the three elementals (roster rows 22–24). III (ovl2
+/// <c>0x3a0a</c>, Amiga <c>0xd100</c>) lists the whole roster, the party's own members and the elementals too, and refuses
+/// the pick; at a party word of 7 the list never opens. Arrows + Return pick. A member who lives in another
 /// town (<see cref="GameSession.AddNeedsMoveConfirm"/>) first gets COM menu 9 (<see cref="GuildHall.AddMoveConfirmText"/>,
 /// YES/NO, with that menu's own cursor memory in <see cref="PromptMenu"/>); only YES calls
 /// <see cref="GameSession.TryAddToParty"/>.
 /// </summary>
-public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPadYesNo
+public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPadYesNo, IListClicks
 {
     public ListPage? Page { get; private set; }
 
@@ -154,7 +156,7 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
     public bool Confirming => _confirming is not null;
 
     /// <summary>The move question's YES / NO box moves with Left / Right (the pad keeps them).</summary>
-    public bool TakesLeftRight => Confirming && !P1Requester;
+    public bool TakesLeftRight => Confirming && !P1Requester && !AlertAsks;
 
     /// <summary>
     /// s192 (pad fix C18): I Amiga's move question is requester 0 (<c>Game1.P1TownRequesterFor</c>), which draws no
@@ -163,6 +165,17 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
     public bool P1Requester { get; set; }
 
     public bool AsksYesNo => Confirming && P1Requester;
+
+    /// <summary>
+    /// II ST: the move question is PHANT.RSC's alert 6 (<see cref="P2AlertBox"/>, <c>0xd51a</c> → <c>0x2366</c>) over the list,
+    /// and only its buttons answer (<see cref="AnswerMove"/>). Set by the Client from the pack.
+    /// </summary>
+    public bool AlertAsks { get; set; }
+
+    private bool? _alertAnswer;
+
+    /// <summary>The alert's answer to the move question, taken on the next <see cref="HandleKeys"/>.</summary>
+    public void AnswerMove(bool yes) => _alertAnswer = yes;
 
     /// <summary>s140: times the move question (COM menu 9; II ST alert 6, which beeps first) has been asked.</summary>
     public int MoveQuestions { get; private set; }
@@ -173,6 +186,9 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
     /// </summary>
     public int ListTones { get; private set; }
 
+    /// <summary>II ST's list <c>0x1a08</c> (<see cref="IListClicks"/>): the same answers; the move question's alert does not click.</summary>
+    public int ListClicks => ListTones;
+
     /// <summary>
     /// s162: III's move question shows in the Amiga's window 1 (<c>0xd24c</c> through <c>0xaae2</c>: OK / CANCEL, no
     /// highlight, Return = OK; <see cref="Game1.KeepWindowChoice"/>), set by the Client from
@@ -182,6 +198,7 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
 
     public string Help => _confirming is not null
         ? (AmigaWindow ? GameText.S("game.keep_window_ok_cancel")
+            : AlertAsks ? UiText.S("guild.add_move_alert")
             : P1Requester ? UiText.S("guild.add_move_y_n") : UiText.S("guild.arrows_enter_or_y_yes_n"))
         : UiText.S("guild.arrows_choose_enter_add_esc_done");
 
@@ -217,10 +234,11 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
     /// <summary>The rows offered: roster members first (null template), then elementals (template index).</summary>
     public static IReadOnlyList<(Character? Member, int Elemental, string Label)> Rows(GameSession session, GameDataRepository data)
     {
-        var rows = session.Roster.Occupied.Where(c => !session.Party.Members.Contains(c) && !session.IsInOtherParty(c)) // D-069
+        var all = session.Game == GameId.P3;
+        var rows = session.Roster.Occupied.Where(c => (all || !session.Party.Members.Contains(c)) && !session.IsInOtherParty(c)) // D-069
             .Select(c => ((Character?)c, -1, UiText.F("guild.x_x_l_x", c.Name, UiText.Name(c.Class).ToUpperInvariant(), c.Level)))
             .ToList();
-        if (session.Party.Members.Count >= session.GuildElementalRules.MinMembers && session.Party.Elemental is null)
+        if (all || session.Party.Members.Count >= session.GuildElementalRules.MinMembers && session.Party.Elemental is null)
             rows.AddRange(data.Elementals.Select((e, i) => ((Character?)null, i, e.Name)));
         return rows;
     }
@@ -231,14 +249,18 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
         if (session.Mode is not (GameMode.Guild or GameMode.Title))
             return UiText.S("guild.only_in_the_guild");
         // s158: an empty roster has its own line (III: S408 `guild.roster_empty`, DOS guild_menu item 2 /
-        // Amiga 0xb274, both tested before the list opens); other empty lists keep the remaster's line (III lists the
-        // party's own members and refuses them on the pick, FORMAT.md 8.4).
+        // Amiga 0xb274, both tested before the list opens); other empty lists keep the remaster's line.
         if (!session.Roster.Occupied.Any())
             return UiText.S("guild.roster_empty");
+        // III: the party word at 7 (six characters and an elemental), Amiga 0xb2e2, DOS 0xac21: S404, before the list.
+        if (session.Game == GameId.P3 && session.Party.Elemental is not null
+            && session.Party.Members.Count >= Party.MaxMembers)
+            return GameText.S("ui.p3.party_fully_assembled");
         if (Rows(session, data).Count == 0)
             return UiText.S("guild.no_one_to_add");
         _open = true;
         _confirming = null;
+        _alertAnswer = null;
         Cursor = 0;
         _scroll = 0;
         return null;
@@ -247,7 +269,7 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
     public IReadOnlyList<string> Lines(GameSession session, GameDataRepository data)
     {
         Page = null;
-        if (_confirming is not null)
+        if (_confirming is not null && !AlertAsks)
         {
             var question = MoveConfirmPromptFor(session.Game);
             var c = _yesNo.CursorFor(question);
@@ -261,6 +283,14 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
     public string? HandleKeys(IEnumerable<Keys> newKeys, GameSession session)
     {
         var data = _data;
+        if (AlertAsks && _confirming is { } asked)
+        {
+            if (_alertAnswer is not { } yes)
+                return null; // the box has the keys
+            _alertAnswer = null;
+            _confirming = null;
+            return yes ? Add(session, asked, data) : "";
+        }
         foreach (var key in newKeys)
         {
             if (_confirming is { } who)
@@ -299,9 +329,14 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
                         var ok = session.TryAddElemental(row.Elemental, out var err);
                         return AfterAdd(session, data, ok ? session.LastMessage : err);
                     }
-                    if (session.AddNeedsMoveConfirm(row.Member))
+                    // II ST 0xd4f8: six members are refused before the move question (0xd50e); III too, and a member
+                    // already in the party before that.
+                    if (session.AddNeedsMoveConfirm(row.Member)
+                        && !(session.Game is GameId.P2 or GameId.P3 && session.Party.Members.Count >= Party.MaxMembers)
+                        && !session.Party.Members.Contains(row.Member))
                     {
                         _confirming = row.Member;
+                        _alertAnswer = null;
                         MoveQuestions++;
                         session.AskConfirmQuestion(); // s141: III Amiga's 36 before window 1's question (0xaae2)
                         _yesNo.Sync(MoveConfirmPromptFor(session.Game)); // I: menu 9's last answer; III: "Yes"
@@ -323,8 +358,9 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
     private string AfterAdd(GameSession session, GameDataRepository data, string message)
     {
         var rows = Rows(session, data);
-        if (rows.Count == 0)
-            _open = false;
+        if (rows.Count == 0
+            || session.Game == GameId.P3 && session.Party.Elemental is not null && session.Party.Members.Count >= Party.MaxMembers)
+            _open = false; // no one left (III: the party word is 7, nothing more can be added)
         Cursor = Math.Clamp(Cursor, 0, Math.Max(0, rows.Count - 1));
         return message;
     }
@@ -337,7 +373,7 @@ public sealed class GuildAddDialog : IModalDialog, IPagedDialog, IPadArrows, IPa
 /// any game). s172: in II and III (<see cref="ElementalRules.DropsElemental"/>) the loaded elemental is the row after the
 /// characters, and its digit unloads it (ST <c>0xd57c</c>'s seven-record list; DOS III ovl2 <c>0x3c92</c>).
 /// </summary>
-public sealed class GuildDropDialog : IModalDialog, IPadWheel
+public sealed class GuildDropDialog : IModalDialog, IPadWheel, IListClicks
 {
     /// <summary>Pad fix B7 (s188): the pad wheel on the members' numbers (<see cref="IPadWheel"/>).</summary>
     public string? PadWheel(GameSession session) => IsOpen ? DialogPad.Picks(session.Party.Members.Count + (ListedElemental(session) is null ? 0 : 1)) : null;
@@ -355,6 +391,9 @@ public sealed class GuildDropDialog : IModalDialog, IPadWheel
 
     /// <summary>s165: counts the chooser left by Esc / Backspace (I Amiga's list tone, h23 <c>+0x22a</c> from h5 <c>+0xdc2</c>).</summary>
     public int ChooserCancels { get; private set; }
+
+    /// <summary>II ST's member picker <c>0x5da</c> (<see cref="IListClicks"/>): its cancel only.</summary>
+    public int ListClicks => ChooserCancels;
 
     public string? Open(GameSession session)
     {
@@ -414,7 +453,7 @@ public sealed class GuildDropDialog : IModalDialog, IPadWheel
 /// DOS's "It will cost / N gold" box with A)GREE / N)OT (s65 DOSBox; manual: "you will be told … how much the training will
 /// cost"), and like DOS returns to the WHO list after each result until Esc.
 /// </summary>
-public sealed class GuildPartyPickDialog : IModalDialog, IPadWheel
+public sealed class GuildPartyPickDialog : IModalDialog, IPadWheel, IListClicks
 {
     /// <summary>Pad fix B7 (s188): the pad wheel on "who" and III's skills (the cost box is A agree / B not) (<see cref="IPadWheel"/>).</summary>
     public string? PadWheel(GameSession session) =>
@@ -450,6 +489,9 @@ public sealed class GuildPartyPickDialog : IModalDialog, IPadWheel
     /// `guild.who_will_learn` / <c>+0x13c2</c> `guild.who_is_going_to_be_trained`).
     /// </summary>
     public int ChooserCancels { get; private set; }
+
+    /// <summary>II ST's member picker <c>0x5da</c> (<see cref="IListClicks"/>): its cancel only.</summary>
+    public int ListClicks => ChooserCancels;
 
     public string Help => _skillMember is not null ? UiText.S("p3train.help")
         : _confirming is not null ? UiText.S("guild.a_agree_n_not") : UiText.S("guild.1_6_choose_esc_done");

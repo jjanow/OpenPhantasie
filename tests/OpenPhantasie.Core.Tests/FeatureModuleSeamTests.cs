@@ -79,6 +79,15 @@ public class FeatureModuleSeamTests
     }
 
     [Fact]
+    public void OfferedTo_IVGetsNoModule_TheOthersKeepTheirs()
+    {
+        Assert.Empty(FeatureModuleRegistry.OfferedTo(GameId.P4)); // nothing in IV runs one
+        Assert.Contains(FeatureModuleRegistry.RockThrowing, FeatureModuleRegistry.OfferedTo(GameId.P1));
+        Assert.Contains(FeatureModuleRegistry.Lineage, FeatureModuleRegistry.OfferedTo(GameId.P2));
+        Assert.DoesNotContain(FeatureModuleRegistry.RockThrowing, FeatureModuleRegistry.OfferedTo(GameId.P2));
+    }
+
+    [Fact]
     public void Registry_HomeGamesFollowTheT0Matrix()
     {
         Assert.Equal(GameId.P2, FeatureModuleRegistry.RockThrowing.HomeGame);
@@ -88,7 +97,8 @@ public class FeatureModuleSeamTests
         Assert.Equal(GameId.P3, FeatureModuleRegistry.PartyRanks.HomeGame);
         Assert.True(FeatureModuleRegistry.RockThrowing.Implemented); // s79: toss-rock.md
         Assert.True(FeatureModuleRegistry.P3CombatActions.Implemented); // s88: III's own combat set
-        Assert.All(FeatureModuleRegistry.All.Where(d => d.HomeGame == GameId.P3 && d.CrossGame), d => Assert.False(d.Implemented));
+        Assert.All(FeatureModuleRegistry.All.Where(d => d.HomeGame == GameId.P3 && d.CrossGame && d.Implemented),
+            d => Assert.True(d.BuiltIntoHome && !d.IsOptionalIn(GameId.P3) && !d.IsOptionalIn(GameId.P4) && d.IsOptionalIn(GameId.P1)));
         Assert.Equal(FeatureModuleRegistry.All.Count, FeatureModuleRegistry.All.Select(d => d.Id).Distinct().Count());
         Assert.All(FeatureModuleRegistry.All, d => Assert.StartsWith(d.HomeGame.Prefix() + ".", d.Id));
     }
@@ -111,15 +121,14 @@ public class FeatureModuleSeamTests
             p3.CombatChoices);
         Assert.Throws<NotSupportedException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.combat-actions"]));
         Assert.Equal(
-            ["p3.body-part-injury", "p3.bows", "p3.aim", "p3.party-ranks"],
+            ["p3.bows"],
             FeatureModuleSet.MissingDefaults(GameId.P3).Select(d => d.Id));
     }
 
     [Fact]
     public void Placeholders_CannotBeEnabled()
     {
-        Assert.Throws<NotSupportedException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.aim"]));
-        Assert.Throws<NotSupportedException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.body-part-injury"]));
+        Assert.Throws<NotSupportedException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.bows"]));
         Assert.Throws<NotSupportedException>(() => FeatureModuleRegistry.Create("p3.bows"));
         Assert.Throws<ArgumentException>(() => FeatureModuleSet.ForGame(GameId.P1, enable: ["p9.nothing"]));
         Assert.Throws<ArgumentException>(() => FeatureModuleRegistry.Create("p9.nothing"));

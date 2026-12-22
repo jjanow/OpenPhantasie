@@ -18,7 +18,7 @@ public partial class AmigaMessageBoxTests
     {
         Assert.Equal(
             ["core.guild.party_not_assembled", "core.guild.elemental_already_joined", "core.guild.already_in_party",
-             "core.guild.party_is_full", "core.guild.cannot_purge_party_member", "core.guild.cannot_purge_elemental", "core.guild.roster_full",
+             "core.guild.party_is_full", "ui.p3.party_fully_assembled", "core.guild.cannot_purge_party_member", "core.guild.cannot_purge_elemental", "core.guild.roster_full",
              "core.p3.cannot_afford_stay", "core.p3.cant_carry_anymore", "core.guild.learn_no_more", // s156: Learn 0x1058a
              "guild.roster_empty", "core.p3.cannot_train", "core.guild.learn_cant_afford", // s158: 0xb274, 0xb976, 0x1068a
              "cast.x_knows_no_spells", "useitem.x_carries_nothing", // s158: 0x84e0 / 0xb8aa, 0xba7c
@@ -26,7 +26,10 @@ public partial class AmigaMessageBoxTests
              // step's 0x1c674 / 0x1c75a
              "core.magic.monsters_at_level_x", "core.magic.not_enough_mp", "core.magic.cant_cast_here",
              "core.magic.only_in_combat", "core.p3.x_picks_the_lock", "core.p3.x_disarms_the_trap",
-             "core.p3.character_health_improves"], // s163: the out-of-fight heal's 0xfd42
+             "core.p3.character_health_improves", // s163: the out-of-fight heal's 0xfd42
+             "core.p3.character_not_dead", "core.p3.life_is_restored", // Resurrection outside a fight, 0xf9d0
+             "core.p3.potion_health_improves", "core.p3.potion_magic_restores", // Use Item 0xf13a / 0xf1dc
+             "core.p3.already_in_this_town"], // Transportation, string 436
             Window.TextIds);
         // Every id is a line in III's tables (s162: a {0} template takes the lines it formats to).
         var p3 = StringTable.ForGame(GameId.P1).Over(StringTable.Load(GameDataRepository.DefaultPathFor(GameId.P3)));

@@ -317,7 +317,10 @@ First-look notes; the data files are decoded in section 9 and the pictures in se
   Remaster: the ST pack's `sound_effects` (format `atari-st-dosound`, `OpenPhantasie.Data.Audio.StDosoundEffects`)
   lists the table, 33 = `0xb7e6`'s click and 1, 9, 27 as `repeats` (body, count, tail); played: the ending's sound
   32 and its pages' click, the combat lines (7.3) with the Speed option, 34 = `0xb7fa`'s default
-  script, and the overworld / dungeon / town sounds of 7.4.
+  script, and the overworld / dungeon / town sounds of 7.4. 36 (`scripts`) is not the game's: the BIOS bell (console
+  character 7) in EmuTOS 1.4's bytes (`bios/sound.c` `bellsnd`), for a click outside an alert box (7.4).
+  A script's end is not the sound's: a tone it leaves on rings until the next sound or the silence (11, 14 and the bell do;
+  `DosoundScore.RingSeconds`). The waits (`0xb8f2`) go by the script's end. How the tail compares with a Hatari recording is not checked `[~]`.
 - **`[0x1fefa]` = the Speed menu** (PHANT.RSC "Speed": fast / normal / slow; objects 26–28 ticked by `menu_icheck`,
   index in `[0x23b82]`, data default 1): `0x17376` sets fast 5, normal 10, slow 1000; data default 10 (normal). Readers:
   `0x18cc2`'s message wait (ms, below), `0xb8f2` (≥ 9 waits for the previous sound), `0x19038` (> 9: the attack pose
@@ -457,6 +460,17 @@ line it is: character record `0x25162` + 318·i, name at `+270` = a party member
   mode 0, `0x19b28`) only clears the slot and zeroes its width, and the redraw skips width-0 slots (`0x18544`). So a
   group whose monsters all die in a round keeps its (empty) band until the round's end re-lays the screen, and the
   others do not move up.
+- **Lines with no ST counterpart (s231) `[C]` static.** The 27 calls above are all the ST has; its combat casts (`0x7a38..0x857a`, read whole)
+  print nothing after "%s CASTS A SPELL" for QUICKNESS, STRENGTH, PROTECTION, CONFUSION, WEAKNESS, BINDING, TELEPORTATION, NINJA I / II, FEAR,
+  [original text] and a failed CHARM / DISSOLVE / DISPELL UNDEAD / RESURRECTION, and Core logs nothing there either. What is left in Core's II fights:
+
+  | Core line | On the ST | Remaster |
+  |---|---|---|
+  | `core.treasure.x_spots_an_item` | a one-line box: `0xa66a` → `0xa25a` ("%s SPOTS AN ITEM", dungeon fights only), after the XP and minion boxes, no sound, Speed + 1000 ms | the same box (`combat_lines.end_boxes.keys`) |
+  | `core.magic.x_fails_to_cast_x` | does not exist: no magic test in the round. The cast works and the magic becomes max(0, current − cost) (`0x857a..0x85d2`) | the same: `rules.json` `combat_magic_floors_at_zero` (II only) |
+  | `core.combat.x_xp_and_x_gp` alone, `x_experience_points_and_x_gold`, `victory_return_to_inn`, `party_wiped_out`, `neither_side_prevails`, "Victory!" | none (the ST has only the "[original text]" box and the defeat scene) | the remaster's own lines (D2-043's `manual` shares, its log): silent is right |
+  | `no_target_for_fireflash`, `spell_x_no_combat_effect` | none | not reachable: the round ends with the last monster, the picker does not offer the spell |
+
 #### 7.3a The end-of-fight boxes `0xa124` / `0xa1c2` (s137, s138) `[C]` static, details `[~]` marked
 
 Two message boxes from **OUT.RSC** (`rsrc_gaddr(R_TREE, n)`, `0x1abfa(type, index, &addr)`), tree units = 8×8 px chars:
@@ -503,8 +517,8 @@ Two message boxes from **OUT.RSC** (`rsrc_gaddr(R_TREE, n)`, `0x1abfa(type, inde
   escape go back to the round (mode 5). The XP / GP formulas are Core's D-053 shares.
 - **Remaster (s136):** the II ST pack's `combat_lines` holds this table, the Speed values and the death sequence;
   `P2CombatLineRun` plays a round line by line on the remaster's combat screen (log box, cards) with the sounds, and the
-  game tab's COMBAT SPEED (fast / normal / slow) stands for the Speed menu. Lines the table lacks (the remaster's other
-  spell lines, the fight's end) play no sound and hold S ms unless 3 characters or fewer `[?]`. A key ends the hold
+  game tab's COMBAT SPEED (fast / normal / slow) stands for the Speed menu. Lines the table lacks play no sound and hold S ms unless 3
+  characters or fewer (read s231, "Lines with no ST counterpart" below). A key ends the hold
   running (not a sound wait, not the pose); the I DOS T)IME LAG pause between rounds is skipped while the run paces II
   (the ST has no Time lag: manual "except for Commodore and Atari users"). The fight's last round (victory, wipe) plays
   out on the combat screen after Core has left the fight; its rank list is empty then (the encounter is cleared) `[~]`.
@@ -549,8 +563,9 @@ Two message boxes from **OUT.RSC** (`rsrc_gaddr(R_TREE, n)`, `0x1abfa(type, inde
   sprite kept inside it, so at its top a third of the way across; the remaster's placement `[~]`), and while a round
   plays the ranks as they stood before it, less the erased monsters (`CombatPresenter.P2RankRows`; closes the last
   round's empty rank list); with `monster_slots` a rank whose monsters are all erased keeps its row (empty slots
-  sized by its kind, its line "RANK n : 0 …", the remaster's: the ST draws no line) until the round's re-rank, as above
-  (`P2RankKinds`; one picture per rank still drops it). The Vsync before each sprite (≤ 1 VBL) is not modelled `[~]`. Traced live
+  sized by its kind, its line blank as on the ST, `UiOverlays.P2RankLine`) until the round's re-rank, as above
+  (`P2RankKinds`; one picture per rank still drops it). The Vsync before each sprite (`0xba62`, ≤ 1 VBL) is
+  waited for; its phase counts from the run's start `[~]`. Traced live
   (`parity/capture_s156_combat.md`): the attack pose's 300 ms (+ 10–20 ms drawing) before rock / monster lines, the rock's
   silent 300 ms miss after MISSES, 18 at a survived round's end (`0x8f00`) `[C] live`. Traced live
   (`parity/capture_s158_combat.md`) `[C] live`: a cast: the silhouette 300 ms at normal (10 ms + drawing at fast), the
@@ -616,13 +631,23 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
   | PHANT 9 "D O N E !" | `0x15ce` ← `0xe164` / `0xe1de`; `0xe5ec` / `0xe7f2` | use_item: a healing / magic potion drunk; the town casts | `core.magic.x_drinks_healing_x_x` / `x_drinks_magic_x_x` (town only); the casts are the cue `town.cast_done` |
   | PHANT 10 "UNUSABLE" | `0x1604` ← `0xe07e` | use_item | `core.p2.unusable` |
   | PHANT 12 "He has nine items" | `0x15b2` (`0x1586(0)` ← `0xc24c`) | shop: a shopper with nine items | `core.armory.ninth_item` (the remaster's refusal of a full shopper, in the words of the ST's silent after-the-ninth-buy box: II's table has no "He has nine items") `[~]` |
-  | PHANT 13 / 14 printout questions | `0x28de` ← `0x2962`; `0x2904` ← `0x296e` / `0x3a58` | read_scroll, the sheet | no remaster moment `[?]` |
+  | PHANT 13 / 14 printout questions | `0x28de` ← `0x2962`; `0x2904` ← `0x296e` / `0x3a58` | a scroll read in town (13, then 14 on Yes); the town's Printout (14) | the scroll's text and the town's Printout: the two questions ("The printout questions" below) |
   | `0x1668` "%8s has died" / "%8s has aged" | `0xbc14` / `0xbc4e` | town_aging | `core.aging.x_has_died` / `x_has_aged` |
   | `0xb7fa` + "You need %ld more experience points" | `0x1814` | confirm_cost `0x17e4` | `core.guild.you_need_x_more_xp` |
   | OUT 0 "Not enough Magic" | `0x6fb8` | the field cast | `core.magic.not_enough_mp` (overworld / dungeon only) |
 
   Silent: `0x1586(1)` (after the ninth buy, "He's just bought ninth item", `form_alert` with no `0xb7fa`), training's
   "It will cost %d gold" (AGREE / NOT). The town cast's refusals have no alert (only "D O N E !").
+- **The printout questions (s231) `[C]` static.** Both are two-button alerts with the first button as default (`form_alert(1, …)`), so each beeps 34 as any alert.
+  - 13 `0x28de`: "Do You want printout?" [Yes | No]. 14 `0x2904`: "Prepare printer" [O.K. | ABORT]. Each returns 1 for the first button. The printer is never
+    tested (I Amiga asks 14 again until its printer opens).
+  - `read_scroll 0x292a(page, extra)`, only from the town's Use item (`0xe232`, items 121–140; page = item − 121, one less from 138 on; extra pages 2 / 1 / 2
+    for items 121 / 132 / 134). `0x13608` reads the 840-byte page first (a failed read ends it). On the **first page only**: 13, then on Yes 14. Yes and O.K. print all the pages
+    (21 rows of 40 characters each, CR LF, GEMDOS Cprnout `0x136a2`) and **show nothing**; No or ABORT shows each page in its window.
+  - The town's **Printout** (menu item 8) `0x3a50`: 14; ABORT prints nothing. O.K. prints every character of the party, never the elemental (layout: `logic-specs/towns.md` section 11).
+  - **Remaster:** both questions are the ST's boxes (pack `alerts.questions`, `Game1.AskP2Question`), over the item list for a scroll
+    (`UseItemDialog.AlertAsks`) and before the town's Printout; each beeps 34. O.K. writes a text file in place of the printer: the scroll's
+    stored rows, or the party in the layout of `towns.md` section 11 (`PartyPrintout.StLines`). 14 is asked once.
 - **The click** `0xb7e6` (`0x21ab0`, pack 33) follows a GEM pick: the menu bar (`0x13c` at `0x294` / `0x2ee`), a dialog's
   button after `form_do` (`0x4d2`, `pick_member 0x5da`, the transport picker `0x25b4`, the OK form `0xae1a`), the field's
   command loop `0x16fea` (live: one click at `0x1719a` for **every accepted field command**, each overworld and
@@ -642,6 +667,23 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
   ≥ 0, and clicks too), a map click and an Options menu pick; its Speed and Info menus do not. The field's own pickers,
   the event boxes' buttons and the alerts' buttons do not click. The click goes through `0xb8b0`, so at normal / slow
   Speed the next sound (22 after a pick, an alert's beep after a list pick) waits for it.
+- **Which step of a dialog clicks (s231) `[C]` static:** a list window clicks once on any answer, a member picker (`0x5da`) only on its cancel, a form or
+  alert without a site in the list above never:
+  - Cast spell `0xe3f6`: caster (picker), spell list `0x16c6` (list), HEALING's target `0xe4e6` (picker).
+  - Use item `0xdfcc`: user (picker), item list `0x173c` (list), a potion's target `0xe09a` (picker), each scroll page `0x2a44` (list); the amulets' form
+    `0x2ab0` (EXAMINE / WEAR / LEAVE) and the questions 13 / 14 never.
+  - Guild: Add, Rename, Purge and Inspect's list `0x1a08` (list, asked again after each pick); Drop, Learn and Training (picker); New: race and class `0x11ba`
+    (list), PURGE / KEEP `0x1438` (list); a name's form `0x1068` never. The sheet `0x3578`: each button, then each page as it closes.
+  - **Remaster:** `IListClicks`: these dialogs count their own clicks and the Client plays one when the count grows (`P2ListClickTests`, a test per
+    dialog); the other town and Guild dialogs click as they close.
+- **Who can cast (s231) `[C]` static:** the field's "WHO WILL CAST SPELL :" (`0x6ecc`) lists through `0x16bba(text, 1)` → `0x1697c`: kind 1 = members with status 1 (OK) only, so a
+  dead or sleeping member is left out and the rows close up (seen on Hatari in DNG4); kind 4 ("ON WHOM", TO INSPECT) lists everyone. The town's
+  (`0xe3f6`) is the picker, which lists every member with a status word, the dead too; picking a dead one ends the cast with nothing said (`0xe434`).
+  **Remaster:** `rules.json` `fallen_cannot_cast` (II only), `SpellCaster.OutOfCombatCasters`. The field's potion user and the trap's disarmer (kind 1 as well)
+  were OK-only already.
+- **The town picture takes clicks `[C]` static:** `0x13c`'s `evnt_multi` (`0x254`: one left press) sounds the click at `0x2ee` wherever the press falls, then tests the six
+  doors (`towns.md` section 1). **Remaster:** pack `town_screen.door_picks`, `UiOverlays.TownPictureRegions`: a door is its building's key, the rest of
+  the picture only clicks; the Bank and the Armory click from the bar too. One click each, recorded on Xvfb.
 - **No caller `[C]`:** `0x42d4` (`0xb9b4` = body `0x21b7a` × 5, then the wait): no `jsr`, no relocated pointer, no raw
   `000042d4` in the image. Like III's sound 30, it is never heard.
 - **The defeat scene** (`endgame.md` 8; remaster below): `0x12bea` "[original text]", the ghost row, **23**
@@ -663,10 +705,10 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
   (7.7 s), so the silence cuts its tail. Traced live (label stops in the loop): 160 + 100 + 112 VBL, 6180 ms by the
   200 Hz timer; the harness's VBL is 60 Hz (EmuTOS US, `_vbclock` against `_hz_200`). No key is read. The town is entered after `0x260a` returns (`0x26cc`): the ST
   fades the old town's screen out and back in, then draws the new one.
-- **The picker stays on screen through the fade** (objdump `0x2598..0x25da` `[C]` static): `objc_draw` (`0x1ab46`),
-  `form_do` (`0x1a94a`), the click (`0x25b4`), then `0x19158(tree, button)` = `0x190f0(…, 1)`: the button's SELECTED bit
-  cleared **in memory** (no `objc_change` redraw, no `form_dial` finish). So the old town fades with the picker box still
-  drawn over it and its button still shown selected; the screen is redrawn only by the new town's entry after `0x260a`.
+- **The picker and the message are gone before the fade (s231) `[C]` static:** after the pick `0x19158` clears the button's SELECTED bit in memory only, but `0x260a` starts with
+  `0x4082(" ", 6, 15)`, and its message branch (mode ≤ 16, `0x414c`) calls `0x3fba(189)`: with the clip at (0, 11) 320 × 189 it copies the town's picture from its
+  buffer (MFDB `0x25b96`, PELNOR.PIC as `0x43ea..0x4440` read it; rectangle `0x25c34` = (0, 11, 320, 200)) over the screen. Then it prints the blank line and, through mode 18, the
+  town's name again. So the old town fades clean, all of it in the palette's sixteen colours. (Until s231 this file said the picker stays up: `0x4082` had not been read that far.)
 - **Traced live (s140, `parity/capture_s140_sounds.md`)** `[C]`: every row of the table, with breakpoints on the players
   and the text routines (`tools/scripts/hatari_bp_trace.py`): the numbers, callers and order hold (sound first, its box
   0–11 VBL later, the questions' form 30 VBL later; field Resurrection's box first, 12 87 VBL later, after the box's
@@ -690,8 +732,8 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
   "sound, then the box"; field Resurrection's "box, then sound" waits for the box's hold; the TRANSPORTATION fade and
   the town's "D O N E !" box are drawn (all below). The pacing does not model the no-wait after sound 18
   (`[0x21a30]`) and waits for any running effect, a combat run's too `[~]`.
-- **Remaster (s140):** the pack's `field_sounds` gains `defeat_scene` (speed 20, ghosts 23, door 22, demon 20, fate 21),
-  `alerts` (sound 34 and the 19 keys of the table above, each with the game modes it beeps in and its ST source) and
+- **Remaster (s140, brought up to date s231):** the pack's `field_sounds` gains `defeat_scene` (speed 20, ghosts 23, door 22, demon 20, fate 21),
+  `alerts` (sound 34 and the keys of the table above, each with the game modes it beeps in and its ST source) and
   `click` (33); `transport_fade` holds the fade (palette `town`, `vbl_hz` 60 as the colour cycle `[~]`, out 10, hold
   100, in 7, the silence). Data `FieldSounds.Defeat` / `Alerts` / `Click`, `StTransportFade`. Client:
   - `P2DefeatSounds` from the scene's state (`DefeatScene`): 22 when the door starts, 20 when the face first shows, 21
@@ -701,32 +743,22 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
     Guild's "party is full", a potion drunk); a result in both counts once. The Guild's move question beeps when it is
     asked. The remaster's lines are not the ST's boxes (the boxes are drawn too, below): a line of another moment with the
     same text beeps too `[~]` ("UNUSABLE" counts only from the Use item dialog).
-    Order: the ST checks for six members (`0xd4f8`) before it asks the move question (`0xd50e`); the remaster asks first,
-    so a full party and a member of another town beep twice (question, then "party is full") where the ST beeps once `[~]`.
+    A full party is refused before the move question, as `0xd4f8` comes before `0xd50e`: one beep.
   - The click: on a town menu pick (`RunTownChoice`, the menu bar's `0x294`) and on the transport picker's pick or cancel
     (`0x25b4`); the rest below ("Remaster (s141)").
-  - TRANSPORTATION: `TransportFadeFilter` on the finished frame (`VirtualScreen.Fade`): a pixel whose nearest town
-    register is black now shows black; colours of the remaster's own (texts, panels) follow their nearest register `[~]`.
-    Keys are dropped while it runs; at its end the running sound stops. The fade runs on the frame from before the
-    pick (`TransportDialog.BeforePick` → `VirtualScreen.Freeze`, before Core moves the party and before that frame is
-    drawn: the old town with the picker, its picked row lit, as the ST's box), so the old town fades out and back in and
-    the new one shows when it ends; Core has moved the party at the pick (its cues, log and autosave unchanged). Seen
-    live on Xvfb (`parity/shots/s158/remaster-p2-transport-fade-strip.png`: Pippacott with the picker fades out,
-    black, back in, then Saxlingham). The ST's blanked message line (`0x4082(" ", 6, 15)`) has no remaster counterpart
-    on that frame `[~]`.
+  - TRANSPORTATION: `TransportFadeFilter` on a kept frame (`VirtualScreen.Fade`): a pixel whose nearest town register is black now shows black.
+    With the pack's `transport_fade.redraws_town` the kept frame is the old town drawn again with neither picker nor message
+    (`Game1.FreezeForTransport`), so every pixel is a register's own colour and the nearest is exact. It is taken as the pick is made, before Core moves the
+    party; keys are dropped while it runs; at its end the running sound stops and the new town shows. Recorded on Xvfb: picker gone in the
+    first frame, 6.2 s, sound and all. (I Amiga keeps its list requester up: no `redraws_town`.)
 - **Remaster (s141):** the pack's `field_sounds.cue_delays` holds field Resurrection's wait (`hold_ms` 1000 plus the
   Speed word, `after_ms` 355): Data `FieldSounds.Delays` / `FieldCueDelay`; the Client queues 12 that long after its
-  line, and a key or click ends the hold (the redraw's 355 ms remain). `defeat_scene.ghosts_after_ms` 3000: 23 plays
+  line, and a key or click ends the hold (the redraw's 355 ms remain; `after_ms_by_mode`: none in a dungeon). `defeat_scene.ghosts_after_ms` 3000: 23 plays
   3000 ms after the defeat page shows, or as the page is left (a key ends the ST's hold), and 22 waits for it; the ghost
-  row still shows with line 1 `[~]`, a fate line can lead its 21 by the running sound's rest `[~]`, the door keeps the
-  static 6.0 s (the ST's 6.87 s include drawing) `[~]`. The alert `core.p2.unusable` is `dialog_only`. Clicks, gated on
+  row waits for it too (s156 below), a fate line waits for its 21 (`FateWaits`), and the door takes the traced 6.87 s. The alert `core.p2.unusable` is `dialog_only`. Clicks, gated on
   the pack's `click`: every key the overworld / dungeon takes (`Game1.FieldCommandKeys`: not Esc, Tab, modifiers or
   F-keys) as `0x1719a`; a Guild command or Exit Guild as `0x56a`; an Armory pick as `0x1f8a`; a town or Guild dialog
-  that closes (`Game1.ClicksOnClose`; not the transport picker nor the remaster's menus; the Guild's "who will learn /
-  be trained" pick only when backed out of, as pick_member) as the lists' sites and `0x674`; the Town's Cast spell key
-  as `0x294`. No remaster moment: `0x2ee` (the remaster's town has no picture to click; its menu picks click as `0x294`).
-  The remaster's dialogs are not the ST's windows one for one: a multi-step dialog clicks once, as it closes (the town
-  cast: the ST at the spell pick) `[~]`. Not seen live in the Client `[~]`.
+  per step or as it closes ("Which step of a dialog clicks" above); the Town's Cast spell key as `0x294`. `0x2ee`: "The town picture takes clicks" above.
 - **Remaster (s158), the alert boxes:** after the beep the Client draws the ST's own box (`P2AlertBox`,
   `UiOverlays.DrawStAlert`): the pack's alert lines carry the disks' `form_alert` string (`box`: PHANT.RSC / OUT.RSC free
   string n, or PHANT.PRG's `0x1668` / `0x1814` strings at `0x229ca`, `0x229ea`, `0x1f572`, read by
@@ -736,22 +768,26 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
   has icon 0. The box is modal and has no timer (user, s159: "wait for a key as on the ST"): only Return / Enter
   (the default button: EmuTOS `aes/gemfmlib.c` `fm_keybd` takes RETURN and ENTER, nothing else ends the form) or a
   click on its button closes it; every other key is used up and does nothing; boxes
-  queue in order. A click outside the box (the AES rings the bell) is not modelled. The Guild's move question (PHANT.RSC 6, YES / NO) gets no box: the remaster asks it
-  in its own dialog, which a box would not answer `[~]`. **Look** (`alerts.look`) `[~]`: TOS's AES and its 8×8 font are
+  queue in order. A click outside the box rings the bell (`fm_do`: `ob_find` = NIL → `Bconout(2, 7)`; pack `look.bell` 36) and the box stays. A
+  two-button alert (the Guild's move question 6, YES / NO; the printout questions 13 / 14): Return is the first button, a click takes either; Esc, the right button and pad B
+  take the second, the remaster's addition so a player without a mouse can decline (`DIFFERENCES-II.md` D2-057). **Look** (`alerts.look`) `[~]`: TOS's AES and its 8×8 font are
   not on the disks, so the geometry is measured on EmuTOS 1.4's `form_alert` in Hatari (`parity/shots/p2-endgame-wand-improved.png`,
   `p2-endgame-wand-unusable.png`, `p2-train-*.png`; EmuTOS's `form_alert` comes from DRI's GEM AES, as TOS's does):
   root box (widest line + 2) × (lines + 4) cells of 8 px with its 1-px border, OUTLINED 3 px outside, centred in
   (0, 9, 320, 191) (rounding up); lines from cell (1, 1) left-aligned; one blank row, then the buttons, each (widest label
-  + 1) cells with a 3-px border outside (the default button; a two-button alert's 2 px is not modelled), 2 cells apart,
+  + 1) cells with a 3-px border outside (the default button; the second button's is 2 px, `exit_border`: `ob_sst` adds one for EXIT and one for DEFAULT), 2 cells apart,
   the row centred on whole cells. Colours: VDI 0 (fill) and VDI 1 (lines, text) = registers 0 / 15 of the palette the
   mode shows (`town` for town / Guild: black and white as the shots; `map` for the field: black and red, not filmed).
   The text is in EmuTOS's 8×8 system font (pack role `p2.alert`, the file above), one glyph per 8-px cell from its
   top-left: "UNUSABLE" lands on `p2-endgame-wand-unusable.png` pixel for pixel (top-left (104, 93)); an Xvfb shot
-  of "You need 767 more experience points" matches the `p2-train-*` shots' glyphs. No mouse pointer, no icon.
+  of "You need 767 more experience points" matches the `p2-train-*` shots' glyphs. No mouse pointer, no icon. **What is EmuTOS's and not Atari's, and can't be checked (s231):** the borders, the key handling, the bell and the font come from
+  the TOS in the machine's ROM. The game's disks hold none of it and no Atari TOS image is in the repo, so how the player's own TOS differed can't be checked here;
+  EmuTOS's AES is DRI's GEM AES, the source Atari's was made from. The glyphs past 0x7E are never asked for: the alert strings, II's lines and typed names are ASCII
+  (`P2StFontTests.EverythingTheBoxesAndTheEndingDraw_HasAGlyph`).
 - **Remaster (s156), the defeat:** the ghost row shows only once line 1's hold is over (`P2DefeatSounds.GhostsShown`: objdump, `0x12d4c` line 1 and its 3000 ms, `0x12d54` `0x12b5e` the ghosts, `0x12d5e` 23; `0x12a8a` only lays out the
   slots, nothing is drawn before), the row empty until then. The door takes the traced 413 VBL (6.87 s at 60 Hz) spread
-  evenly over its 90 steps (`DefeatScene.DoorVbl`; which steps the blits slow is not measured `[~]`). A fate line can still
-  lead its 21 by the running sound's rest `[~]`.
+  evenly over its 90 steps (`DefeatScene.DoorVbl`; which steps the blits slow is not measured `[~]`). A fate line waits
+  for the running sound with its 21 (s231).
 - **Remaster (s163), seen live in the Client** (Xvfb, `parity/capture_s163_client.md`, `OPENPHANTASIE_SOUND_TRACE`): a
   lost fight opens the scene on "[original text]" (`Game1.AfterFightEnded` adds no report after II's
   line-by-line round, so nothing delays the ghosts and 23);
@@ -769,21 +805,29 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
   Return mark. A step's report lines paged in front of the banner (a trap or a swim that wipes the party,
   `KeepStepTextUnderPrompt`) still take Return each; the hold, the ghost row and 23 count from the banner. Seen live on
   Xvfb (`parity/shots/s165/remaster-p2-defeat-goes-on-strip.png`, BABY DRAGON, no key after the fight): the page left
-  ≥ 2.6 s after the first frame that showed it, with 23, then 22 and the door. Still: the astral line's own 3000 ms hold
-  (`0x12d6a` → `0x12a16`) before 22 and the door is not modelled (the door starts as the page changes) `[~]`.
+  ≥ 2.6 s after the first frame that showed it, with 23, then 22 and the door. The astral line's own 3000 ms hold (`0x12d6a` → `0x12a16`; a key or click
+  ends it) runs before 22 and the door (pack `door_after_ms`, `DefeatSceneClock.HoldRunning`, s231).
 - **Remaster (s165), field Resurrection's box:** `0x92c8` calls only `0xa18c` (→ `0xa124`, tree 40) and writes nothing
   to the message line (`0x18cc2` not called, live). The pack's `cue_delays.field.resurrected.box_palettes` (overworld /
   dungeon → `map`) puts the cast's line in `end_boxes`' one-line box (`P2FieldBox`, `UiOverlays.DrawP2EndBox` with the
   pens of that palette: border / text register 0, fill register 3), held Speed + `one_line.hold_ms` (1000), a key or a
   click ending it (the key goes no further: no step, no field click); the message line stays empty; sound 12 keeps its
-  delay (hold, then 355 ms). The box goes as the hold ends; whether the ST's box stays partly shown during the 355 ms
-  party-view redraw `0x17210` is not measured `[?]`. **Live on Hatari (overworld, `parity/shots/s165/p2-st-field-resurrection-box.png`)**
+  delay (hold, then 355 ms). The box goes as the hold ends (the ST: "During the redraw" below). **Live on Hatari (overworld, `parity/shots/s165/p2-st-field-resurrection-box.png`)**
   `[C]`: box x 12..315, y 75..114 (304 × 40), 2-px border inward in register 0 (black), fill register 3 = `$760` (the
   map palette's `#FFDA00`; Hatari's own 8-bit scaling shows `#EECC00`), text black, "DRUM IS RESURRECTED" ink from
   (93, 91) (= 12 + 8·(2 + 8) plus the glyph's 1-px side bearing); held 1010 ms untouched (`evnt_multi` mask 0x20), a key
   ended it after 220 ms (mask 1), then the redraw and 12 355 ms later; registers 4 / 7 / 14 cycle meanwhile, 3 does
-  not. Remaster seen on Xvfb (`parity/shots/s165/remaster-p2-field-resurrection-box.png`). The dungeon's box is not
-  filmed (its palette taken as `map`, as the alerts' `[~]`).
+  not. Remaster seen on Xvfb (`parity/shots/s165/remaster-p2-field-resurrection-box.png`). The dungeon's box looks the same in the map
+  palette (filmed on Hatari in DNG4, s231; `[C]` static `0x5ce4` sets `0x22956` for the dungeon screen).
+  **During the redraw `0x17210` (s231) `[C]` static:** the box is never partly shown; it goes in one blit.
+  - *Overworld* (`[0x24eb4]` = 2) `0x55ea`: first the 26 × 20 cell table is rebuilt (`0x49a8` → `0x492e`; the box still stands). Then the clip is set to the box's rectangle
+    (`0x28340`, left there by `0x16dce`) and the rectangle is cleared to register 0, **black** (`vro_cpyfm` mode 0, `0x562e`). Then the map comes back inside it from the buffer `0x24948`,
+    in blocks of open cells, columns from right to left, top to bottom (one block when no cell is fogged; fogged cells stay black), then the party's icon `0x56d6` and the frame `0x5504`. How the 355 ms divide between the
+    table and the blits is not timed `[~]`.
+  - *Dungeon* `0x5f8e`: one `vro_cpyfm` (mode 3) of the box's rectangle from the buffer `0x24948`; then, on a cell with a location line, that line again (`0x113c8`). No table, no clear: so the 355 ms, measured on the
+    overworld, do not apply, and 12 follows within a few VBL `[~]` (not timed).
+  - **Remaster:** taking the whole box away at once matches; only the moment inside the 355 ms is unknown. The delay before 12 is the overworld's 355 ms
+    and none in a dungeon (`cue_delays.field.resurrected.after_ms_by_mode`).
 
 ## 8. Tools available
 

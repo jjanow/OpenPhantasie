@@ -1689,5 +1689,10 @@
  "hall": {
   "_note": "FAME as shipped, slots 0-2 (extracted/hall-initial.json, FORMAT.md 6.3) [C]; 11 slots",
   "slots": 11
+ },
+ "transfer": {
+  "_note": "Remaster options p4.transfer-join / p4.transfer-games (ancestry.md 8.3, 8.4): a III character joining the Guild brings join_xp_per_level x its level (DOS III's own transfer rule, D3-072); an I / II character in the Hall is of social class earlier_game_social (3 Noble, what DOS III gives every I / II arrival)",
+  "join_xp_per_level": 100,
+  "earlier_game_social": 3
  }
 }

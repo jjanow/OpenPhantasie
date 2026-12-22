@@ -43,6 +43,11 @@ public sealed class NameEntry
 }
 
 /// <summary>
+/// QoL SAVE SLOTS: one game whose saves the lineage Hall can choose from: a row and a file for each, and the newest's index.
+/// </summary>
+public sealed record LineageSaveChoice(GameId Game, IReadOnlyList<string> Rows, IReadOnlyList<string> Paths, int Newest);
+
+/// <summary>
 /// Guild N)EW MEMBER (OV1 <c>0xbac</c>, manual p.4): race by number, then class, then the rolled attributes with a Y/N.
 /// N drops the roll and starts again at the race menu (DOS frees the slot, <c>0xf5e</c> → <c>0xbb2</c>); Y asks INPUT NAME
 /// (unique, `core.guild.name_not_unique`), then shows the full sheet until SPACE. Esc backs out before the name is accepted.
@@ -50,16 +55,18 @@ public sealed class NameEntry
 /// T5 lineage (<see cref="GameSession.LineageOffered"/>, <c>ancestry.md</c> section 13): with the option on, a first
 /// question picks the plain roll or a descendant. A descendant picks ancestor 1 and ancestor 2 from the shared Hall list
 /// (first row: a new ancestor; arrows page the list), a refused pair says why and asks again; the race menu only when both
-/// are new; then the class, the inherited roll and the usual Y/N, name and sheet. N goes back to the first question.
+/// are new, its RANDOM giving one of IV's two Random Creature lists to pick from; then the class, the inherited roll and the usual Y/N, name and sheet. N goes back to the first question.
+/// QoL SAVE SLOTS: before the lists, each other game with several saves asks which one its persons come from.
 /// </para>
 /// </summary>
-public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IPadYesNo, IPadArrows, IPadWheel
+public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IPadYesNo, IPadArrows, IPadWheel, IListClicks
 {
     /// <summary>Pad fix B7 (s188): the pad wheel on the kind, race and class numbers and the name (the ancestor lists have their cursor) (<see cref="IPadWheel"/>).</summary>
     public string? PadWheel(GameSession session) => _step switch
     {
         Step.Kind => DialogPad.Picks(2),
-        Step.Race => DialogPad.Picks(_descendant ? BaseRaceRows : RaceMenu.Length),
+        Step.Race => DialogPad.Picks(RaceMenu.Length),
+        Step.RandomRace => DialogPad.Picks(_randomRaces.Count),
         Step.Class => DialogPad.Picks(ClassMenu.Length),
         Step.Name => NameEntry.Alphabet,
         _ => null,
@@ -70,23 +77,30 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
     {
         Step.Kind when pick <= 2 => UiText.S(pick == 1 ? "lineage.plain" : "lineage.descendant"),
         Step.Race when pick <= RaceMenu.Length => RaceMenu[pick - 1],
+        Step.RandomRace when pick <= _randomRaces.Count => RaceText(_randomRaces[pick - 1]),
         Step.Class when pick <= ClassMenu.Length => ClassMenu[pick - 1],
         _ => null,
     };
 
-    private enum Step { Closed, Kind, Ancestor1, Ancestor2, Race, Class, Accept, Name, Sheet }
+    private enum Step { Closed, Kind, Saves, Ancestor1, Ancestor2, Race, RandomRace, Class, Accept, Name, Sheet }
 
     /// <summary>Hall-list rows shown at once; the rest scroll (with the title and the three lines under it, the box needs no scroll of its own).</summary>
     public const int AncestorRows = 8;
 
-    /// <summary>The descendant's race menu: Human … Gnome (no RANDOM; other races come from a person ancestor).</summary>
-    private const int BaseRaceRows = 5;
+    /// <summary>
+    /// IV's Random Creature for two new ancestors (<c>_rrace</c>; ancestry.md section 14): the races of the list RANDOM rolled,
+    /// for the player to pick from.
+    /// </summary>
+    private IReadOnlyList<int> _randomRaces = [];
+
+    private static string RaceText(int race) => UiText.Name((Race)race).ToUpperInvariant();
 
     // Race menu (COM 0x5ff3): the five player races, then RANDOM (a monster race, OV1 0x0c2d).
     private static string[] RaceMenu => [UiText.S("member.human"), UiText.S("member.dwarf"), UiText.S("member.elf"), UiText.S("member.halfling"), UiText.S("member.gnome"), UiText.S("member.random")];
     private static string[] ClassMenu => [UiText.S("member.thief"), UiText.S("member.monk"), UiText.S("member.ranger"), UiText.S("member.fighter"), UiText.S("member.priest"), UiText.S("member.wizard")];
 
-    private readonly Func<GameSession, LineageSetup?>? _lineageSource;
+    private readonly Func<GameSession, IReadOnlyDictionary<GameId, string>, LineageSetup?>? _lineageSource;
+    private readonly Func<GameSession, IReadOnlyList<LineageSaveChoice>>? _saveChoices;
     private Step _step;
     private int _race;
     private Character? _rolled;
@@ -101,8 +115,25 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
     private int _cursor;
     private int _scroll;
 
+    // QoL SAVE SLOTS: the games that ask which save, the one asked now and the paths picked so far.
+    private IReadOnlyList<LineageSaveChoice> _choices = [];
+    private int _choice;
+    private readonly Dictionary<GameId, string> _picked = [];
+
     /// <param name="lineageSource">Reads the shared Hall list for a descendant (T5); null or a null result = no lineage.</param>
-    public GuildNewDialog(Func<GameSession, LineageSetup?>? lineageSource = null) => _lineageSource = lineageSource;
+    public GuildNewDialog(Func<GameSession, LineageSetup?>? lineageSource = null)
+        : this(lineageSource is null ? null : (s, _) => lineageSource(s), null)
+    {
+    }
+
+    /// <param name="lineageSource">Reads the Hall list; its second argument holds the save picked for each game that asked.</param>
+    /// <param name="saveChoices">The other games with several saves, in the order they are asked; null or empty = nothing to ask.</param>
+    public GuildNewDialog(Func<GameSession, IReadOnlyDictionary<GameId, string>, LineageSetup?>? lineageSource,
+        Func<GameSession, IReadOnlyList<LineageSaveChoice>>? saveChoices)
+    {
+        _lineageSource = lineageSource;
+        _saveChoices = saveChoices;
+    }
 
     public bool IsOpen => _step != Step.Closed;
 
@@ -119,6 +150,9 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
     /// </summary>
     public int ListTones { get; private set; }
 
+    /// <summary>II ST's clicks (<see cref="IListClicks"/>): the race and class lists <c>0x11ba</c> on any answer, then PURGE / KEEP <c>0x1438</c>; the name form <c>0x1068</c> never.</summary>
+    public int ListClicks { get; private set; }
+
     public ListPage? Page { get; private set; }
 
     public string? TypingAlphabet => _step == Step.Name ? NameEntry.Alphabet : null;
@@ -133,7 +167,8 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
     public string Help => _step switch
     {
         Step.Kind => UiText.S("lineage.kind_help"),
-        Step.Ancestor1 or Step.Ancestor2 => UiText.S("lineage.pick_help"),
+        Step.Saves or Step.Ancestor1 or Step.Ancestor2 => UiText.S("lineage.pick_help"),
+        Step.RandomRace => UiText.F("lineage.random_help_x", _randomRaces.Count),
         Step.Race when _descendant => UiText.S("lineage.race_help"),
         Step.Race => UiText.S("member.1_6_race_esc_cancel"),
         Step.Class => UiText.S("member.1_6_class_esc_back"),
@@ -161,8 +196,9 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
         return _step switch
         {
             Step.Kind => [UiText.S("lineage.kind_title"), $"1 {UiText.S("lineage.plain")}", $"2 {UiText.S("lineage.descendant")}", "", _error],
+            Step.Saves => SaveLines(),
             Step.Ancestor1 or Step.Ancestor2 => AncestorLines(),
-            Step.Race when _descendant => [UiText.S("member.select_race"), .. RaceMenu.Take(BaseRaceRows).Select((r, i) => $"{i + 1} {r}"), "", _error],
+            Step.RandomRace => [UiText.S("member.select_race"), .. _randomRaces.Select((r, i) => $"{i + 1} {RaceText(r)}")],
             Step.Race => [UiText.S("member.select_race"), .. RaceMenu.Select((r, i) => $"{i + 1} {r}")],
             Step.Class => [UiText.S("member.select_class"), .. ClassMenu.Select((c, i) => $"{i + 1} {c}")],
             Step.Accept => [.. AttributeLines(_rolled!), .. AncestryLines(_rolled!), "", UiText.S("member.accept_y_n")],
@@ -170,6 +206,56 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
             Step.Sheet => [.. InspectDialog.SheetLines(_rolled!, treasury: session.TreasuryOn), "", UiText.S("member.press_space")],
             _ => [],
         };
+    }
+
+    /// <summary>Which save of a game its persons come from: the title, then its saves (the newest under the cursor first).</summary>
+    private IReadOnlyList<string> SaveLines()
+    {
+        var asked = _choices[_choice];
+        var rows = asked.Rows.Count;
+        Page = ListPage.Of(1, AncestorRows, _scroll, rows);
+        var lines = new List<string> { asked.Game == GameId.P4 ? UiText.S("lineage.which_save_p4") : UiText.F("lineage.which_save_x", SourceText(asked.Game)) };
+        for (var i = _scroll; i < Math.Min(rows, _scroll + AncestorRows); i++)
+            lines.Add((i == _cursor ? "> " : "  ") + asked.Rows[i]);
+        lines.Add("");
+        lines.Add(_error);
+        return lines;
+    }
+
+    private void AskSave(int choice)
+    {
+        _choice = choice;
+        StartAncestors(Step.Saves);
+        _cursor = Math.Clamp(_choices[choice].Newest, 0, _choices[choice].Rows.Count - 1);
+        _scroll = Math.Max(0, _cursor - AncestorRows + 1);
+    }
+
+    /// <summary>The Hall list opens, read from the picked saves; without IV's data the first question says so.</summary>
+    private void OpenHall(GameSession session)
+    {
+        _lineage = ReadLineage(session);
+        if (_lineage is null)
+        {
+            _step = Step.Kind;
+            _error = UiText.S("lineage.no_data");
+            return;
+        }
+        _descendant = true;
+        StartAncestors(Step.Ancestor1);
+    }
+
+    /// <summary>Up / Down / PgUp / PgDn on a list of <paramref name="rows"/>; the scroll follows.</summary>
+    private void MoveCursor(Keys key, int rows)
+    {
+        _cursor = key switch
+        {
+            Keys.Up => Math.Max(0, _cursor - 1),
+            Keys.Down => Math.Min(rows - 1, _cursor + 1),
+            Keys.PageUp => Math.Max(0, _cursor - AncestorRows),
+            Keys.PageDown => Math.Min(rows - 1, _cursor + AncestorRows),
+            _ => _cursor,
+        };
+        _scroll = Math.Clamp(_scroll, Math.Max(0, _cursor - AncestorRows + 1), _cursor);
     }
 
     /// <summary>The Hall list: the title, the new-ancestor row, then the persons; ancestor 1 and a refusal's reason under it.</summary>
@@ -269,21 +355,48 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
                     }
                     if (DialogKeys.Digit(key) == 2)
                     {
-                        _lineage = ReadLineage(session);
-                        if (_lineage is null)
-                        {
-                            _error = UiText.S("lineage.no_data");
-                            return null;
-                        }
-                        _descendant = true;
-                        StartAncestors(Step.Ancestor1);
+                        _picked.Clear();
+                        _choices = _saveChoices?.Invoke(session) ?? [];
+                        if (_choices.Count > 0)
+                            AskSave(0);
+                        else
+                            OpenHall(session);
                         return null;
                     }
+                    break;
+                case Step.Saves:
+                    if (key is Keys.Escape or Keys.Back)
+                    {
+                        if (_choice > 0)
+                        {
+                            AskSave(_choice - 1);
+                            return null;
+                        }
+                        _error = "";
+                        _step = Step.Kind;
+                        return null;
+                    }
+                    if (key is Keys.Enter or Keys.Space)
+                    {
+                        var asked = _choices[_choice];
+                        _picked[asked.Game] = asked.Paths[_cursor];
+                        if (_choice + 1 < _choices.Count)
+                            AskSave(_choice + 1);
+                        else
+                            OpenHall(session);
+                        return null;
+                    }
+                    MoveCursor(key, _choices[_choice].Rows.Count);
                     break;
                 case Step.Ancestor1 or Step.Ancestor2:
                     if (key is Keys.Escape or Keys.Back)
                     {
-                        if (_step == Step.Ancestor1)
+                        if (_step == Step.Ancestor1 && _choices.Count > 0)
+                        {
+                            _descendant = false;
+                            AskSave(_choices.Count - 1);
+                        }
+                        else if (_step == Step.Ancestor1)
                         {
                             _error = "";
                             _step = Step.Kind;
@@ -294,24 +407,17 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
                         }
                         return null;
                     }
-                    if (key is Keys.Up)
-                        _cursor = Math.Max(0, _cursor - 1);
-                    else if (key is Keys.Down)
-                        _cursor = Math.Min(AncestorRowCount - 1, _cursor + 1);
-                    else if (key is Keys.PageUp)
-                        _cursor = Math.Max(0, _cursor - AncestorRows);
-                    else if (key is Keys.PageDown)
-                        _cursor = Math.Min(AncestorRowCount - 1, _cursor + AncestorRows);
-                    else if (key is Keys.Enter or Keys.Space)
+                    if (key is Keys.Enter or Keys.Space)
                     {
                         PickAncestor(session);
                         return null;
                     }
-                    _scroll = Math.Clamp(_scroll, Math.Max(0, _cursor - AncestorRows + 1), _cursor);
+                    MoveCursor(key, AncestorRowCount);
                     break;
                 case Step.Race:
                     if (key is Keys.Escape or Keys.Back)
                     {
+                        ListClicks++;
                         if (_descendant)
                         {
                             StartAncestors(Step.Ancestor2);
@@ -320,12 +426,32 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
                         _step = Step.Closed;
                         return "";
                     }
-                    if (DialogKeys.Digit(key) is var r and >= 1 and <= 6 && (!_descendant || r <= BaseRaceRows))
+                    if (DialogKeys.Digit(key) is var r and >= 1 and <= 6)
                     {
+                        if (_descendant && r == RaceMenu.Length)
+                        {
+                            _randomRaces = session.RollAncestorRaces(_lineage!);
+                            _step = Step.RandomRace;
+                            return null;
+                        }
                         if (!_descendant)
                             ListTones++;
+                        ListClicks++;
                         _race = r - 1;
                         _error = "";
+                        _step = Step.Class;
+                        return null;
+                    }
+                    break;
+                case Step.RandomRace:
+                    if (key is Keys.Escape or Keys.Back)
+                    {
+                        _step = Step.Race;
+                        return null;
+                    }
+                    if (DialogKeys.Digit(key) is int rr and >= 1 && rr <= _randomRaces.Count)
+                    {
+                        _race = _randomRaces[rr - 1];
                         _step = Step.Class;
                         return null;
                     }
@@ -333,6 +459,7 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
                 case Step.Class:
                     if (key is Keys.Escape or Keys.Back)
                     {
+                        ListClicks++;
                         if (_descendant && (_first is not null || _second is not null))
                             StartAncestors(Step.Ancestor2);
                         else
@@ -343,6 +470,7 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
                     {
                         if (!_descendant)
                             ListTones++;
+                        ListClicks++;
                         var cls = (CharacterClass)(c - 1);
                         if (_descendant)
                         {
@@ -360,6 +488,7 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
                 case Step.Accept:
                     if (key == Keys.Y)
                     {
+                        ListClicks++;
                         session.KeepRolledMember(); // III: sound 6 (Amiga 0x13938)
                         _name.Clear();
                         _error = "";
@@ -368,6 +497,7 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
                     }
                     if (key is Keys.N or Keys.Escape)
                     {
+                        ListClicks++;
                         _rolled = null;
                         // A descendant's N goes back to the first question, as IV's Cansel drops both ancestors.
                         _step = _descendant ? Step.Kind : Step.Race;
@@ -442,7 +572,7 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
     {
         try
         {
-            return _lineageSource?.Invoke(session);
+            return _lineageSource?.Invoke(session, _picked);
         }
         catch (Exception) // IV's data missing or unreadable: no descendants, the plain roll still works
         {
@@ -459,7 +589,7 @@ public sealed class GuildNewDialog : IModalDialog, ITypedEntry, IPagedDialog, IP
 /// outside every party (D-065, manual), or everyone when the save's <c>p1.rename-party</c> allows it
 /// (<see cref="GameSession.CanRename"/>).
 /// </summary>
-public sealed class GuildPickDialog : IModalDialog, ITypedEntry, IPagedDialog
+public sealed class GuildPickDialog : IModalDialog, ITypedEntry, IPagedDialog, IListClicks
 {
     public ListPage? Page { get; private set; }
 
@@ -490,6 +620,9 @@ public sealed class GuildPickDialog : IModalDialog, ITypedEntry, IPagedDialog
     /// plays the tone after each gadget (<c>+0x614</c>). III's Examine list is not counted.
     /// </summary>
     public int ListTones { get; private set; }
+
+    /// <summary>II ST's list <c>0x1a08</c> (<see cref="IListClicks"/>): the same answers; the new name's form does not click.</summary>
+    public int ListClicks => ListTones;
 
     public bool IsOpen => _open && PurgeAsked is null;
 
@@ -1164,7 +1297,7 @@ public static class TestParty
         {
             TrainTo(session, member, level);
             LearnAllowedSpells(member);
-            Outfit(member, items, level);
+            Outfit(session, member, items, level);
             Heal(member);
         }
     }
@@ -1178,25 +1311,29 @@ public static class TestParty
     }
 
     /// <summary>
-    /// Per slot (weapon, armor, shield): the item with the most points the member can use whose value factor is within
+    /// Per worn slot of the game (I: weapon, armor, shield; III: also the bow), by the game's own gate and points
+    /// (<see cref="GameSession.Gear"/>): the item with the most points the member can use whose value factor is within
     /// <c>TopValueFactor·(level − 1)/14</c> — level 1 keeps the starting gear, level 15 reaches the +7 swords and
     /// halberds. GOD items are quest rewards and never given. The new item takes the old one's carried slot.
     /// </summary>
-    public static void Outfit(Character member, IItemCatalog items, int level)
+    public static void Outfit(GameSession session, Character member, IItemCatalog items, int level)
     {
         var budget = TopValueFactor * (level - 1) / (LevelUp.MaxLevel - 1);
-        int Best(Func<int, bool> slot, int current) =>
+        var gear = session.Gear;
+        int Best(EquipmentSlot slot, int current) =>
             Enumerable.Range(1, 100)
-                .Where(id => slot(id) && ItemRules.IsUsable(id, member.Stats))
+                .Where(id => slot.Takes(id) && gear.CanUse(member, id))
                 .Select(id => items.Get(id))
-                .Where(e => e is not null && e.ValueFactor <= budget && !e.Name.StartsWith("GOD", StringComparison.Ordinal))
+                .Where(e => e is not null && e.ValueFactor <= budget && !e.Name.StartsWith("GOD", StringComparison.OrdinalIgnoreCase))
                 .Select(e => e!.Id)
                 .Append(current)
-                .MaxBy(id => (ItemRules.CombatGate(id).Points, id == current));
-        member.WornWeapon = Swap(member, member.WornWeapon, Best(ItemRules.IsWeapon, member.WornWeapon));
-        member.WornArmor = Swap(member, member.WornArmor, Best(ItemRules.IsArmor, member.WornArmor));
-        member.WornShield = Swap(member, member.WornShield, Best(ItemRules.IsShield, member.WornShield));
-        CombatGear.ApplyWornItemPoints(member);
+                .MaxBy(id => (gear.Points(id), id == current));
+        foreach (var slot in session.Equipment.Slots.Reverse()) // weapon first, as before
+        {
+            var worn = WornItems.Get(member, slot.Id);
+            WornItems.Set(member, slot.Id, Swap(member, worn, Best(slot, worn)));
+        }
+        CombatGear.ApplyWornItemPoints(member, gear.Points);
     }
 
     private static int Swap(Character member, int old, int next)

@@ -22,6 +22,29 @@ public static class P4Town
     }
 
     /// <summary>
+    /// The purse has wrapped below 0 (TAKEGOLD's unchecked u32 subtraction, <c>uncapped</c> only): it holds 2^32 − k. Every
+    /// later routine then works on 32 bits as the original does (towns.md section 5, "After an overdraw"). A purse that never
+    /// wrapped keeps D4-031's "no cap".
+    /// </summary>
+    public static bool Wrapped(GameOptions o, long gold) =>
+        o.P4GoldUncapped() && !o.TreasuryOn && gold is > int.MaxValue and <= uint.MaxValue;
+
+    /// <summary>
+    /// <c>_esub01</c>'s purse after a fight (<c>0x24A9E</c>): the sum capped by <see cref="Cap"/>; a wrapped purse is added as
+    /// a signed number and held to 0 … 999,999,999.
+    /// </summary>
+    public static long AfterFight(GameOptions o, P4TownTables t, long gold, long gain) => Wrapped(o, gold)
+        ? Math.Clamp(Signed(gold + gain), 0, 999_999_999)
+        : Cap(o, t, gold + gain, GoldPath.Loot);
+
+    /// <summary><c>_sell</c>'s purse (<c>0xA294</c>): a wrapped one stays wrapped until the prices cover the overdraw.</summary>
+    public static long AfterSale(GameOptions o, P4TownTables t, long gold, long price) => Wrapped(o, gold)
+        ? (uint)(gold + price)
+        : Cap(o, t, gold + price, GoldPath.Sale);
+
+    private static int Signed(long gold) => unchecked((int)(uint)gold);
+
+    /// <summary>
     /// D4-030: true when a town entry pays the party gold into the accounts (by the members' 1–3 shares) before the
     /// experience share-out (manual p. 25); the code only shares out experience.
     /// </summary>
@@ -38,6 +61,9 @@ public static class P4Town
         return shares.Select(s => per * s).ToArray();
     }
 
+    /// <summary>Most experience one member holds (<c>_gatebank</c>).</summary>
+    public const long MaxExperience = 9_999_999;
+
     /// <summary>
     /// The experience share-out at the town gate: the pool (stored ÷ 10) × 10 by shares, each member capped at 9,999,999
     /// (<c>_gatebank</c>).
@@ -45,7 +71,7 @@ public static class P4Town
     public static long[] ShareExperience(long poolTenths, IReadOnlyList<long> experience, IReadOnlyList<int> shares)
     {
         var add = ShareOut(poolTenths * 10, shares);
-        return experience.Select((x, i) => Math.Min(9_999_999, x + add[i])).ToArray();
+        return experience.Select((x, i) => Math.Min(MaxExperience, x + add[i])).ToArray();
     }
 
     /// <summary>
@@ -54,6 +80,12 @@ public static class P4Town
     /// </summary>
     public static long[] Deposit(GameOptions o, P4TownTables t, long partyGold, IReadOnlyList<long> accounts, IReadOnlyList<int> shares)
     {
+        if (Wrapped(o, partyGold))
+        {
+            // 0x4BD4: the purse as a signed number, so every share takes gold out; signed test, the low 16 bits kept.
+            var lost = ShareOut(Signed(partyGold), shares);
+            return accounts.Select((a, i) => a + lost[i] > t.GoldCapManual ? t.GoldCapManual : (a + lost[i]) & 0xFFFF).ToArray();
+        }
         var add = ShareOut(partyGold, shares);
         return accounts.Select((a, i) => Cap(o, t, a + add[i], GoldPath.Bank)).ToArray();
     }
@@ -61,13 +93,25 @@ public static class P4Town
     /// <summary>
     /// Withdraw from one account: limited to the balance and, under the manual, to what fits under 65,000 party gold. The
     /// code's unsigned limit that lets an account wrap below 0 when the purse is already above 65,000 is not reproduced
-    /// (D4-031: "withdraw bug fixed").
+    /// (D4-031: "withdraw bug fixed"). A wrapped purse (<see cref="Wrapped"/>) follows the code (<c>0x5446</c>): a balance
+    /// below the overdraw gives a limit of 65,000 plus the overdraw, the account loses the amount as a u16, and a purse still
+    /// above 65,000 becomes 65,000.
     /// </summary>
     public static (long Account, long PartyGold) Withdraw(GameOptions o, P4TownTables t, long account, long partyGold, long wanted)
     {
+        var taken = Math.Max(0, Math.Min(wanted, WithdrawLimit(o, t, account, partyGold)));
+        return Wrapped(o, partyGold)
+            ? ((account - taken) & 0xFFFF, Math.Min(t.GoldCapManual, (uint)(partyGold + taken)))
+            : (account - taken, partyGold + taken);
+    }
+
+    /// <summary>The most <see cref="Withdraw"/> gives from an account of <paramref name="account"/> now (the window's limit column).</summary>
+    public static long WithdrawLimit(GameOptions o, P4TownTables t, long account, long partyGold)
+    {
+        if (Wrapped(o, partyGold))
+            return (uint)(account + partyGold) > t.GoldCapManual ? (uint)(t.GoldCapManual - partyGold) : account;
         var room = o.P4GoldUncapped() ? long.MaxValue : Math.Max(0, t.GoldCapManual - partyGold);
-        var amount = Math.Max(0, Math.Min(wanted, Math.Min(account, room)));
-        return (account - amount, partyGold + amount);
+        return Math.Max(0, Math.Min(account, room));
     }
 
     /// <summary>

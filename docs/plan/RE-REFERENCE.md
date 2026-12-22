@@ -1,13 +1,13 @@
 # RE reference — address conventions, dead ends, tooling
 
 > Cold file: read before static RE or emulator work (DOSBox-X, FS-UAE, Hatari, XEiJ, the Client on Xvfb).
-> Open items live in `PLAN.md`; what a session did lives in `SESSION-LOG.md`.
+> Open items live in `docs/plan/backlog.md` (index: `PLAN.md`); what a session did lives in `SESSION-LOG.md`.
 
 ## Tags
 
 Used across the plan docs, logic specs and `FORMAT.md` files (full list: `reverse-engineering/dos/logic-specs/README.md`):
 `[C]` confirmed (read in the code or data) · `[C] live` also seen in a running emulator · `[X]` cross-checked with the
-manual · `[~]` probable, unverified · `[?]` open · `[U]` the user decides. `PLAN.md` adds work tags (`[S]` static RE,
+manual · `[~]` probable, unverified · `[?]` open · `[U]` the user decides. `docs/plan/backlog.md` adds work tags (`[S]` static RE,
 `[D+]` DOSBox run with a state still to make, `[D✓]` state exists, `[A]` Amiga, `[I]` implementation).
 
 Manual (I's source of truth): `docs/manuals/phantasie1/Phantasie_I_1986_SSI_manual_text.pdf`; `pdftotext -layout`

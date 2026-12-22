@@ -17,7 +17,14 @@ public sealed partial class Phantasie3Campaign : ICampaign
 
     private readonly P3WorldData? _world;
 
-    public Phantasie3Campaign(P3WorldData? world) => _world = world;
+    public Phantasie3Campaign(P3WorldData? world, WorldFacts? facts = null)
+    {
+        _world = world;
+        Facts = facts ?? WorldFacts.PhantasieIII;
+    }
+
+    /// <summary>The world facts the shared loop asks for (rules.json <c>world</c>).</summary>
+    public WorldFacts Facts { get; }
 
     /// <summary>The world data; throws on <see cref="Unloaded"/>.</summary>
     public P3WorldData World =>
@@ -52,9 +59,7 @@ public sealed partial class Phantasie3Campaign : ICampaign
 
     // --- World facts -----------------------------------------------------------------------------------------------------
 
-    public int StartTownId => HomeTownId;
-
-    private static readonly IReadOnlyList<int> ScandorTowns = Enumerable.Range(1, ScandorTownCount).ToArray();
+    public int StartTownId => Facts.HomeTown;
 
     /// <summary>
     /// TRANSPORTATION (#54, root <c>0x8e50</c>, <c>town.md</c> §8) [C]: the 14 Scandor towns, cast from any town (the plane
@@ -62,7 +67,7 @@ public sealed partial class Phantasie3Campaign : ICampaign
     /// town back to Scandor; reaching the plane towns by spell would skip the quest route. The party lands on the town's
     /// square (<see cref="OnTownEntered"/>).
     /// </summary>
-    public IReadOnlyList<int> TransportTowns => ScandorTowns;
+    public IReadOnlyList<int> TransportTowns => Facts.TransportTowns;
 
     private static readonly int[] PlaneTowns = [LightTown, DarkTown, DeathTown];
 
@@ -84,25 +89,23 @@ public sealed partial class Phantasie3Campaign : ICampaign
             member.P3.MarkPlaneTownVisited(townId);
     }
 
-    public bool IsUnnamedTransportTown(int townId) => false;
+    public bool IsUnnamedTransportTown(int townId) => Facts.UnnamedTransportTowns.Contains(townId);
 
-    private static readonly IReadOnlyDictionary<int, int> NoAliases = new Dictionary<int, int>().AsReadOnly();
-
-    public IReadOnlyDictionary<int, int> OverworldTownAliases => NoAliases;
+    public IReadOnlyDictionary<int, int> OverworldTownAliases => Facts.TownAliases;
 
     /// <summary>"Ocean" on Scandor, "River Styx" on the other planes (ovl3 <c>0x92c</c>, <c>planes.md</c> §5).</summary>
     public string BlockedMessage(int regionId) =>
-        regionId == Scandor ? GameText.S("core.p3.ocean") : GameText.S("core.p3.river_styx");
+        regionId > Facts.LastOceanRegion ? GameText.S("core.p3.river_styx") : GameText.S("core.p3.ocean");
 
     private static readonly IReadOnlyList<int> StubMonsters = [0, 1, 2, 3, 4, 5, 6];
 
     public IReadOnlyList<int> FallbackMonsterPool => StubMonsters;
 
-    public bool MayDropItem(int itemId, int? dungeonLevelId) => true;
+    public bool MayDropItem(int itemId, int? dungeonLevelId) => Facts.MayDrop(itemId, dungeonLevelId);
 
-    public bool WithholdsDungeonTreasure(int firstMonsterId) => false;
+    public bool WithholdsDungeonTreasure(int firstMonsterId) => Facts.NoTreasureMonsters.Contains(firstMonsterId);
 
-    public bool IsBlackKnightSpot(int dungeonLevelId) => false;
+    public bool IsBlackKnightSpot(int dungeonLevelId) => dungeonLevelId == Facts.BlackKnightLevel;
 
     public void OnSpecialSite(GameSession session, OverworldMoveResult result)
     {
@@ -680,6 +683,20 @@ public sealed partial class Phantasie3Campaign : ICampaign
     public bool AgesTheDead => false;
 
     public int DaysOut(int travelTime) => P3TravelTime.DaysOut(travelTime);
+
+    /// <summary>
+    /// Distribute loses a carried wand (<see cref="Core.DistributeLoss"/>), except the wands a transfer
+    /// brought (D3-001): one per marked character, less those carried by characters outside the party.
+    /// </summary>
+    public DistributeLoss? DistributeLoss(GameSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var wand = World.TownEntryDroppedItem;
+        var all = session.Roster.Occupied.Union(session.Party.Members).ToList();
+        var elsewhere = all.Except(session.Party.Members).Sum(c => c.InventoryItemIds.Count(id => id == wand));
+        return new DistributeLoss(wand,
+            Math.Max(0, all.Count(c => c.Phantasie3?.TransferredWand == true) - elsewhere));
+    }
 
     /// <summary>D3-027: Distribute's SELL pays <see cref="P3Town.SalePrice"/> (75 % of the town's price), ovl2 <c>0xa8f</c>.</summary>
     public Func<int, long>? DistributeSalePrice(TownState town, IItemCatalog items) =>

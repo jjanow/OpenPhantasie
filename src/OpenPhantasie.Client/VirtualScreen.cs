@@ -65,8 +65,8 @@ public sealed class VirtualScreen : IDisposable
 
     /// <summary>
     /// s158: true while a frozen frame (<see cref="Freeze"/>) is shown in place of what is drawn now: II ST's
-    /// TRANSPORTATION fades the old town's screen, picker box included (<c>0x25b4..0x25da</c>: the picker stays drawn,
-    /// <c>0x19158</c> only clears the button's SELECTED bit in memory), while Core has already moved the party.
+    /// TRANSPORTATION fades the old town's screen (drawn again without the picker, <see cref="StTransportFade.RedrawsTown"/>;
+    /// I Amiga's with it), while Core has already moved the party.
     /// </summary>
     public bool Frozen => _frozen is not null;
 
@@ -78,6 +78,27 @@ public sealed class VirtualScreen : IDisposable
     {
         _frozen ??= new Color[VirtualWidth * VirtualHeight];
         _target.GetData(_frozen);
+    }
+
+    /// <summary>Freezes what <paramref name="draw"/> draws on a cleared screen, in place of the last frame (call it from Update).</summary>
+    public void Freeze(Action draw)
+    {
+        ArgumentNullException.ThrowIfNull(draw);
+        Begin();
+        draw();
+        _device.SetRenderTarget(null);
+        Freeze();
+    }
+
+    /// <summary>s231: paints <paramref name="layout"/> (320 × 200 layout pixels) in the frozen frame, if one is up.</summary>
+    public void FillFrozen(Rectangle layout, Color colour)
+    {
+        if (_frozen is not { } pixels)
+            return;
+        int sx = VirtualWidth / LayoutWidth, sy = VirtualHeight / LayoutHeight;
+        for (var y = Math.Max(0, layout.Top * sy); y < Math.Min(VirtualHeight, layout.Bottom * sy); y++)
+            for (var x = Math.Max(0, layout.Left * sx); x < Math.Min(VirtualWidth, layout.Right * sx); x++)
+                pixels[y * VirtualWidth + x] = colour;
     }
 
     /// <summary>s158: present what is drawn again.</summary>

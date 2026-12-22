@@ -527,6 +527,7 @@ public sealed class P4OutdoorLoop
     private void InnDone()
     {
         InnRows = null;
+        _window.Clear(); // the inn's own window held the sleepers; the reloaded map starts with an empty box (seen on XEiJ, s231)
         Party.PassHours(InnHours);
         Transfer = new P4Transfer(P4Transfer.Outdoors, Map, X, Y, 0);
         _stage = Stage.AfterHandler;

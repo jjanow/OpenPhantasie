@@ -33,6 +33,7 @@ public class Phantasie4CombatSpellListTests
         m.Items[0] = 0x1C + 4;
         m.MoveBase = P4Creation.Stride(Code, T.Creation, m.Race, m.Class);
         m.MeleeBonus = P4TownRules.MeleeBonus(m);
+        P4Equipment.Equip(GameOptions.ForPreset(GameId.P4), T.Towns, Phantasie4World.LoadServiceData().Items, m); // the last town
         foreach (var s in spells)
             m.Spells[s - 1] = 1;
         p.Members.Add(m);

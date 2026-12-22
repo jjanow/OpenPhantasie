@@ -343,12 +343,12 @@ public sealed record CombatFieldMenuBar(int Rows, int BarPen, int TextPen, int T
         foreach (var m in menus)
         {
             if (string.IsNullOrWhiteSpace(m.Title) || Box.From(m.Highlight) is not { } hl || m.Items is null ||
-                (m.Items.Count > 0 && Box.From(m.Box) is null) || m.ItemHeight < 0)
+                (m.Items.Count > 0 && Box.From(m.Box) is null) || m.ItemHeight < 0 || (m.ItemSelect is not null && Box.From(m.ItemSelect) is null))
                 throw bad("menu_bar: a menu needs title, highlight [x,y,w,h], items and box");
             if (m.Actions is { } acts && acts.Count != m.Items.Count)
                 throw bad("menu_bar: actions must name one action per item");
             list.Add(new CombatFieldMenu(m.Title!, m.TitleX, hl, [.. m.Items.Select(i => i ?? "")],
-                Box.From(m.Box) ?? default, m.ItemHeight, m.ItemX, m.ItemY) { Actions = [.. (m.Actions ?? []).Select(a => a ?? "")] });
+                Box.From(m.Box) ?? default, m.ItemHeight, m.ItemX, m.ItemY) { Actions = [.. (m.Actions ?? []).Select(a => a ?? "")], ItemSelect = Box.From(m.ItemSelect) });
         }
         if (dto.GhostPattern is { } ghost && (ghost.Count == 0 || ghost.Any(string.IsNullOrEmpty)))
             throw bad("menu_bar: ghost_pattern needs non-empty rows");
@@ -393,6 +393,7 @@ public sealed record CombatFieldMenuBar(int Rows, int BarPen, int TextPen, int T
         [JsonPropertyName("item_height")] public int ItemHeight { get; set; }
         [JsonPropertyName("item_x")] public int ItemX { get; set; }
         [JsonPropertyName("item_y")] public int ItemY { get; set; }
+        [JsonPropertyName("item_select")] public List<int>? ItemSelect { get; set; }
         public List<string?>? Actions { get; set; }
     }
 }
@@ -407,6 +408,17 @@ public sealed record CombatFieldMenu(string Title, int TitleX, Box Highlight, IR
     /// leaves the mapping to the caller (the fight's bar, <c>CombatPresenter.P1FieldMenus</c>).
     /// </summary>
     public IReadOnlyList<string> Actions { get; init; } = [];
+
+    /// <summary>
+    /// s231: the first item's select box (I Amiga's MenuItem: LeftEdge / Width × Height 8, HIGHCOMP), what Intuition
+    /// complements and what the pointer must be in; the others follow <see cref="ItemHeight"/> apart. Null: the row.
+    /// </summary>
+    public Box? ItemSelect { get; init; }
+
+    /// <summary>Item <paramref name="index"/>'s lit (and hit) box.</summary>
+    public Box SelectBox(int index) => ItemSelect is { } first
+        ? first with { Y = first.Y + index * ItemHeight }
+        : new Box(Box.X + 2, ItemY + index * ItemHeight, Box.W - 4, ItemHeight);
 }
 
 /// <summary>
@@ -550,6 +562,13 @@ public sealed record CombatFieldMessage(Box Box, int FillPen, int BorderPen, int
     public double ClockWrapSeconds { get; init; }
 
     /// <summary>
+    /// s231: <c>CurrentTime</c> gives the time of the last input event, which input.device's timer events move on this
+    /// often (0.1 s), 0 = a running clock. Both readings of h80 <c>+0xd2a</c> are such ticks, so a wait of whole seconds
+    /// ends short by how old the reading was when the box opened (live: 0.06–0.14 s under whole seconds).
+    /// </summary>
+    public double ClockTickSeconds { get; init; }
+
+    /// <summary>
     /// How long a box of <paramref name="rows"/> rows after a Speed of <paramref name="polls"/> polls really stays up when
     /// it opens at <paramref name="clockSeconds"/> on the machine's clock (null: the clock not modelled, the full
     /// <see cref="Seconds"/>): the full time, or less when the clock's seconds reach a multiple of
@@ -559,11 +578,16 @@ public sealed record CombatFieldMessage(Box Box, int FillPen, int BorderPen, int
 
     /// <summary>
     /// s144: how long a wait of <paramref name="full"/> seconds through h80 <c>+0x546</c> really lasts when it starts at
-    /// <paramref name="clockSeconds"/> (null: not modelled): cut at the clock's next multiple of <see cref="ClockWrapSeconds"/>.
+    /// <paramref name="clockSeconds"/> (null: not modelled): counted from the clock's last tick
+    /// (<see cref="ClockTickSeconds"/>) and cut at the clock's next multiple of <see cref="ClockWrapSeconds"/>.
     /// </summary>
     public double ClockCut(double full, double? clockSeconds)
     {
-        if (clockSeconds is not { } clock || ClockWrapSeconds <= 0 || full <= 0)
+        if (clockSeconds is not { } clock || full <= 0)
+            return full;
+        if (ClockTickSeconds > 0)
+            full -= clock - Math.Floor(clock / ClockTickSeconds + 1e-6) * ClockTickSeconds;
+        if (ClockWrapSeconds <= 0)
             return full;
         var phase = clock % ClockWrapSeconds;
         if (phase < 0)
@@ -579,8 +603,8 @@ public sealed record CombatFieldMessage(Box Box, int FillPen, int BorderPen, int
     {
         if (Box.From(dto.Box) is not { } box || dto.RowsY is not { Count: > 0 } rows || dto.TicksPerSecond is <= 0 ||
             dto.ExtraTicks?.Any(t => t < 0) == true || dto.Joins?.Any(j => j is not { Count: >= 2 }) == true ||
-            dto.ClockWrapSeconds < 0)
-            throw bad("message: box, rows_y, extra_ticks, joins or clock_wrap_seconds");
+            dto.ClockWrapSeconds < 0 || dto.ClockTickSeconds < 0)
+            throw bad("message: box, rows_y, extra_ticks, joins, clock_wrap_seconds or clock_tick_seconds");
         return new CombatFieldMessage(box, dto.FillPen, dto.BorderPen, dto.TextPen, dto.TextX, [.. rows])
         {
             ExtraTicks = [.. dto.ExtraTicks ?? []],
@@ -591,6 +615,7 @@ public sealed record CombatFieldMessage(Box Box, int FillPen, int BorderPen, int
             SoundsBefore = dto.SoundsBefore ?? new Dictionary<string, int>(),
             Joins = [.. (dto.Joins ?? []).Select(j => (IReadOnlyList<string>)[.. j])],
             ClockWrapSeconds = dto.ClockWrapSeconds,
+            ClockTickSeconds = dto.ClockTickSeconds,
             ListTicks = Math.Max(0, dto.ListTicks),
         };
     }
@@ -612,6 +637,7 @@ public sealed record CombatFieldMessage(Box Box, int FillPen, int BorderPen, int
         public List<List<string>>? Joins { get; set; }
         [JsonPropertyName("ticks_per_second")] public double? TicksPerSecond { get; set; }
         [JsonPropertyName("clock_wrap_seconds")] public double ClockWrapSeconds { get; set; }
+        [JsonPropertyName("clock_tick_seconds")] public double ClockTickSeconds { get; set; }
     }
 }
 

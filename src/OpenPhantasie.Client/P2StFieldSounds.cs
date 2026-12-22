@@ -13,11 +13,13 @@ namespace OpenPhantasie.Client;
 /// ST: the first line's 3000 ms hold, the ghost row, then the sound; traced s141: 3060 ms), or as soon as the page is left
 /// earlier (a key ends the ST's hold). s156: the ghost row shows from then on (<see cref="GhostsShown"/>: <c>0x12d4c</c>
 /// line 1 and its hold, <c>0x12d54</c> the row, <c>0x12d5e</c> 23), the row empty before;</item>
-/// <item>door (22, <c>0x12d86</c>): the door starts to sink, on the sign or the outcome page; it waits for the running sound
-/// as every sound of the scene does (s141: on the ST 23 has long ended by then, the astral line's 3000 ms hold between);</item>
+/// <item>door (22, <c>0x12d86</c>): the door starts to sink, on the sign or the outcome page, once the astral line has had its
+/// 3000 ms hold (<see cref="DefeatSceneClock.HoldRunning"/>); it waits for the running sound as every sound of the scene
+/// does (s141: on the ST 23 has long ended by then);</item>
 /// <item>demon (20, <c>0x12e36</c>): the Great Demon's face first shows (the outcome page);</item>
 /// <item>fate (21, <c>0x126d2</c>): each member's fate line, DESTROYED included (s141 trace: the ST prints the line within
-/// 15 ms of 21's start, both after the running sound; the remaster shows the line at once and 21 waits `[~]`).</item>
+/// 15 ms of 21's start, both after the running sound: the front end holds the line back until then,
+/// <see cref="FateWaits"/>).</item>
 /// </list>
 /// The scene runs at Speed 20 (<see cref="FieldDefeatSounds.SpeedMs"/>): every sound but the door's waits for the one
 /// before, whatever COMBAT SPEED the player picked. No MonoGame types: tests drive it with the scene's state.
@@ -31,6 +33,15 @@ public sealed class P2DefeatSounds
     private bool _face;
     private int _fates;
     private double? _ghostsDue;
+    private bool _doorDue;
+
+    /// <summary>
+    /// Whether the line after the shown one (<paramref name="lineIndex"/> of <paramref name="lineCount"/>) waits for the running
+    /// sound: a member's fate line, whose 21 plays first (<c>0x126d2</c> through <c>0xb8f2</c>, then the line).
+    /// </summary>
+    public static bool FateWaits(int lineCount, int lineIndex, int fateCount, bool soundRunning) =>
+        soundRunning && lineIndex + 1 < lineCount
+        && DefeatScene.FatesShown(lineCount, lineIndex + 1, fateCount) > DefeatScene.FatesShown(lineCount, lineIndex, fateCount);
 
     /// <summary>
     /// s156: false on the defeat page until its first line's hold is over (or a key left the page): the ST draws the ghost
@@ -59,9 +70,10 @@ public sealed class P2DefeatSounds
     /// <paramref name="now"/> seconds, with <paramref name="fatesShown"/> fate lines printed
     /// (<see cref="DefeatScene.FatesShown"/>). Any other page resets. <paramref name="bannerShown"/> (s165): the defeat page
     /// shows its line `core.defeat.your_party_has_been_defeated` (a step's report lines paged in front of it hold the line's hold back).
+    /// <paramref name="doorHeld"/>: the astral line's hold still runs, so the door's sound waits.
     /// </summary>
     public IReadOnlyList<Step> Observe(FieldDefeatSounds map, SessionPromptKind kind, DefeatSceneFrame frame, int fatesShown,
-        double now = 0, bool bannerShown = true)
+        double now = 0, bool bannerShown = true, bool doorHeld = false)
     {
         ArgumentNullException.ThrowIfNull(map);
         var steps = new List<Step>();
@@ -92,12 +104,18 @@ public sealed class P2DefeatSounds
             }
             _face = false;
             _fates = 0;
+            _doorDue = false;
             return steps;
         }
         if (_ghostsDue is not null)
             Ghosts(steps, map); // the page was left before the line's hold ran out: a key ended it
         if (previous == SessionPromptKind.PartyDefeat)
-            Add(steps, map.Door, now: false); // DefeatSceneClock starts the door on this change
+            _doorDue = true; // DefeatSceneClock starts the door from this change, after the astral line's hold
+        if (_doorDue && !doorHeld)
+        {
+            _doorDue = false;
+            Add(steps, map.Door, now: false);
+        }
         if (kind == SessionPromptKind.DefeatOutcome && frame.ShowBehindDoor && previous is not null)
         {
             if (!_face)
@@ -120,6 +138,7 @@ public sealed class P2DefeatSounds
         _face = false;
         _fates = 0;
         _ghostsDue = null;
+        _doorDue = false;
         _bannerSeen = false;
         _holdOver = false;
         GhostsShown = true;
@@ -231,9 +250,9 @@ public sealed class P2AlertBeeps
 /// s140: II ST's TRANSPORTATION fade (<see cref="StTransportFade"/>, <c>0x260a</c>) on the finished frame: a pixel whose
 /// nearest register of the faded palette is black now shows black. On the ST the hardware registers fade, so every pixel
 /// of a register goes at once; the remaster's frame holds colours of its own (texts, panels), which follow the register
-/// nearest them `[~]`. The ST fades the old town's screen with the picker still drawn (the new town is entered after
-/// <c>0x260a</c>); s158: the remaster fades the frame from before the pick (<see cref="VirtualScreen.Freeze"/>), Core has
-/// moved the party already.
+/// nearest them. II ST fades the old town drawn again without picker or message (<see cref="StTransportFade.RedrawsTown"/>), all
+/// of it in the palette's own colours; the new town is entered after <c>0x260a</c>. The remaster fades a kept frame
+/// (<see cref="VirtualScreen.Freeze()"/>), Core has moved the party already.
 /// </summary>
 public sealed class TransportFadeFilter
 {

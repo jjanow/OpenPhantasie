@@ -180,6 +180,7 @@ public class P2StPipelineTests
             if (line!.AsObject().ContainsKey("box"))
                 line["box"] = "";
         alerts["cue_boxes"] = new JsonObject();
+        alerts["questions"] = new JsonObject(); // s231: the printout questions, PHANT.RSC 13 / 14
         var index = System.Text.Json.Nodes.JsonNode.Parse(Pasti().Outputs[$"files/{ArtRoot}/extraction-index.json"])!.AsObject();
         var src = new Pipelines.P2St.P2StSource(Pasti().Detection.Files!);
         var pack = Pipelines.P2St.P2StManifest.Pack(index, shipped, src);

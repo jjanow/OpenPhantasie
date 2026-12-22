@@ -26,7 +26,7 @@ public partial class AuthenticModeRestTests
         members[2].Status = CharacterStatus.Dead;
         list.Recount(members);
         Assert.Equal(5, list.Word);
-        Assert.Equal([0, 1, 3, 4, 5, 5, null], list.Entries); // entry 5 keeps slot 5
+        Assert.Equal([0, 1, 3, 4, 5, 5, 0], list.Entries); // entry 5 keeps slot 5
         list.MemberDied();
         Assert.Equal(4, list.Word);
 
@@ -34,7 +34,7 @@ public partial class AuthenticModeRestTests
         members[2].Status = CharacterStatus.Ok;
         list.Resurrected(members); // 0x11d4 rebuild, 0x11d7 word + 1: still an index
         Assert.Equal(5, list.Word);
-        Assert.Equal([0, 1, 2, 3, 4, 5, null], list.Entries);
+        Assert.Equal([0, 1, 2, 3, 4, 5, 0], list.Entries);
     }
 
     [OriginalDataTheory]
@@ -55,6 +55,19 @@ public partial class AuthenticModeRestTests
         Assert.Equal(5, party.DosLiving.Word);
         Assert.True(CombatSpells.SummonElemental(enc));
         Assert.Equal(7, party.Members.Count);
+    }
+
+    [OriginalDataFact]
+    public void Special_Dos_BeforeAnyRebuild_HitsSlotZero_s231()
+    {
+        // COM 0x4f94..0x4fa6 zeroes the list and the word: list[0] = slot 0.
+        var enc = Party6WithElemental(Dos(RuleOptionRegistry.MonsterSpellTarget), dead: 0);
+        Assert.All(new DosLivingList().Entries, e => Assert.Equal(0, e));
+        enc.Party.DosLiving.Restore(null, 0);
+        var rng = new Strict(0, 99, 99);
+        MonsterSpecials.Use(enc, enc.Ranks[0], Caster(), rng, []);
+        Assert.Equal(9, enc.Party.Members[0].HpCur);
+        Assert.All(enc.Party.Members.Skip(1).Take(5), m => Assert.Equal(20, m.HpCur));
     }
 
     [OriginalDataTheory]
@@ -129,7 +142,7 @@ public partial class AuthenticModeRestTests
         party.DosLiving.Recount(party.Members); // a monster turn: count 6
         Assert.True(CombatSpells.SummonElemental(enc)); // manual: six non-DEAD
         Assert.Equal(6, party.DosLiving.Word);
-        Assert.Equal([0, 1, 2, 3, 4, 5, null], party.DosLiving.Entries); // nothing written past the list
+        Assert.Equal([0, 1, 2, 3, 4, 5, 0], party.DosLiving.Entries); // nothing written past the list
 
         var rng = new Strict(0, 99, 99); // 99·6/100 = 5 → slot 5
         MonsterSpecials.Use(enc, enc.Ranks[0], Caster(), rng, []);
@@ -205,7 +218,7 @@ public partial class AuthenticModeRestTests
         var snap = SessionCodec.ReadJson(SessionCodec.WriteJson(s.CaptureSnapshot()));
         var loaded = GameSessionFactory.Create(Data, new SeededDosRandomSource(9));
         loaded.ApplySnapshot(snap);
-        Assert.Equal([0, 3, 6, null, null, null, null], loaded.Party.DosLiving.Entries);
+        Assert.Equal([0, 3, 6, 0, 0, 0, 0], loaded.Party.DosLiving.Entries);
         Assert.Equal(2, loaded.Party.DosLiving.Word);
     }
 

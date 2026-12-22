@@ -287,6 +287,9 @@ public sealed class Phantasie3RuleTables
     /// <summary>The I / II → III transfer's values (<c>transfer</c>); null when the file has none.</summary>
     public P3TransferRule? Transfer { get; init; }
 
+    /// <summary><c>transfer.level_zero</c>: the training row of a character transferred at level 0 (D3-016).</summary>
+    public P3LevelZeroTraining? LevelZeroTraining { get; init; }
+
     /// <summary>Creation age (<c>creation_age</c>): DOS race index → (Mul, Div), the others, roll base, offset; null when absent.</summary>
     public (IReadOnlyDictionary<int, (int Mul, int Div)> Factors, (int Mul, int Div) Other, int RollBase, int Offset)? CreationAge
     {
@@ -403,6 +406,10 @@ public sealed class Phantasie3RuleTables
                 : null,
             TownEntryDroppedItem = r.TryGetProperty("town_entry_payout", out var tp)
                 && tp.TryGetProperty("dropped_found_item", out var drop) ? drop.GetInt32() : null,
+            LevelZeroTraining = r.TryGetProperty("transfer", out var tz) && tz.TryGetProperty("level_zero", out var z)
+                ? new P3LevelZeroTraining(z.GetProperty("xp_factor").GetInt64(), z.GetProperty("cost_factor").GetInt32(),
+                    z.GetProperty("xp_credit").GetInt32())
+                : null,
             Transfer = r.TryGetProperty("transfer", out var tr)
                 ? new P3TransferRule(tr.GetProperty("social_class").GetInt32(), tr.GetProperty("xp_per_level").GetInt32(),
                     tr.GetProperty("bank_gold_divisor").GetInt32(), tr.GetProperty("dos_undead_level").GetInt32(),

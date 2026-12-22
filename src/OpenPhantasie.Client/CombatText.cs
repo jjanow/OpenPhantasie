@@ -73,7 +73,7 @@ public static class CombatText
         {
             CharacterStatus.Dead => 'D',
             CharacterStatus.Sleep => 'S',
-            _ => ' ',
+            _ => InjuryText.Letter(ch.Status) ?? ' ',
         };
         return UiText.F("combattext.x_x_hp_x_x_a", name, status, ch.HpCur, ch.HpMax, weaponHitEff / 75 + 1, ch.MagicCur, ch.MagicMax);
     }
@@ -103,6 +103,9 @@ public static class CombatText
             if (fight is not null) // III: one status letter per living member, "2 GNOME(S) S U" (D3-021)
                 line += " " + string.Join(" ", rank.Living.Select(m =>
                     P3Encounters.StatusLetter(fight.StatusOf(m), encounter.Rules)));
+            else if (encounter.Modules.IsEnabled(FeatureModuleRegistry.BodyPartInjury.Id)) // T5: as III's list
+                line += " " + string.Join(" ", rank.Living.Select(m =>
+                    P3Encounters.StatusLetter(P3BodyInjuryModule.StatusOf(m), encounter.Rules)));
             lines.Add(line);
         }
         return lines;
@@ -166,6 +169,19 @@ public static class CombatText
         P3Action.Parry => CombatChoice.Parry,
         _ => CombatChoice.Thrust,
     };
+
+    /// <summary>
+    /// T5: with III's party ranks switched on in I or II, a member's order shows its rank as III's party line does
+    /// ("ATTACK (Front)"); empty without the module.
+    /// </summary>
+    public static string PartyRankSuffix(GameSession session, Character member)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(member);
+        return (session.Combat?.Modules ?? session.FeatureModules).IsEnabled(FeatureModuleRegistry.PartyRanks.Id)
+            ? " " + UiText.S($"p3combat.row.{(int)(member.Phantasie3?.Rank ?? P3PartyRank.Front)}").Trim()
+            : "";
+    }
 
     /// <summary>
     /// The order menu line for <paramref name="choices"/>, numbered from 1: "1 THRUST 2 ATTACK … 6 PARRY" for Phantasie I.

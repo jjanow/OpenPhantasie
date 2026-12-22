@@ -229,6 +229,23 @@ limit; a member with limit 0 is skipped, the others type an amount (cut to the l
   65 000.
 - MSX2 seg `1000`: same screens and caps (`0xFDE8` = 65 000 at `0x1BAB`, `0x1BF1`, `0x1DE8`, `0x1E07`, `0x1F21`).
 
+**After an overdraw (s231) `[C]`.** TAKEGOLD can leave the u32 purse at 2^32 − k (k = the amount overdrawn; `events.md`
+section 4). What each later routine does with it:
+
+| Path | Code | Purse after |
+|---|---|---|
+| Any fight the party survives, flight included (`_esub01` `0x24A9E`–`0x24AD4`) | signed: purse + gold (0 for ends 2, 3's own rule, 4, 106), above 999,999,999 → 999,999,999, below 0 → 0 | max(0, gold − k) |
+| Beg (end 3, `0x24C5E`) | the "gold" is −(purse >> 8) × 256, then as above | purse mod 256 |
+| GIVEGOLD (`_setgp` `0x18B28`) | u32 add, unsigned test > 990,000, then + 990,000 as u32 | (w − k) + 990,000 when w < k; w − k when w ≥ k (and ≤ 990,000 + k) |
+| Sale (`_sell` `0xA294`) | u32 add, **signed** test ≤ 65,535 | price − k, still wrapped while price < k |
+| Withdraw (`0x5446`) | unsigned: balance + purse as u32 > 65,000 → limit 65,000 + k, else the balance; purse + amount > 65,000 → 65,000 | amount − k when amount ≥ k, else 65,000 |
+| Deposit (`0x4BD4`) | purse as a **signed** number ÷ (Σ shares + 0.0001), truncated; account + shares × that, signed test ≤ 65,000, low 16 bits kept | 0 (each account loses its part of k; below 0 it wraps as u16) |
+| Every price (training `0x4452`, `_mage` `0x3830`, `_buyitem` `0xE516`, shipwright, outdoor inn, Magic Bag) | unsigned compare, u32 subtract | anything can be bought |
+
+**Remaster (built):** under `uncapped` with the treasury off, a purse above 2^31 − 1 follows the table in `GiveGold`, the loot
+line, the sale, `P4Town.Withdraw` and `P4Town.Deposit` (`Phantasie4TreasuryTests`); a purse that never wrapped keeps
+D4-031's "no cap".
+
 **Gold caps differ by path** (D4-031): withdraw/deposit 65 000; sell 65 535; combat loot 999 999 999; level-up gold
 into the account 65 535.
 

@@ -64,6 +64,7 @@ public class Phantasie4BattleTests
             m.Items[0] = 0x1C + 4; // a melee weapon
             m.MoveBase = P4Creation.Stride(Manual, T.Creation, m.Race, m.Class); // +29 from creation
             m.MeleeBonus = P4TownRules.MeleeBonus(m); // +3B as the last town exit wrote it
+            P4Equipment.Equip(GameOptions.ForPreset(GameId.P4), T.Towns, Phantasie4World.LoadServiceData().Items, m); // the last town
             p.Members.Add(m);
         }
         return p;
@@ -198,6 +199,7 @@ public class Phantasie4BattleTests
         var p = Party(members: 1);
         var m = p.Members[0];
         m.Items = [1, 9, 0x1C, 0x40, 0x4C, 0, 0, 0, 0]; // Wooden Shield, Clothing, Knife, Self Bow, a thrown weapon
+        P4Equipment.Equip(Manual, T.Towns, Phantasie4World.LoadServiceData().Items, m);
         var b = Dungeon(p, new High());
         var bm = b.Members[0];
         Assert.Equal((1, 9, 0x1C, 0x40, 0x4C), (bm.ShieldId, bm.ArmourId, bm.WeaponId, bm.BowId, bm.ThrownId));
@@ -215,6 +217,7 @@ public class Phantasie4BattleTests
         var p = Party(members: 1);
         var m = p.Members[0];
         m.Items = [0x1C, 0, 0, 0, 0, 0, 0, 0, 0];
+        P4Equipment.Equip(Manual, T.Towns, Phantasie4World.LoadServiceData().Items, m);
         m.MeleeBonus = 7;
         m.MoveBase = 12;
         m.Abilities[0] = 3; // a Strength drop since the last town changes nothing
@@ -452,6 +455,7 @@ public class Phantasie4BattleTests
         var p = Party(members: 1);
         p.Members[0].Items[1] = 5; // Giant Shield (16) — needs Str 18
         p.Members[0].Abilities[0] = 18;
+        P4Equipment.Equip(Manual, T.Towns, Phantasie4World.LoadServiceData().Items, p.Members[0]);
         var b = Dungeon(p, new Low());
         Assert.Equal(16, b.Members[0].ShieldValue);
     }

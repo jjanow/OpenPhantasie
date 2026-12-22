@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework.Input;
 using OpenPhantasie.Client;
 using OpenPhantasie.Core;
+using OpenPhantasie.Data;
 
 namespace OpenPhantasie.Client.Tests;
 
@@ -87,6 +88,38 @@ public class CombatMenuModuleTests
         Assert.Equal(new RepeatOrder(CombatChoice.Toss, 1, -1, 0),
             CombatText.RepeatFor(CombatAction.Toss(2), CharacterClass.Wizard, livingRanks: 2));
         Assert.Equal("TOSS AT RANK 2", CombatText.OrderLabel(new RepeatOrder(CombatChoice.Toss, 1, -1, 0)));
+    }
+
+    [OriginalDataFact]
+    public void PartyRanks_InI_AsksFrontMiddleBack_ThenTheOrder_AndShowsTheRank()
+    {
+        var (s, ui) = AtOrders(session =>
+            session.Combat!.Modules = FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.party-ranks"]));
+        Assert.Contains("6 PARRY 7 CHANGE RANK", ui.LastLine);
+        var member = ui.OrderMember;
+        Assert.EndsWith("(Front)", ui.OrderLabelFor(s, member));
+        ui.HandleKey(s, Keys.D7);
+        ui.HandleKey(s, Keys.D3); // BACK
+        Assert.Equal(P3PartyRank.Back, s.Party.Members[member].P3.Rank);
+        Assert.Equal(member, ui.OrderMember); // not an order: the member still picks one
+        Assert.EndsWith("(Back)", ui.OrderLabelFor(s, member));
+        ui.HandleKey(s, Keys.D1);
+        Assert.Equal(CombatAction.Thrust(0), s.Combat!.Prep[member].PackedAction);
+    }
+
+    [OriginalDataFact]
+    public void Aim_InI_TakesNoRank_AndRepeats()
+    {
+        var (s, ui) = AtOrders(session =>
+            session.Combat!.Modules = FeatureModuleSet.ForGame(GameId.P1, enable: ["p3.aim"], injury: SharedInjuryLoader.Shipped));
+        Assert.EndsWith("6 PARRY 7 AIM BLOW  Enter keep", ui.LastLine);
+        var member = ui.OrderMember;
+        s.Combat!.Prep[member].WeaponHitEff = 150;
+        ui.HandleKey(s, Keys.D7);
+        Assert.Equal(P3AimModule.Packed, s.Combat!.Prep[member].PackedAction);
+        Assert.Equal(new RepeatOrder(CombatChoice.Aim, 0, -1, 0),
+            CombatText.RepeatFor(P3AimModule.Packed, CharacterClass.Fighter, livingRanks: 2));
+        Assert.Equal("AIM BLOW", CombatText.OrderLabel(new RepeatOrder(CombatChoice.Aim, 0, -1, 0)));
     }
 
     [OriginalDataFact]

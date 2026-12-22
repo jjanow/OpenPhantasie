@@ -52,7 +52,7 @@ public sealed partial class P4DungeonScreen
         get
         {
             if (MainMenuAsked || !Game.LoopBuilt || _system is not null || Game.Battle is not null || MenuOpen
-                || DoorOpen || MysticBusy || WelcomeUp || _padSeen.Length > 0)
+                || DoorOpen || MysticBusy || WelcomeUp || NowSavingUp || _padSeen.Length > 0)
                 return null;
             static (string, Keys) Cmd(string label, Keys key) => (label, key);
             (string, Keys)[] party = [Cmd(UiText.S("p4.pad.cmd.profile"), Keys.F), Cmd(UiText.S("p4.pad.cmd.party"), Keys.P), Cmd(UiText.S("p4.pad.cmd.cast"), Keys.C), Cmd(UiText.S("p4.pad.cmd.use"), Keys.U),
@@ -139,7 +139,7 @@ public sealed partial class P4DungeonScreen
     /// <summary>The typed prompt's characters for the pad wheel (names and Letter: <see cref="NameEntry.Alphabet"/>; amounts
     /// and Number: digits); null when no typed prompt takes keys now.</summary>
     public string? PadTypingAlphabet => MainMenuAsked || !Game.LoopBuilt || SystemUp || Game.Battle is not null || MenuOpen
-        || DoorOpen || MysticBusy || WelcomeUp ? null
+        || DoorOpen || MysticBusy || WelcomeUp || NowSavingUp ? null
         : Game.Place switch
         {
             P4Place.Town => W.Prompt switch
@@ -199,7 +199,7 @@ public sealed partial class P4DungeonScreen
         {
             if (MysticBusy && MysticSkippable && !MainMenuAsked)
                 return UiText.S("p4.pad.help_mystic_skip"); // s193 (pad fix E28): QoL MYSTIC SKIP's A
-            if (DoorOpen || MysticBusy || WelcomeUp || MainMenuAsked)
+            if (DoorOpen || MysticBusy || WelcomeUp || NowSavingUp || MainMenuAsked)
                 return null;
             if (_padCommands is not null)
                 return UiText.S("p4.pad.help_commands");
@@ -215,12 +215,17 @@ public sealed partial class P4DungeonScreen
                 return _system switch
                 {
                     P4SystemPage.EndGame or P4SystemPage.BackToTitle => UiText.S("p4.pad.help_confirm"),
-                    P4SystemPage.About => UiText.S("p4.pad.help_about"),
+                    P4SystemPage.About or P4SystemPage.SoundSet => UiText.S("p4.pad.help_about"),
+                    P4SystemPage.Speed => UiText.S("p4.pad.help_battle_pick"),
                     P4SystemPage.SelectGameFinal => UiText.S("p4.pad.help_buttons"),
                     _ => UiText.S("p4.pad.help_system"),
                 };
             if (PartyLostUp)
                 return UiText.S("p4.pad.help_wiped"); // s193 (E28): _deadmsg's any key
+            if (Game.Battle is not null && _mode == BattleMode.Speed)
+                return UiText.S("p4.pad.help_battle_pick");
+            if (RoundHolds)
+                return UiText.S("p4.pad.help_skip_round");
             if (Game.Battle is { } b)
                 return b.Prompt switch
                 {
@@ -352,6 +357,11 @@ public sealed partial class P4DungeonScreen
         ArgumentNullException.ThrowIfNull(pressed);
         ArgumentNullException.ThrowIfNull(held);
         ArgumentNullException.ThrowIfNull(regions);
+        if (RoundHolds && pressed.Count > 0 && !pressed.Contains(Buttons.Start))
+        {
+            press = null;
+            return [Keys.Space]; // any button shows the round's end
+        }
         press = null; // s194 (F33): PadInput is the shell's PadWording.Note (a key or the mouse wins a frame with both)
         var targets = PadTargets(regions);
         var seen = targets.Select(t => (t.Tag, t.Bounds)).ToArray();
@@ -380,7 +390,7 @@ public sealed partial class P4DungeonScreen
             PadPointer = null;
             return keys;
         }
-        if (!(DoorOpen || MysticBusy || WelcomeUp)) // the busy waits read nothing (HandleKeys)
+        if (!(DoorOpen || MysticBusy || WelcomeUp || NowSavingUp)) // the busy waits read nothing (HandleKeys)
         {
             var wheel = new List<Buttons>();
             foreach (var b in pressed)
@@ -578,7 +588,7 @@ public sealed partial class P4DungeonScreen
             return _system switch
             {
                 P4SystemPage.EndGame or P4SystemPage.BackToTitle => Keys.Y,
-                P4SystemPage.About => Keys.Space,
+                P4SystemPage.About or P4SystemPage.Speed or P4SystemPage.SoundSet => Keys.Space,
                 _ => Keys.Enter,
             };
         if (Game.Battle is { } b)
@@ -613,6 +623,7 @@ public sealed partial class P4DungeonScreen
             return _system switch
             {
                 P4SystemPage.EndGame or P4SystemPage.BackToTitle => Keys.N,
+                P4SystemPage.Speed => Keys.Back,
                 P4SystemPage.SelectGameFinal => Keys.Escape, // no way back: the main-menu question
                 _ => Keys.Space,
             };
@@ -620,6 +631,7 @@ public sealed partial class P4DungeonScreen
             return b.Prompt switch
             {
                 P4BattlePrompt.Treasure => Keys.N,
+                _ when _mode == BattleMode.Speed => Keys.Back,
                 P4BattlePrompt.Order when _mode != BattleMode.Normal => Keys.Back,
                 _ => Keys.Escape,
             };

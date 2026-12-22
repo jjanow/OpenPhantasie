@@ -71,6 +71,7 @@ public static partial class UiOverlays
             state = state with
             {
                 Graves = new HashSet<Character>(), Removed = new HashSet<Character>(), Gone = new HashSet<Monster>(),
+                Raised = new HashSet<Character>(),
             };
         }
         Fill(batch, pixel, new Rectangle(0, 0, 320, ScreenBottom), pens[0]);
@@ -86,7 +87,8 @@ public static partial class UiOverlays
         }
         // The set-up (h53 +0x2fc): the fill, then one picture a WaitTOF: the row first, then the monsters.
         var setup = intro?.SetupDrawn ?? state?.SetupDrawn;
-        var rowCount = snapshot.Row.Count(m => state?.Removed.Contains(m) != true);
+        var row = state?.RowOf(snapshot.Row, session.Party.Members) ?? snapshot.Row;
+        var rowCount = row.Count;
         var rowBudget = setup is int s1 ? Math.Max(0, s1 - 1) : int.MaxValue;
         var monsterBudget = setup is int s2 ? Math.Max(0, s2 - 1 - rowCount) : int.MaxValue;
         if ((intro is null or { Frame: true }) && state?.FrameHidden != true)
@@ -119,8 +121,8 @@ public static partial class UiOverlays
             }
         }
 
-        // The party row (h53 +0x478): members not DEAD; a dying member's grave until the row is re-laid without it.
-        var row = snapshot.Row.Where(m => state?.Removed.Contains(m) != true).ToList();
+        // The party row (h53 +0x478): members not DEAD; a dying member's grave until the row is re-laid without it; a raised
+        // one from the re-lay before his line (h38 +0x428, s231).
         for (var i = 0; i < row.Count && i < rowBudget; i++)
         {
             var member = row[i];
@@ -304,7 +306,7 @@ public static partial class UiOverlays
         for (var i = 0; i < openMenu.Items.Count; i++)
         {
             var y = openMenu.ItemY + i * openMenu.ItemHeight;
-            var rowBox = new Rectangle(box.X + 2, y, box.Width - 4, openMenu.ItemHeight);
+            var rowBox = ToRect(openMenu.SelectBox(i)); // HIGHCOMP: Intuition complements the item's own box
             var lit = i == presenter.FieldMenuItem;
             if (lit)
                 Fill(batch, pixel, rowBox, pens[bar.HighlightPen]);
@@ -536,11 +538,26 @@ public static partial class UiOverlays
                     pens[o.FightTextPen]);
                 Hits?.Add(new HitRegion(ToRect(o.ChoiceButtons[b])) { Click = [Keys.D1 + b] });
             }
+            DrawP1ExtraOrders(batch, pixel, o, pens, choices);
             return;
         }
         // Requester 26: the rank (h71 +0x318: "<ORDER> AT RANK" and a digit button a living rank) or the spell steps.
         DrawRequester(batch, pixel, o.PromptBox, pens[o.FillPen], pens[o.BorderPen]);
         string prompt;
+        if (presenter.AsksPartyRank) // T5: III's Change Rank as an option (no Amiga I screen has it)
+        {
+            prompt = UiText.F("combat.x_rank_front_middle_back", session.Party.Members[picked].Name);
+            var x = o.PromptBox.X + 8;
+            PixelFont.Draw(batch, pixel, x, o.PromptTextY, prompt, pens[o.PromptTextPen]);
+            var starts = Enumerable.Range(1, 3).Select(d => prompt.LastIndexOf(d + " ", StringComparison.Ordinal)).ToList();
+            for (var b = 0; b < 3; b++)
+            {
+                var left = PixelFont.Measure(prompt[..starts[b]]);
+                var right = PixelFont.Measure(b < 2 ? prompt[..starts[b + 1]] : prompt);
+                Hits?.Add(new HitRegion(new Rectangle(x + left, o.PromptTextY - 2, right - left, 12)) { Click = [Keys.D1 + b] });
+            }
+            return;
+        }
         if (presenter.AsksRank)
         {
             // h71 +0x318: the order's word and " AT RANK" (s132 capture: "THRUST AT RANK" and the buttons 1 2 3).
@@ -559,6 +576,43 @@ public static partial class UiOverlays
             prompt = (presenter.AsksHealTarget ? UiText.S("p1field.on_whom") : UiText.S("p1field.spells_available"))
                      + " " + presenter.SpellDigits;
         PixelFont.Draw(batch, pixel, o.PromptTextX, o.PromptTextY, prompt, pens[o.PromptTextPen]);
+    }
+
+    /// <summary>
+    /// T5: the orders other games' modules add (Toss Rock, Aim, Change Rank) have no button on requester 24. They get
+    /// rows of the same buttons in a box of the same width under it; nothing is drawn with I's own six orders.
+    /// </summary>
+    private static void DrawP1ExtraOrders(SpriteBatch batch, Texture2D pixel, CombatFieldOrders o, Color[] pens,
+        IReadOnlyList<CombatChoice> choices)
+    {
+        var own = o.ChoiceButtons.Count;
+        var extra = choices.Count - own;
+        if (extra <= 0 || own < P1ExtraPerRow)
+            return;
+        var (box, buttons) = P1ExtraOrderLayout(o.ChoiceBox, o.ChoiceButtons, extra);
+        DrawRequester(batch, pixel, box, pens[o.FillPen], pens[o.BorderPen]);
+        for (var k = 0; k < extra; k++)
+        {
+            DrawP1Button(batch, pixel, buttons[k], pens[o.FightFillPen], pens[o.FightBorderPen],
+                CombatText.ChoiceLabel(choices[own + k]), 2, 2, pens[o.FightTextPen]);
+            Hits?.Add(new HitRegion(ToRect(buttons[k])) { Click = [Keys.D1 + own + k] });
+        }
+    }
+
+    private const int P1ExtraPerRow = 3;
+    private const int P1ExtraRowStep = 13;
+
+    /// <summary>The box under requester 24 and its buttons, in the columns of the requester's first row.</summary>
+    public static (Box Box, IReadOnlyList<Box> Buttons) P1ExtraOrderLayout(Box choiceBox,
+        IReadOnlyList<Box> own, int extra)
+    {
+        ArgumentNullException.ThrowIfNull(own);
+        var rows = (extra + P1ExtraPerRow - 1) / P1ExtraPerRow;
+        var top = choiceBox.Y + choiceBox.H - 2; // the two frames share a line
+        var box = choiceBox with { Y = top, H = rows * P1ExtraRowStep + 5 };
+        var buttons = Enumerable.Range(0, extra)
+            .Select(k => own[k % P1ExtraPerRow] with { Y = top + 4 + k / P1ExtraPerRow * P1ExtraRowStep }).ToList();
+        return (box, buttons);
     }
 
     /// <summary>
@@ -677,7 +731,8 @@ public static partial class UiOverlays
             CharacterStatus.Dead => UiText.S("p1field.status.dead"),
             CharacterStatus.Ok => UiText.S("p1field.status.ok"),
             CharacterStatus.Sleep => UiText.S("p1field.status.sleep"),
-            _ => ((int)member.Status).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => InjuryText.Word(member.Status)
+                 ?? ((int)member.Status).ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         return UiText.F("p1field.target_row", Cut(member.Name, 9), Cut(status, 5), member.HpCur, member.HpMax, member.MagicCur,
             member.MagicMax);

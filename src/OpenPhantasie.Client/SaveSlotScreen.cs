@@ -19,6 +19,9 @@ public enum SaveSlotMode
 
     /// <summary>P3 Reset the game (16-reset-game.md): every slot, as Load; the pick opens the reset's confirmation.</summary>
     Reset,
+
+    /// <summary>A transfer (or IV's Hall) reads another game's save: that game's slots that hold one, as Load.</summary>
+    Source,
 }
 
 /// <summary>A pick on a <see cref="SaveSlotScreen"/>: a slot, or (Start only) a new game when <see cref="Slot"/> is null.</summary>
@@ -298,6 +301,11 @@ public sealed class SaveSlotScreen
         _ => UiText.F("saveslots.who_x_more_x", p.Names[0], p.Names.Count - 1),
     };
 
+    /// <summary>A slot in one line for IV's Hall list: its label, who is on it and the file's date.</summary>
+    public static string SourceText(SaveSlotInfo info) =>
+        $"{Label(info.Slot)} {(info.Preview is { } p ? Who(p) : UiText.S(info.Old ? "saveslots.old" : "saveslots.unreadable"))}"
+        + (info.Written is { } t ? " " + Date(t, UiText.S("saveslots.row_date")) : "");
+
     /// <summary>Row <paramref name="row"/>'s text without its cursor column.</summary>
     public string RowText(int row)
     {
@@ -349,6 +357,7 @@ public sealed class SaveSlotScreen
             SaveSlotMode.Save => UiText.S("saveslots.title_save"),
             SaveSlotMode.Load => UiText.S("saveslots.title_load"),
             SaveSlotMode.Reset => UiText.S("reset.title"),
+            SaveSlotMode.Source => UiText.S("saveslots.title_source"),
             _ => UiText.S("menu.game." + Game.Prefix()),
         };
         var head = Mode switch

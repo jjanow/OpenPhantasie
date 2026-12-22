@@ -10,12 +10,12 @@ Tags: `[C]` checked in the code, `[~]` probable, `[?]` unknown.
 - **DOS I** (Utility → Reset the game, OV1 `0x4885`, `save-file-format.md` "Other writers") `[C]`: "CAUTION !!! / ALL DATA
   ON YOUR GAME DISK WILL BE RESET / Press R for reset or X to exit". It erases every character (`@92` / `@218` = 0 on
   roster records 0..24), sets the town to Pelnor, re-fogs OUT2–4, 6–16, 18, 19 and turns spent x8 fight cells back to x7,
-  and zeroes SACK.DAT / DNG.SAV / DNGX.SAV. OUT1 / OUT5 (shipped unfogged, no fights) are not touched. TWNS.DAT is not
-  rewritten by `0x4885` `[~]`.
+  and zeroes SACK.DAT / DNG.SAV / DNGX.SAV. OUT1 / OUT5 (shipped unfogged, no fights) are not touched. TWNS.DAT is
+  rewritten from TWNS.INT's shipped towns by `0x4a4b`'s write-back (s231 `[C]`, `save-file-format.md`).
 - **The manual** (p. 19, BACKING UP CHARACTERS, key 5 "Starts a new game, from scratch"): "STARTING NEW GAME WILL ERASE
   OLD CHARACTERS OKAY? (Y/N)": Y erases the characters and resets the dungeons, "just as if you had bought a new game".
-  The manual and DOS agree on characters and dungeons. Towns: `0x4885` doesn't rewrite TWNS.DAT (whether `0x4a4b`'s
-  write-back does is not traced `[~]`); the remaster follows the manual and resets them. No `DIFFERENCES.md` entry.
+  The manual and DOS agree on characters and dungeons. Towns: DOS restores the shipped TWNS.DAT (s231 `[C]`), as the
+  manual says and the remaster does. No `DIFFERENCES.md` entry.
   II's manual (Apple section, BACKING UP CHARACTERS, key 5) has the same lines; the ST section only lists "• Start a new
   game from scratch" and says to follow the instructions on the screen.
 - **II, Atari ST** (BACKUP UTILITY "START NEW GAME FROM SCRATCH", `UTILIT2.PRG`; image addresses, ST `FORMAT.md` 9.1)
@@ -41,7 +41,20 @@ Tags: `[C]` checked in the code, `[~]` probable, `[?]` unknown.
   OKAY? (Y/N)", then `CHAR2` zeroed (8225..14514) and the ten towns rewritten from `TF2`. `OUTTn` (fog) is **not**
   restored, and `DNGSAV` / `DNGCHK` are not touched (whether that leaves a dungeon unreset is `[?]`: `DNGSAV`'s role is
   not traced). That differs from the manual and the ST (`D2-052`); the remaster follows the manual and the ST.
-- **III / IV**: no such command found `[?]`.
+- **III, Amiga** `[C]` static: the start menu (`0x1fe52`, list `0x22a14`) is "Continue a previously saved game" / "Start this turn in
+  Pendragon" / **"Start an entirely new game"** / "Transfer Phantasie I characters". No are-you-sure step and no manual entry of its own.
+  - *Entirely new game* (`0x20164`, then `0x76ac…0x76c0`): the party is emptied, all 25 roster records are zeroed, the count is 3 and the
+    three elementals are made (`0x8aa4` → `0x8ce4`); found items, XP pool, party gold and travel time are 0 (`0x90de`); speed "=";
+    position (24, 37), town 1; the armory stock is `inititem.dat`'s, read at every start (`0x1f9ee`). **Only memory changes:** the old `gamesave.dat` stands until
+    the first Save, and the dungeon saves `D/DNP?` / `D/DNG?` are never deleted.
+  - *Start this turn in Pendragon* (`0x200dc`): loads the save, sets position (24, 37) and town 1, and dissolves the party (`0x8a1a`: party
+    words and every in-party flag 0) unless the first party record's town (`+0x5e`) is already 1. Roster, gold and stock stay.
+- **III, DOS** `[C]` static: no command. **Every start is a new game** in memory (ovl1 `0x979` → root `0xa7f0`: roster zeroed,
+  count 3, elementals; `0xa861`: party, found items, XP, gold, time 0; stock from `initarms.dat`), and Options › Load Game in Pendragon brings the save
+  back. Saving over the old game is the reset. Dungeon saves are not deleted.
+- The remaster's Purge does what "Start an entirely new game" does, and also drops the dungeon saves (the manual's "just as if you had
+  bought a new game"); nothing to change.
+- **IV**: a new game is a choice of the start menu only (`_disk(0)`, IV `FORMAT.md` 6.1, s231); it rewrites no file on disk 2.
 
 ## 2. Decisions (user s204)
 
@@ -61,23 +74,23 @@ The save is read, a new game is built from GameData under **the save's own locke
 the result is written back over the same file. A save that can't be read is refused; an empty slot offers nothing.
 
 - **Purge:** the new game as is: an empty Guild, the start town, nothing else.
-- **Keep (I–III):** the save is restored, its trip gold settled, then its roster comes over slot for slot (Guild
+- **Keep (I–III):** the save's trip gold is settled, then its roster comes over slot for slot (Guild
   numbers kept) by the transfers' path (`GameSession.ReplaceRoster`): everyone out of the party, parked parties (D-069)
   and the elemental gone, `CurrentTown` = the game's start town (I Pelnor, II / III `StartTownId`).
-  - Trip gold (purse + sack gold): with the treasury on it is swept into the treasury first; with it off it goes into
-    the party members' bank gold by the Bank's own deposit with one share each (`TownMenus.DepositShares`, DOS's
-    remainder dropped).
-  - The treasury itself is handed out as the transfers do (`TreasuryShares.Roster`: balance ÷ characters into each bank,
-    remainder dropped); the new game starts with an empty treasury and its Guild sweep collects the shares again. So the
-    balance comes back less the remainder, and the old ledger is gone.
-  - The pending XP pool (`Sack.Experience`, paid on town entry) goes to the same takers, one share each, the remainder
-    dropped. With nobody in the party, trip gold and XP go to every roster character instead.
-  - The loot sack / stash (I–III's `Sack`) resets, as DOS zeroes SACK.DAT; carried and worn items stay.
+  - No gold is lost. Trip gold (purse + sack gold), treasury off: each party's (the active one's and D-069's parked
+    ones') goes into its own members' bank accounts in even shares, the odd coins one each to the first members; what an
+    account's cap refuses goes to the others (`ExactShares`). No original has a Keep, so the Bank's rule of dropping the
+    remainder has no place here.
+  - With the treasury on, the treasury comes over as it is, balance and ledger, and every party's trip gold joins it
+    (logged as a trip's). It is not shared out: only transfers to another game do that.
+  - The pending XP pool (`Sack.Experience`, paid on town entry) goes to the same takers the same way. A party with no
+    members shares its gold and XP over every roster character.
+  - The loot sack / stash (I–III's `Sack`) resets: DOS I and II's ST zero SACK.DAT, III's Amiga new game sets its
+    found items to 0 (`0x90de`); carried and worn items stay.
   - Character-bound state stays with the character (I's magical-pool product `@90`, III's plane-town visits, aging) `[~]`.
 - **Keep (IV):** the new game's roster is the save's roster with each party member's record written back to its Guild slot
-  (members are copies); every record's town = Pendragon (`NewGameTown`). The purse goes into the members' accounts by
-  IV's own deposit (`P4Town.Deposit`, one share each; no party: every roster record), the experience pool by
-  `P4Town.ShareExperience` (one share each); the treasury is handed out as in I–III. The pack (`_par`+20) comes over:
+  (members are copies); every record's town = Pendragon (`NewGameTown`). The purse, the experience
+  pool and the treasury follow the I–III rules above (65,000 per account under the manual's cap; 9,999,999 XP). The pack (`_par`+20) comes over:
   it is party storage (Distribute / Trade put items back with **P**, `towns.md`). Story flags reset, so a story item
   kept in the pack or on a member outlives its flags `[~]`.
 - **Both:** the Hall (IV's `HallDescendants` / `HallImports`) is copied over unchanged.

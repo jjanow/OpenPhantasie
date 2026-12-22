@@ -62,7 +62,7 @@ public sealed class Phantasie3DungeonScript
     /// Run from record offset <paramref name="offset"/> until the program ends or stops for a question or a fight. When it
     /// ends normally and <paramref name="caller"/> is set (a sub-square run by op 22), the caller's later ops run.
     /// </summary>
-    internal void RunFrom(int offset, DungeonScriptResume? caller)
+    internal void RunFrom(int offset, P3StoppedProgram? caller)
     {
         var level = Level;
         var word = 0; // the event sound word (DOS FAR:0xde58, Amiga 0x240fa): cleared as each op starts
@@ -134,9 +134,9 @@ public sealed class Phantasie3DungeonScript
                     if (_campaign.ShowText(_session, level, a1 - 1))
                     {
                         // "Press a key": the rest (and any caller's rest) runs once the page is acknowledged.
-                        _session.CampaignAccess.PendingDungeonScript = new DungeonScriptResume
+                        _session.CampaignAccess.PendingStoppedEvent = new P3StoppedProgram
                         {
-                            Feature = (byte)_cell, NextOp = next, Caller = caller, TextWait = true,
+                            Square = (byte)_cell, NextOp = next, Caller = caller, TextWait = true,
                         };
                         return;
                     }
@@ -185,7 +185,7 @@ public sealed class Phantasie3DungeonScript
                 case 22:
                 {
                     var after = next > 0
-                        ? new DungeonScriptResume { Feature = (byte)_cell, NextOp = next, Caller = caller }
+                        ? new P3StoppedProgram { Square = (byte)_cell, NextOp = next, Caller = caller }
                         : caller;
                     _campaign.RunSubSquare(_session, 0xdc + a1, after);
                     return;
@@ -220,9 +220,9 @@ public sealed class Phantasie3DungeonScript
         }
 
         if (caller?.NextOp > 0)
-            new Phantasie3DungeonScript(_campaign, _session, caller.Feature).RunFrom(caller.NextOp, caller.Caller);
+            new Phantasie3DungeonScript(_campaign, _session, caller.Square).RunFrom(caller.NextOp, caller.Caller);
         else if (caller?.Caller is { } outer)
-            new Phantasie3DungeonScript(_campaign, _session, outer.Feature).RunFrom(outer.NextOp, outer.Caller);
+            new Phantasie3DungeonScript(_campaign, _session, outer.Square).RunFrom(outer.NextOp, outer.Caller);
         else
             _session.PlaySound(word); // the program is over: the step's end plays a word no message played (0: none)
     }

@@ -6,6 +6,9 @@ public enum TownTransactionKind
     Failed,
 }
 
+/// <summary>s231: the Mystic's reading: the score, the tier's text and, for tiers 2-4, what follows it (with its leading blank; else empty).</summary>
+public sealed record MysticReading(int Score, string TierText, string GodsText);
+
 public sealed class TownTransactionResult
 {
     public required TownTransactionKind Kind { get; init; }
@@ -195,7 +198,8 @@ public static class TownMenus
                 }
             }
 
-            var tail = m.Status != CharacterStatus.Ok ? GameText.S("core.inn.in_peace") : raised ? GameText.S("core.inn.magic_increases") : "";
+            P3BodyInjuryModule.InnStay(m, rules: null);
+            var tail = m.BaseStatus != CharacterStatus.Ok ? GameText.S("core.inn.in_peace") : raised ? GameText.S("core.inn.magic_increases") : "";
             lines.Add(GameText.F("core.inn.x_is_resting_x", m.Name, tail).TrimEnd());
             if (!(skipDead && m.Status == CharacterStatus.Dead)) // II st (D2-031, 0xe664): the dead keep their HP / MP
             {
@@ -313,10 +317,22 @@ public static class TownMenus
     public static TownTransactionResult ConsultMystic(Party party, Func<IReadOnlyList<Character>, bool> readyForTheTests)
     {
         ArgumentNullException.ThrowIfNull(party);
+        var reading = ReadMystic(party, readyForTheTests);
+        foreach (var m in party.Members)
+            m.Score = Math.Max(m.Score, reading.Score);
+        return Ok(GameText.F("core.mystic.your_score_is_x_you_are_x", reading.Score, reading.TierText) + reading.GodsText);
+    }
+
+    /// <summary>s231: what I's Mystic sees, without telling it (no score is stored).</summary>
+    public static MysticReading ReadMystic(Party party) => ReadMystic(party, Phantasie1Campaign.HasTheTestRunes);
+
+    private static MysticReading ReadMystic(Party party, Func<IReadOnlyList<Character>, bool> readyForTheTests)
+    {
+        ArgumentNullException.ThrowIfNull(party);
         ArgumentNullException.ThrowIfNull(readyForTheTests);
 
         var counted = party.Members
-            .Where(m => m.Status == CharacterStatus.Ok)
+            .Where(m => m.BaseStatus == CharacterStatus.Ok)
             .ToList();
         var heldIds = counted.SelectMany(m => m.InventoryItemIds).ToHashSet();
         var distinctCapabilities = heldIds.Count(id => id is >= MysticRingIdFirst and <= MysticWandId);
@@ -326,9 +342,6 @@ public static class TownMenus
             + 18 * distinctCapabilities
             + (hasWand ? 66 : 0);
         var score = (baseValue + 1) / 3;
-
-        foreach (var m in party.Members)
-            m.Score = Math.Max(m.Score, score);
 
         // 0x3327(score, tier, allFourRunes): table at OV1 file 0x5ecd; tiers 2–4 add "The Gods." — at tier 4 with the
         // first four rune words (@72..@78, OR'd across counted members) all set, `core.mystic.the_gods_and_tests` [C]+[D✓] s49.
@@ -341,10 +354,9 @@ public static class TownMenus
             GameText.S("core.mystic.tier_not_yet_ready"), GameText.S("core.mystic.tier_almost_ready"),
             GameText.S("core.mystic.tier_ready"), GameText.S("core.mystic.tier_heroes"), GameText.S("core.mystic.tier_supreme"),
         ];
-        var text = GameText.F("core.mystic.your_score_is_x_you_are_x", score, table[tier]);
-        if (tier is >= 2 and <= 4)
-            text += tier == 4 && allFourRunes ? GameText.S("core.mystic.the_gods_and_tests") : GameText.S("core.mystic.the_gods");
-        return Ok(text);
+        var gods = tier is not (>= 2 and <= 4) ? ""
+            : GameText.S(tier == 4 && allFourRunes ? "core.mystic.the_gods_and_tests" : "core.mystic.the_gods");
+        return new MysticReading(score, table[tier], gods);
     }
 
     // --- Guild training / spells --------------------------------------------
@@ -466,7 +478,7 @@ public static class TownMenus
     /// <inheritdoc cref="CanTrain(Character, out string)"/>
     public static bool CanTrain(Character member, out string reason, TrainingRules? rules)
     {
-        if (member.Status == CharacterStatus.Dead)
+        if (member.Status is CharacterStatus.Dead or CharacterStatus.Out) // Out: III's rule (training.md section 1)
         {
             reason = GameText.S("core.guild.no_one_wise_enough"); // [D✓] s41 DOSBox (both cases)
             return false;
@@ -570,7 +582,7 @@ public static class TownMenus
     public static int SpellLearnCount(Character member)
     {
         ArgumentNullException.ThrowIfNull(member);
-        if (member.Status == CharacterStatus.Dead)
+        if (member.Status is CharacterStatus.Dead or CharacterStatus.Out) // Out: III's rule (training.md section 1)
             return -1;
         var cap = (int)Math.Truncate(member.Level * (double)member.Stats.Int * 1.3 / 90 * (int)member.Class
             + 3 * (member.Class == CharacterClass.Fighter ? 1 : 0) + 1.0);

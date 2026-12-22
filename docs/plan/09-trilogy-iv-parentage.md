@@ -67,8 +67,8 @@ ancestry.md).
   descendants": loose ad copy (`DIFFERENCES-IV.md` D4-017, NOT A CONFLICT; the join is the option `p4.transfer-join`).
   The PC-98 and X68000 screens are confirmed; MSX2 is unchecked `[?]`. **Code `[C]`:** IV reads III's player disk as raw
   256-byte sectors (a 2D-format disk), checks for the text "Pendragon" at sector 0x120, then reads 21 III character
-  records of 160 bytes. Which III release writes that format (presumably the Japanese III on the same platform) is `[?]`:
-  the III disk is not in the repo.
+  records of 160 bytes. That is Star Craft's Japanese III; its PC-98 and PC-88 disks are in the repo and match
+  (ancestry.md section 15).
 - **Not found anywhere:** parents affecting appearance, or any "affinity" system (the old T6 wording "shapes stats and
   affinities" has no source).
 - **Nikademus as an ancestor.** B says a descendant of Nikademus can be made and is very strong; D says choosing him makes

@@ -936,12 +936,14 @@ any monster melee or special, picks over the last **index**: the last listed mem
 only, static).
 A DEAD target takes nothing and prints nothing (`0x124a` returns on status 0), after the damage roll. Only entry 5 is
 ever read stale (a summon in a count phase, word 5 → 6); it holds slot 5 (last rebuilt with all six adventurers
-non-DEAD) or slot 6 (last rebuilt in a fight with the elemental in and one adventurer DEAD). `[?]` The first values:
-`0x64a2` and `0x6490` lie in the COM's BSS (past the unpacked image), so before any rebuild they hold whatever memory
-held. Core: `DosLivingList` on `Party.DosLiving` (saved in the wilderness snapshot, kept up whatever the options), read
+non-DEAD) or slot 6 (last rebuilt in a fight with the elemental in and one adventurer DEAD). **The first values are 0 (s231,
+static) `[C]`:** the C start-up (COM `0x4f94`…`0x4fa6`: `mov di,0x3244; mov cx,0xb8f0; … rep stosw`) zeroes DS
+`0x3244`…`0xb8ef`, which holds both, so the word starts at 0 and all seven entries at slot 0. The step handler fills the list
+before any fight; the word stays 0 until the first orders phase or monster turn, so a special before those picks
+`list[0]`, the first non-DEAD member. **Built s231:** `DosLivingList` starts the entries at 0 too. Core: `DosLivingList` on `Party.DosLiving` (saved in the wilderness snapshot, kept up whatever the options), read
 only under D-033's `dos` values: the summon test and list write under `p1.summon-party`, the specials' pick under
 `p1.monster-spell-target` (a `manual` summon writes nothing, so with only the target option on `dos` the
-elemental is listed at the next rebuild and no entry goes stale); an entry never written gives no target.
+elemental is listed at the next rebuild and no entry goes stale); an entry never written is slot 0.
 
 **Fighting [C].** It does nothing in the round it arrives (action 4 from the build; `0x1b4` skips actions ≤ 4). From
 the next round it is an ordinary member: the orders phase (`0x6ab9`) lists it if OK and the player gives it orders

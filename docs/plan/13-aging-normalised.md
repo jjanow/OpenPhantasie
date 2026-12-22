@@ -157,15 +157,18 @@ from a save with the option off keeps the lifespan it had there (e.g. a DOS-fact
 
 ## 7. What is left
 
-- **Clocks:** each game keeps its own time scale (the age unit is shared, the speed of time is not). A trip in IV adds
-  one age unit per 0x700 days of its day counter; I adds (travel time ≫ 8) / 7. So a character still ages at a different
-  pace per game. Normalising the clocks would change each game's travel and inn rules; not done `[~]`.
-- **Dead members:** I / II and IV age the dead, III does not (each game's own, kept) `[~]`.
+Each point below keeps an original's own rule where one exists; the shared model itself has no original.
+
+- **Clocks:** each game keeps its own original's time scale (the age unit is shared, the speed of time is not). A trip
+  in IV adds one age unit per 0x700 days of its day counter; I adds (travel time ≫ 8) / 7. So a character still ages at
+  a different pace per game. Normalising the clocks would change each game's travel and inn rules.
+- **Dead members:** each original's own rule: I / II and IV age the dead, III does not (ovl3 `0x65a`).
 - **Carried, not recomputed:** a character from a save with the option off brings that game's lifespan (a DOS / ST
-  factor one); no transfer leaves IV. A save with the option on keeps it, by design `[~]`.
-- **IV lazy lifespan:** an IV member with no stored lifespan gets one at its next town entry from its current Luck, so a
-  member who already declined lands at the low end of its band `[~]`. IV's join from III with no III lifespan uses III's
-  LCK the same way.
+  factor one), as the originals' transfers copy the record; no transfer leaves IV.
+- **IV lazy lifespan:** an IV member with no stored lifespan gets one at its next town entry from its current Luck, which
+  is how IV's own manual rule reads it every time (D4-033, user s81), so a member who already declined lands at the low
+  end of its band. IV's join from III with no III lifespan uses III's LCK the same way.
 - **Seen live on Xvfb:** I's creation, inn and town entry (s179); the I → III transfer, also under `p3.lifespans` =
   `dos` (age, lifespan and "has aged" carried; a missing lifespan gets the band), and IV's lazy lifespan at town entry
-  from the current Luck (s205, `parity/s205-qol-live.md`). II ↔ I and the III → IV join are unit-tested only `[~]`.
+  from the current Luck (s205, `parity/s205-qol-live.md`). II ↔ I and the III → IV join are
+  unit-tested only (`IToII_AndIIToI_CarryAgeLifespanAndHasAged`, `IIIToIVGuildJoin_CarriesAgeLifespanAndHasAged`).

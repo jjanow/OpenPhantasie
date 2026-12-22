@@ -37,7 +37,7 @@ Phase 09 T4. The III counterpart of `03-dos-disassembly-and-logic-extraction.md`
       class kit (4 Small Shield, 22 Robes, 41 Self Bow / 44 Short Bow for Thieves, 64 Mace), first spell (Priest/Ranger
       #1, Monk/Wizard #5), social-class roll and gold (`FORMAT.md` section 5.1). I → III transfer: adds instead of
       erasing, no spells, social class Noble, Undead at level 20, transferred characters start at level 1 (D3-016); built
-      as Core `Phantasie3Campaign.AdmitTransferred` / `GameSession.TransferIntoPhantasieIII`. Left: the Amiga converter.
+      as Core `Phantasie3Campaign.AdmitTransferred` / `GameSession.TransferIntoPhantasieIII`. The Amiga converter is the same routine (`FORMAT.md` section 6).
 - [x] **3c.5 Function map:** `reverse-engineering/dos/phantasie3/FUNCTIONS.md` from `tools/scripts/fmap_p3.py`:
       root 251 game functions (128 labelled by strings / tables / record fields / hand labels, 123 unlabelled) + 95
       MS C runtime; ovl1 3/1, ovl2 28/1, ovl3 5/8, ovl4 9/18 (labelled / unlabelled); 47 paired with Amiga
@@ -72,7 +72,7 @@ Phase 09 T4. The III counterpart of `03-dos-disassembly-and-logic-extraction.md`
       `extract_dos_p3_{world,towns,scrolls,dungeons,rules}.py` → `GameData/phantasie3/` (section 9.6); spell-level table
       `DS:0x1208` and MaxPow `DS:0xafb`. Event texts: an event square's message byte E[0] names text (E[0] & 0x7f) − 1
       (`dungeon-events.md` section 2.1); exits read only the destination byte (29 / 31 / 41 = planes, all else = back on
-      the dungeon square). Left: the Amiga `gamesave.dat` layout (25 roster slots, 11,812 B) is not decoded.
+      the dungeon square). The Amiga `gamesave.dat` (25 roster slots, 11,812 B) is decoded too (section 8).
 - [~] **3c.8 DOSBox parity checks.** DOSBox-X on a private Xvfb display with III's own conf (scratch game copy, autoexec
       `main`, A: and C: both mounted on it). The installed DOSBox-X has **no debugger**, so memory is read from save
       states (`[dosbox] autosave=4 1`, `-savedir`) with `tools/scripts/p3_dosbox_state.py` (`groups` prints each

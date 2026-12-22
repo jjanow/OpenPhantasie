@@ -509,8 +509,7 @@ public sealed partial class P4TownLoop
     }
 
     /// <summary>
-    /// <c>_exittown</c>: <c>_par</c>+0A, each member's +3B and <c>_par</c>+0B (<see cref="P4TownRules.Leave"/>); the re-equip is
-    /// computed where it is read; the party goes to the town's exit square on the outdoor map; <c>__daytime</c> = 0.
+    /// <c>_exittown</c>: <c>_par</c>+0A, each member's +3B and <c>_par</c>+0B (<see cref="P4TownRules.Leave"/>), the re-equip; the party goes to the town's exit square on the outdoor map; <c>__daytime</c> = 0.
     /// </summary>
     private void Leave()
     {
@@ -520,7 +519,7 @@ public sealed partial class P4TownLoop
             Party.SweepTreasury(_options, inTown: true);
             Party.Treasury.StartTrip();
         }
-        P4TownRules.Leave(Party);
+        P4TownRules.Leave(Party, _options, _tables.Towns, _data?.Items);
         Party.Daytime = 0;
         Transfer = new P4Transfer(P4Transfer.Outdoors, s.ExitMap, s.ExitX, s.ExitY, 0);
         _stage = Stage.Stopped;
@@ -555,7 +554,8 @@ public sealed partial class P4TownLoop
     {
         if (InBuilding)
             throw new InvalidOperationException("A building is open; leave it before saving.");
-        return new(Town, Prompt, [.. _window.Lines], SharesFor, Transfer, _stage.ToString(), []);
+        return new(Town, Prompt, [.. _window.Lines], SharesFor, Transfer, _stage.ToString(), [],
+            Prompt == P4TownPrompt.Wait ? GateShare : null, Prompt == P4TownPrompt.Wait && GateRows is { } rows ? [.. rows] : null);
     }
 
     public void Restore(P4TownSnapshot s)
@@ -565,11 +565,11 @@ public sealed partial class P4TownLoop
         Prompt = s.Prompt;
         _scene = P4TownScene.None; // past the entry the menu shows the street (Scene); during it, nothing
         _window.Restore(s.Box);
-        GateRows = null; // a save at the aging wait reloads its lines in the box only [~]
+        GateRows = s.GateRows; // the Town Gate's rows, saved at the aging wait
         InnRows = null;
-        // s165: a save while the shares are asked shows the share-out window again; one at its wait does not [~].
+        // A save while the shares are asked, or at the wait after them, shows the share-out window again.
         GateShare = s.Prompt == P4TownPrompt.Shares && s.SharesFor == P4ShareKind.Experience
-            ? new(Party.ExperiencePool * 10, null) : null;
+            ? new(Party.ExperiencePool * 10, null) : s.GateShare;
         BankWindow = null;
         EndingBlock = null;
         SharesFor = s.SharesFor;
@@ -590,4 +590,5 @@ public sealed partial class P4TownLoop
 
 /// <summary>Everything a <see cref="P4TownLoop"/> needs to carry on where it stopped (the shop's stock lives in the party).</summary>
 public sealed record P4TownSnapshot(
-    int Town, P4TownPrompt Prompt, string[] Box, P4ShareKind SharesFor, P4Transfer? Transfer, string Stage, int[] ShopExtras);
+    int Town, P4TownPrompt Prompt, string[] Box, P4ShareKind SharesFor, P4Transfer? Transfer, string Stage, int[] ShopExtras,
+    P4GateShare? GateShare = null, P4GateRow[]? GateRows = null);

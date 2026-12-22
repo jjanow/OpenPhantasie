@@ -67,7 +67,7 @@ public class TransferToIIITests
         Assert.False(p.P3.DivineAid);
         Assert.DoesNotContain(180, p.InventoryItemIds);
         Assert.Equal(0, p.P3.QuestBits);
-        Assert.Equal(150, p.P3.Phantasie1Score); // the I score at +0x5c
+        Assert.Equal(0, p.P3.Phantasie1Score); // +0x5c: I's five runes, not its score (150)
         Assert.Equal(1, p.SpellsKnown[SpellId.HealingI]);
         var u = s.Roster.Occupied.Single(m => m.Name == "BONES");
         Assert.Equal((Race.Undead, 20, 200L), (u.Race, u.Level, u.Experience));
@@ -91,6 +91,7 @@ public class TransferToIIITests
         {
             Assert.Equal([4, 22, 41, 64, 180], c.InventoryItemIds);
             Assert.Equal(1 << 2, c.P3.QuestBits); // DOS III's "has the wand"
+            Assert.True(c.P3.TransferredWand);
         }
         Assert.True(s.Roster.Occupied.Single(m => m.Name == "CLERIC").P3.DivineAid);
         Assert.False(s.Roster.Occupied.Single(m => m.Name == "OTHER").P3.DivineAid);
@@ -114,13 +115,15 @@ public class TransferToIIITests
         var native = IMember("NATIVE");
         native.Phantasie2 = new() { QuestScore = 200, Origin = Phantasie2Origin.Ferronrah };
         var veteran = IMember("VETERAN", score: 40);
+        veteran.Phantasie1.Runes = [1, 1, 1, 1, 1];
+        native.Phantasie1.Runes = [1, 1, 1, 1, 0]; // below 5: 0
         veteran.Phantasie2 = new() { QuestScore = 120, Origin = Phantasie2Origin.Gelnor };
         s.TransferIntoPhantasieIII([native, veteran], GameId.P2);
 
         var n = s.Roster.Occupied.Single(m => m.Name == "NATIVE");
-        Assert.Equal((Phantasie3Origin.Ferronrah, 200), (n.P3.Origin, n.P3.Phantasie2Score));
+        Assert.Equal((Phantasie3Origin.Ferronrah, 200, 0), (n.P3.Origin, n.P3.Phantasie2Score, n.P3.Phantasie1Score));
         var v = s.Roster.Occupied.Single(m => m.Name == "VETERAN");
-        Assert.Equal((Phantasie3Origin.Gelnor, 120, 40), (v.P3.Origin, v.P3.Phantasie2Score, v.P3.Phantasie1Score));
+        Assert.Equal((Phantasie3Origin.Gelnor, 120, 5), (v.P3.Origin, v.P3.Phantasie2Score, v.P3.Phantasie1Score));
     }
 
     [OriginalDataFact]
@@ -161,16 +164,39 @@ public class TransferToIIITests
     }
 
     [OriginalDataFact]
-    public void LevelZero_ReadsLevelOnesTrainingCells()
+    public void LevelZero_TrainsByTheJapaneseIIIsRow()
     {
         var tables = Phantasie3CampaignTests.NewGame().Campaign is Phantasie3Campaign p3
             ? p3.World.Training
             : throw new InvalidOperationException();
         var stats = new CharacterStats(15, 12, 13, 11, 10, 9);
         P3Trainee At(int level) => new(CharacterClass.Fighter, stats, level, 0, 0, 3, 10, P3Status.Okay, false);
-        Assert.Equal(P3Training.ExperienceNeeded(At(1), tables), P3Training.ExperienceNeeded(At(0), tables));
-        Assert.Equal(P3Training.Cost(1, 10, 150, tables), P3Training.Cost(0, 10, 150, tables));
+        // Class score (2 · 15 + 13) · 100 / 33 = 130: (1000 · 100 − 80000) / 130 = 153, less the 3333 credited at level 0.
+        Assert.Equal(153 - 3333, P3Training.ExperienceNeeded(At(0), tables));
+        Assert.Equal(0, P3Training.Shortfall(At(0), tables)); // the first training needs no more experience
+        Assert.Equal(5, P3Training.Cost(0, 10, 150, tables)); // 0^2.2 = 0: III's 5-gold minimum
         Assert.True(P3Training.MayTrain(At(0)));
+        Assert.Equal((1000 * 180 - 80000) / 130, P3Training.ExperienceNeeded(At(1), tables)); // no credit from level 1 on
+
+        // A table set without the row: level 1's cells stand in.
+        var bare = tables with { LevelZero = null };
+        Assert.Equal(P3Training.ExperienceNeeded(At(1), bare), P3Training.ExperienceNeeded(At(0), bare));
+        Assert.Equal(P3Training.Cost(1, 10, 150, bare), P3Training.Cost(0, 10, 150, bare));
+    }
+
+    [OriginalDataFact]
+    public void PhantasieIsScore_ReachesIVsHall_AsTheJapaneseIIIHandsItOn()
+    {
+        var s = NewIii(Dos, new RecordingRandom(5));
+        s.TransferIntoPhantasieIII([IMember("HERO", score: 150), IMember("OTHER", score: 40)], GameId.P1);
+        P4HallPerson Hall(string name)
+        {
+            var c = s.Roster.Occupied.Single(m => m.Name == name);
+            var back = GuildCodec.ReadJson(GuildCodec.WriteJson([c], GameId.P3), GameId.P3); // III's save, which the Hall's T reads
+            return P4Hall.FromPhantasieIII(back.OfType<Character>().Single(), 3);
+        }
+        Assert.Equal(150, Hall("HERO").Results[0]);  // Completed
+        Assert.Equal(40, Hall("OTHER").Results[0]);  // Not completed
     }
 
     [OriginalDataFact]

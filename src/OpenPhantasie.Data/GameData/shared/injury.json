@@ -1,0 +1,16 @@
+{
+  "_note": "III's body-part injury as an option in I and II (p3.body-part-injury, docs/plan/17-cross-game-modules.md section 3). Numbers only.",
+  "_hit_location": "III's table unchanged (phantasie3/rule-tables.json body.hit_location_rows, DS:0x12cc; a test pins the two together): 5 rows (bow, spells, melee, Aim, tall monster) of 6 cumulative percentages in the order head, torso, right leg, right arm, left leg, left arm.",
+  "hit_location_rows": [
+    [69, 80, 84, 91, 91, 100],
+    [17, 33, 49, 66, 95, 100],
+    [3, 11, 35, 49, 80, 100],
+    [40, 57, 66, 80, 89, 100],
+    [0, 5, 22, 52, 70, 100]
+  ],
+  "_monsters": "0-based monster ids. tall: III's flag for the monster of the same name, else the closest III monster (09-trilogy.md T5, decided); everyone else is normal. I: 67 = III's Storm Giant, 68 (the Titan) from III's Cloud Giant [~]; I's Hill Giant is normal, as III's Valley Giant. II: 67, 68 = III's Storm and Cloud Giant. limbless (only the wording, 'body' for every area): III's snakes, slimes, blobs, moulds and Viper Moth by name, and I's / II's others of those kinds [~].",
+  "monsters": {
+    "p1": { "tall": [67, 68], "limbless": [2, 3, 6, 27, 29, 39, 41, 51, 52, 62] },
+    "p2": { "tall": [67, 68], "limbless": [2, 3, 6, 17, 27, 29, 39, 40, 41, 51, 52, 62, 72] }
+  }
+}

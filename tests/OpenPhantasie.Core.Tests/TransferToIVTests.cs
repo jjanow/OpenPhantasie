@@ -73,7 +73,26 @@ public class TransferToIVTests
         undead.Race = Race.Undead;
         undead.BirthRace = Race.Orc;
         var u = P4Hall.FromPhantasieIII(undead, 5);
-        Assert.Equal(((int)Race.Orc, false), (u.Race, u.Alive)); // the living race, never IV's 15 (Hill Giant)
+        Assert.Equal((15, false), (u.Race, u.Alive)); // the Japanese III's byte, copied unchecked
+        Assert.Equal(P4Hall.UnknownRace, P4Hall.SheetRace(u.Race)); // the sheet's "?"
+        Assert.Equal((int)Race.Minotaur, P4Hall.SheetRace((int)Race.Minotaur));
+    }
+
+    /// <summary>An Undead import is race 15 to IV's creation: it combines with nothing, and S / D give a Hill Giant.</summary>
+    [OriginalDataFact]
+    public void AnUndeadImport_AsAncestor_IsIVsHillGiant()
+    {
+        var undead = Third("BONES");
+        undead.Race = Race.Undead;
+        var h = P4Hall.FromPhantasieIII(undead, 3);
+        var first = new P4Ancestor(h.Race, h.Class, h.Stats, h.Slot, h.Social, h.Results);
+        for (var seed = 1; seed <= 20; seed++)
+        {
+            var r = P4Creation.SecondBySameOrDifferent(Code, T.Creation, new SeededRandomSource(seed), first, same: seed % 2 == 0);
+            Assert.Equal((P4Ids.HillGiant, P4Ids.HillGiant), (r.Ancestor2Race, r.DescendantRace));
+        }
+        var orc = new P4Ancestor((int)Race.Orc, P4Ids.Fighter, h.Stats, 4, 3, [0, 0, 0]);
+        Assert.True(P4Creation.SecondFromHall(Code, T.Creation, first, orc).NotPossible);
     }
 
     [OriginalDataFact]

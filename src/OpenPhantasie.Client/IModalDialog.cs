@@ -18,6 +18,16 @@ public interface IModalDialog
 }
 
 /// <summary>
+/// A dialog of several steps that says itself where II ST's windows click (atari-st/phantasie2 FORMAT.md 7.4): a list window
+/// (<c>0x1964a</c>) clicks once on any answer, a row or its exit; the member picker <c>0x5da</c> only on its cancel (<c>0x674</c>).
+/// The front end clicks when the count grows; the other town and Guild dialogs click once, as they close.
+/// </summary>
+public interface IListClicks
+{
+    int ListClicks { get; }
+}
+
+/// <summary>
 /// A page of a longer list a dialog shows in its <see cref="IModalDialog.Lines"/> (s99: the panel draws a bar beside it):
 /// panel lines <see cref="FirstLine"/> .. + <see cref="Shown"/> hold list rows <see cref="Offset"/> .. of <see cref="Total"/>.
 /// </summary>

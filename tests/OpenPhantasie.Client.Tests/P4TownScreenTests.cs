@@ -93,7 +93,10 @@ public class P4TownScreenTests
         s.HandleKeys([Keys.M]);
         Assert.Equal(P4DungeonScreen.OutdoorOverview, s.SceneName);
         s.HandleKeys([Keys.P]);
-        Assert.Equal(P4DungeonScreen.OutdoorOverview, s.SceneName); // s140: the view stays under a party menu (its panel's strip)
+        Assert.Null(s.SceneName); // Party info's window 35 lies over the view
+        s.HandleKeys([Keys.Space]);
+        s.HandleKeys([Keys.C]);
+        Assert.Equal(P4DungeonScreen.OutdoorOverview, s.SceneName); // Cast leaves it up
     }
 
     [OriginalDataFact]

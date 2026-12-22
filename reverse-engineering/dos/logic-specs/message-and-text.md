@@ -160,7 +160,8 @@ before it, as DOS's row 24 (`P1DosMapPages.MessageLine`).
 - Band (`0x2e5f` / `0x2ead` / `0x2f1d`): rows 9..10 + n, full width, black; a 2-px white rule in row 9's pixel lines 1–2
   and in the last row's lines 5–6; the n rows centred as stored (`(40 − length) / 2`, a sign's padding counted) on rows
   10.. (live s154: rules at y 73–74 / 93–94, [original text] from x 96; s45's Red Pony sign, two rows: rules at y 73–74
-  / 101–102, its padded 39-character rows from columns 2 and 9; a three-row band inferred `[~]`).
+  / 101–102, its padded 39-character rows from columns 2 and 9; a three-row band `[C]` s231 from `0x2f1d`: fill
+  rows 9..13, lines centred on rows 10, 11, 12, so the last rule is in row 13; the rows 9..10 + n rule above holds for n = 3).
 - MESS text window (`0x2a95`): the same from row 4; the 40-character records from column 0 on rows 5.. (live s156, DNG9's
   gate text "[original text]…": rules at y 33–34 and 69–70; shot
   `reverse-engineering/dos/working/s156-shots/mess-window-dng9-gate.png`).
@@ -171,13 +172,25 @@ before it, as DOS's row 24 (`P1DosMapPages.MessageLine`).
   (6, 10); every one rows 7..16.
 
 **Remaster (s156):** `dos-screens.json` `pages` holds these places; `P1DosPageLayout` puts a page on them and
-`UiOverlays.DrawP1DosPage` draws it, each character in its own 8-px cell in the remaster's font (DOS's CGA font is not
-drawn), white on black. A page DOS's grid can't hold whole (a row past 40 columns, a window past row 24, more member rows
+`UiOverlays.DrawP1DosPage` draws it, each character in its own 8-px cell in DOS's own font ("The font" below), white on black. A page DOS's grid can't hold whole (a row past 40 columns, a window past row 24, more member rows
 than the frame, an unknown report title) goes to the remaster's scrolling panel, so nothing is cut. The pool's and the
 wilderness inn's reports are pages too (the inn's after "AN INN. ENTER?" YES). Shots `parity/shots/p1-remaster-dos-band-wall.png`,
 `-dos-report-window.png`, `-dos-mess-window.png`. A page logged before a Core move (op 12's band, a jammed lock's) shows
 the party on the cell it stood on until its key, as DOS draws the band before the move (s58 live: WAVE WAND's "THE PARTY
 IS MOVED" over the unmoved map) (`P1DosMapPages.Page.PartyAt`, from Core's `DungeonMovesSince`, as the Amiga run's).
+
+**Row 24 after a prompt's answer (s231, static) `[C]`:** in OV2's map code only `0x2d03` writes row 24: a message cell or
+wandering text (`0x23d4`, `0x240e`) and the teleport's blank (`0x27f0`). The YES / NO and event menus save and restore the
+whole screen (`0xb954` / `0xb914` = COM `0xd30` / `0xcf0`), as the bands do, so an answer leaves row 24 as it was. Full
+clears: a region load (`0x547b`), a dungeon entry (`0x57ac`), `0x62e8` and the fight's screen (`0x7044`). **Built s231:** `Game1.NoteDosRow` keeps the row's
+line through a question and its answer (`_rowLine`); another screen, region or level, or op 12's move, drops it.
+
+**The font (s231) `[C]`:** DOS prints with the disk's own `FONT` file, not the PC's ROM font: `PHANTASI.COM` opens `font` at
+start-up (the name at COM file `0x82ef`); 2,032 bytes, 16 a character by ASCII code (0–126), 8 rows of 8 CGA 2-bit pixels,
+ink = colour 3. Every pixel of [original text] (s154) and of the gate text's first line (s156) equals it. Extracted by
+`tools/scripts/extract_dos_font.py` and the importer (`DosFont`) to `graphics/fonts/dos-font-8x8.json`; `dos-screens.json`
+`font` names it for the pages, "LEAVING %s" and the defeat's lines (test `P1DosMapPagesTests.TheFont_IsTheDosDisksOwn`). A
+character it lacks takes the remaster's glyph.
 
 ## Remaster note
 Store decrypted texts as plain JSON keyed by scroll id / area message id in

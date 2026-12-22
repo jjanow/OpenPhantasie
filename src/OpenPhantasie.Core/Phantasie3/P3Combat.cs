@@ -193,14 +193,15 @@ public static class P3Combat
     /// (open point for the user: the manual's "much easier to hit" gives no rule for it). Okay targets keep
     /// <paramref name="normal"/>.
     /// </summary>
-    public static int TargetChance(int normal, P3Status target, GameOptions rules)
+    /// <remarks><paramref name="unit"/>: how many units of the chance are 1 % (I / II's monsters: 6).</remarks>
+    public static int TargetChance(int normal, P3Status target, GameOptions rules, int unit = 1)
     {
         ArgumentNullException.ThrowIfNull(rules);
         return target switch
         {
-            P3Status.Asleep => 100,
-            P3Status.Down or P3Status.Out when rules.P3DownAlwaysHit() => 100,
-            P3Status.Down or P3Status.Out => Math.Max(normal, Math.Min(DownTargetCap, 2 * Math.Max(0, normal))),
+            P3Status.Asleep => 100 * unit,
+            P3Status.Down or P3Status.Out when rules.P3DownAlwaysHit() => 100 * unit,
+            P3Status.Down or P3Status.Out => Math.Max(normal, Math.Min(DownTargetCap * unit, 2 * Math.Max(0, normal))),
             _ => normal,
         };
     }

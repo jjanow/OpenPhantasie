@@ -147,6 +147,14 @@ public partial class Game1
         return null;
     }
 
+    /// <summary>s231: draws a dialog as its requester and keeps it for a list that stays up under its tone.</summary>
+    private void DrawP1Modal(RequesterScene scene)
+    {
+        void Draw() => UiOverlays.DrawP1Requester(_spriteBatch!, _pixel!, _assets!.Pack!.MapRequesters!, scene);
+        Draw();
+        _p1LastModalDraw = Draw;
+    }
+
     /// <summary>s156: Guild › New's rolled character as requester 14 with PURGE / KEEP (h23 <c>+0xc08</c>), or null.</summary>
     private RequesterScene? P1RolledSheetFor(GameSession s) =>
         P1Requesters is { Sheet: { RolledButtons.Count: 2 } sheet } && s.Mode == GameMode.Guild && _guildNewDialog.RolledMember is { } rolled
@@ -154,11 +162,25 @@ public partial class Game1
             : null;
 
     /// <summary>After a blocked wilderness step: "THE RIVER STYX" / `core.overworld.that_is_the_ocean` open their OK requester.</summary>
-    private void OfferP1Ok(GameSession s, long mark, OverworldMoveResult result)
+    private void OfferP1Ok(GameSession s, long mark, OverworldMoveResult result, CardinalDirection dir)
     {
-        if (result.Kind == OverworldMoveKind.Blocked)
-            OfferP1OkLines(s, mark);
+        if (result.Kind != OverworldMoveKind.Blocked)
+            return;
+        OfferP1OkLines(s, mark);
+        if (_p1OkSpec is null || P1Requesters is not { BlockedVisitSeconds: > 0 and var visit })
+            return;
+        // s231: the sprite stands on the refused cell for two frames, then the box opens and it is off (filmed s163).
+        var (dx, dy) = OverworldTraversal.ToDelta(dir);
+        var cell = (X: s.Overworld.X + dx, Y: s.Overworld.Y - dy);
+        _p1VisitCell = s.CurrentOverworldRegion.InBounds(cell.X, cell.Y) ? cell : null;
+        _p1VisitUntil = _updateSeconds + visit;
     }
+
+    private (int X, int Y)? _p1VisitCell;
+    private double _p1VisitUntil;
+
+    /// <summary>s231: the party sprite's visit to a refused cell runs; the OK requester opens after it.</summary>
+    private bool P1BlockedVisit => _p1OkSpec is not null && _p1VisitCell is not null && _updateSeconds < _p1VisitUntil;
 
     /// <summary>
     /// The first line logged since <paramref name="mark"/> that the pack's <c>oks</c> name opens its requester (STYX / OCEAN
@@ -185,6 +207,8 @@ public partial class Game1
     {
         if (!P1HeldRequesterUp)
             return false;
+        if (P1BlockedVisit)
+            return true; // the box is not up yet
         if (_p1TownHeld is { } held)
         {
             // s163: one button: any key closes it; two: Y / Return / O / the first button's click answer it, N / Esc / A
@@ -218,7 +242,7 @@ public partial class Game1
 
     /// <summary>
     /// s154 developer switch: <c>--p1-map-question NAME</c> with a test party puts the party in the wilderness with a question
-    /// up: black-knights, hears, sleeping, town, dungeon, or styx / ocean (their OK requester). To film the requesters.
+    /// up: black-knights, hears, sleeping, town, dungeon, styx / ocean (their OK requester), ocean-step (beside a refused cell, to step into it), share (a town entry with a pool, "EACH SHARE IS:"), scroll (in town, member 1 carrying SCROLL 1), or walk (beside Pelnor, no question). To film the requesters.
     /// </summary>
     public const string P1QuestionSwitchName = "--p1-map-question";
 
@@ -255,12 +279,33 @@ public partial class Game1
             case "ocean":
                 _p1OkSpec = UiText.S("p1field.req.the_ocean");
                 break;
+            case "ocean-step": // s231: north of the first cell that refuses a step south
+                var map = s.CurrentOverworldRegion;
+                var (x, y) = Enumerable.Range(0, map.GridHeight - 1).SelectMany(row => Enumerable.Range(0, map.GridWidth).Select(col => (col, row)))
+                    .First(c => map.GetNormalized(c.col, c.row) != OverworldRegion.WallTile && map.GetNormalized(c.col, c.row + 1) == OverworldRegion.WallTile);
+                (s.Overworld.X, s.Overworld.Y) = (x, y);
+                map.RevealAround(x, y);
+                break;
+            case "scroll": // s231: Town options, Use item, 1, its row
+                s.EnterTown(1);
+                s.Party.Members[0].InventoryItemIds.Insert(0, 121);
+                break;
+            case "walk": // s231: four cells east of Pelnor (OUT1), to walk to it
+                (s.Overworld.X, s.Overworld.Y) = (18, 15);
+                s.CurrentOverworldRegion.RevealAround(18, 15);
+                break;
+            case "share": // s231: walks into Pelnor with a pool to split
+                s.Sack.Experience = 1230;
+                s.Sack.Gold = 456;
+                s.EnterTown(1);
+                break;
         }
     }
 
     private RequesterScene? P1OkScene() =>
         _p1TownHeld is { } held && P1TownRequesterReady(held.Key)
             ? P1MapRequesters.Town(P1Requesters!, held.Key, i => i == 0 ? Keys.Y : Keys.N)
+            : P1BlockedVisit ? null
             : _p1OkSpec is { } spec && P1Requesters is { Menu: not null } layout && _session is { Mode: GameMode.Overworld }
             ? P1MapRequesters.Menu(layout, spec, _ => Keys.Enter)
             : _p1About && P1Requesters is { About: not null } about && _session is { Mode: GameMode.Overworld or GameMode.Dungeon }

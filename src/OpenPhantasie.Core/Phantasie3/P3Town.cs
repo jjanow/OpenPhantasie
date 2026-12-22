@@ -151,25 +151,31 @@ public static class P3Town
     /// carried list moves to <paramref name="receiver"/>'s (the end of the list, or an empty slot the remaster's inventory
     /// left), unless the receiver has 9 items; the giver's list closes up. Both re-ready their worn equipment with
     /// <paramref name="ready"/> (the session passes III's ovl2 <c>0x37f1</c>; null = I's selector); the giver first stops
-    /// wearing the item when no copy of it is left (the Amiga Trade's re-ready is not read `[~]`). Refused with
+    /// wearing the item when no copy of it is left. <c>p3.trade</c> = <c>give-only</c> is the Amiga's Trade as it runs
+    /// (<c>0xf2c0…0xf684</c>, <c>town.md</c> section 3): nothing is un-worn, so the giver keeps the item's id and points in
+    /// its worn slot until a carried one at least as good replaces it, and he may give to himself (the item goes to the
+    /// end of his list). <paramref name="unwearGone"/>: un-wear there too (the remaster's own inventory). Refused with
     /// <see cref="P3TradeResult.NoTrade"/> under <c>p3.trade</c> = <c>dos</c>.
     /// </summary>
     public static P3TradeResult Give(
-        Character giver, int slot, Character receiver, GameOptions rules, Action<Character>? ready = null)
+        Character giver, int slot, Character receiver, GameOptions rules, Action<Character>? ready = null,
+        bool unwearGone = false)
     {
         ArgumentNullException.ThrowIfNull(giver);
         ArgumentNullException.ThrowIfNull(receiver);
         ArgumentNullException.ThrowIfNull(rules);
         if (rules.P3NoTrade()) return P3TradeResult.NoTrade;
-        if (ReferenceEquals(giver, receiver)) return P3TradeResult.SameMember;
+        var amiga = rules.P3TradeGiveOnly();
+        if (ReferenceEquals(giver, receiver) && !amiga) return P3TradeResult.SameMember;
         var carried = giver.InventoryItemIds;
         if (slot < 0 || slot >= carried.Count || carried[slot] == 0) return P3TradeResult.NoSuchItem;
         if (CarriedItems.IsFull(receiver)) return P3TradeResult.ReceiverFull;
         var id = carried[slot];
-        CarriedItems.Put(receiver, id);
         carried.RemoveAt(slot);
+        CarriedItems.Put(receiver, id);
         ready ??= CombatGear.SelectWornItems;
-        StopWearingGone(giver, id);
+        if (!amiga || unwearGone)
+            StopWearingGone(giver, id);
         ready(giver);
         ready(receiver);
         return P3TradeResult.Done;

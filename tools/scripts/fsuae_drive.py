@@ -40,8 +40,12 @@ def main(argv: list[str]) -> None:
     disp = argv[0]
     if not disp.startswith(':'):
         sys.exit('first argument: the Xvfb display, e.g. :71')
-    if disp == ':0':
-        sys.exit('never the desktop display')
+    num = disp[1:].split('.')[0]
+    if not num.isdigit() or int(num) < 10:
+        sys.exit(f'display {disp} refused: rigs use :10 and up, never the user\'s desktop')
+    own = os.environ.get('DISPLAY', '').rpartition(':')[2].split('.')[0]
+    if own and own == num:
+        sys.exit(f'display {disp} is this session\'s own display: refused')
     os.environ['DISPLAY'] = disp
     hx = float(os.environ.get('HX', '2'))
     hy = float(os.environ.get('HY', '2'))

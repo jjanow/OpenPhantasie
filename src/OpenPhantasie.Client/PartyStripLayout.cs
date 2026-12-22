@@ -19,22 +19,38 @@ public static class PartyStripLayout
     /// <summary>A card for a 32×32 portrait (I, II): border, portrait, name and HP lines.</summary>
     public const int CardHeight = 54;
     public const int CardGap = 2;
+
+    /// <summary>Pixels a card's text keeps from its edges, the frame's one included.</summary>
+    public const int TextMargin = 2;
+
+    /// <summary>
+    /// The text margin, or 1 on a <paramref name="tight"/> card (III's dungeon sidebar, 127 pixels wide): there the portrait
+    /// and the lines also stand a pixel apart and the lines <see cref="TightLine"/> pixels, so two rows of cards with
+    /// nine-letter names fit with the portraits full size.
+    /// </summary>
+    public static int Margin(bool tight) => tight ? 1 : TextMargin;
+
+    /// <summary>Line pitch on a tight card and in the command list under it: the 7-row glyphs a pixel apart.</summary>
+    public const int TightLine = PixelFont.GlyphHeight + 1;
+
+    public static int LinePitch(bool tight) => tight ? TightLine : LineHeight;
     public const int PortraitSize = 32;
 
     /// <summary>
     /// Height of a card whose portrait box is <paramref name="portraitHeight"/> rows, with the name on
     /// <paramref name="nameLines"/> lines and the HP line under it.
     /// </summary>
-    public static int CardHeightFor(int portraitHeight, int nameLines = 1) =>
-        CardHeight + Math.Max(PortraitSize, portraitHeight) - PortraitSize + (Math.Max(1, nameLines) - 1) * LineHeight;
+    public static int CardHeightFor(int portraitHeight, int nameLines = 1, bool tight = false) =>
+        tight ? 2 + Math.Max(PortraitSize, portraitHeight) + (Math.Max(1, nameLines) + 1) * TightLine
+        : CardHeight + Math.Max(PortraitSize, portraitHeight) - PortraitSize + (Math.Max(1, nameLines) - 1) * LineHeight;
 
     /// <summary>
     /// <paramref name="name"/> as a card <paramref name="cardWidth"/> wide shows it (s99, user: no text cut off): one line
     /// when it fits, else split into the fewest even pieces that do ("ARENTINO" on a 48-pixel card: "AREN" / "TINO").
     /// </summary>
-    public static IReadOnlyList<string> NameLines(string name, int cardWidth)
+    public static IReadOnlyList<string> NameLines(string name, int cardWidth, bool tight = false)
     {
-        var fits = CharsFitting(cardWidth - 4);
+        var fits = CharsFitting(cardWidth - 2 * Margin(tight));
         if (string.IsNullOrEmpty(name) || name.Length <= fits)
             return [name ?? ""];
         var lines = (name.Length + fits - 1) / fits;
@@ -46,29 +62,30 @@ public static class PartyStripLayout
     /// The HP line ("192/192") as a card <paramref name="cardWidth"/> wide shows it: one line when it fits, else broken
     /// after the "/" (seven cards in combat with three-digit HP).
     /// </summary>
-    public static IReadOnlyList<string> HpLines(string hp, int cardWidth)
+    public static IReadOnlyList<string> HpLines(string hp, int cardWidth, bool tight = false)
     {
         var slash = hp.IndexOf('/');
-        return hp.Length <= CharsFitting(cardWidth - 4) || slash < 0 ? [hp] : [hp[..(slash + 1)], hp[(slash + 1)..]];
+        return hp.Length <= CharsFitting(cardWidth - 2 * Margin(tight)) || slash < 0 ? [hp] : [hp[..(slash + 1)], hp[(slash + 1)..]];
     }
 
     /// <summary>
     /// The most text lines past the card's usual two (name, HP) any card of <paramref name="layout"/> needs, plus one:
     /// the <c>nameLines</c> a layout is computed with. <paramref name="hps"/> may be empty (names only).
     /// </summary>
-    public static int NameLinesNeeded(PartyCardLayout layout, IReadOnlyList<string> names, IReadOnlyList<string>? hps = null)
+    public static int NameLinesNeeded(PartyCardLayout layout, IReadOnlyList<string> names, IReadOnlyList<string>? hps = null,
+        bool tight = false)
     {
         if (layout.Lines)
             return 1;
         var most = 1;
         for (var i = 0; i < layout.Cards.Count && i < names.Count; i++)
-            most = Math.Max(most, NameLines(names[i], layout.Cards[i].Width).Count
-                + (hps is not null && i < hps.Count ? HpLines(hps[i], layout.Cards[i].Width).Count - 1 : 0));
+            most = Math.Max(most, NameLines(names[i], layout.Cards[i].Width, tight).Count
+                + (hps is not null && i < hps.Count ? HpLines(hps[i], layout.Cards[i].Width, tight).Count - 1 : 0));
         return most;
     }
 
     /// <summary>Top of a card's name line; the HP line is one line under it.</summary>
-    public static int NameTop(Rectangle card, int portraitHeight) => card.Y + 4 + Math.Max(PortraitSize, portraitHeight);
+    public static int NameTop(Rectangle card, int portraitHeight, bool tight = false) => card.Y + 2 * Margin(tight) + Math.Max(PortraitSize, portraitHeight);
 
     /// <summary>Narrowest portrait card: the 32-pixel portrait plus a border each side.</summary>
     public const int MinCardWidth = PortraitSize + 4;
@@ -76,12 +93,12 @@ public static class PartyStripLayout
     public const int LineHeight = PixelFont.LineHeight;
 
     public static PartyCardLayout Compute(int count, Rectangle area, int maxCardWidth = 56, int portraitHeight = PortraitSize,
-        int nameLines = 1, int gap = CardGap)
+        int nameLines = 1, int gap = CardGap, bool tight = false)
     {
         count = Math.Clamp(count, 0, MaxCards);
         if (count == 0)
             return new PartyCardLayout(false, []);
-        var cardHeight = CardHeightFor(portraitHeight, nameLines);
+        var cardHeight = CardHeightFor(portraitHeight, nameLines, tight);
 
         // Portrait cards: the fewest rows whose cards are wide enough and whose height fits.
         for (var rows = 1; rows <= count; rows++)

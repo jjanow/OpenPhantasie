@@ -135,7 +135,8 @@ public sealed class P1MonsterShapeCache
 /// map's input routine (h65 <c>+0</c>) takes them one a call after it, each move getting its own tone (static `[C]`). A
 /// key's release is no move, so a key pressed and released inside the hold still moves once. When the map stops waiting
 /// (a question, a box, a dialog), the rest is dropped (the Amiga's requesters take and drop them `[~]`). A held key's
-/// auto-repeat is not modelled (the remaster takes presses only; not seen live) `[~]`. No MonoGame types.
+/// repeats come from <see cref="P1KeyRepeat"/>. No menu pick is kept: the map's input wait takes the menu strip off
+/// (h80 <c>+0xbde</c>) before the tone, so the Amiga has none to pick from during a hold. No MonoGame types.
 /// </summary>
 public sealed class P1MoveQueue
 {
@@ -163,4 +164,64 @@ public sealed class P1MoveQueue
 
     /// <summary>Drops every move (a load, the main menu).</summary>
     public void Clear() => _moves.Clear();
+}
+
+/// <summary>
+/// s231: the repeats of a held cursor key on I Amiga's map (static `[C]`): h80 <c>+0x152</c> takes every RAWKEY of the
+/// cursor keys, input.device's repeats too, so a held key keeps the party walking: a step at the press, the next after
+/// <c>key_repeat_delay_seconds</c>, then one every <c>key_repeat_seconds</c> (the game disk's
+/// <c>devs/system-configuration</c>). Only the last key pressed repeats. No MonoGame types.
+/// </summary>
+public sealed class P1KeyRepeat
+{
+    private (int Key, (int Dx, int Dy) Move, double Next)? _held;
+
+    /// <summary>
+    /// Once a frame: the repeat due now, or null. <paramref name="pressed"/>: the key that went down this frame (null: none),
+    /// <paramref name="move"/> the step it stands for (null: another key, which ends the repeats); <paramref name="isDown"/>
+    /// tells whether a key is still held.
+    /// </summary>
+    public (int Dx, int Dy)? Update(double now, int? pressed, (int Dx, int Dy)? move, Func<int, bool> isDown, double delay, double interval)
+    {
+        ArgumentNullException.ThrowIfNull(isDown);
+        if (pressed is int key)
+        {
+            _held = move is { } step && delay > 0 && interval > 0 ? (key, step, now + delay) : null;
+            return null;
+        }
+        if (_held is not { } held)
+            return null;
+        if (!isDown(held.Key))
+        {
+            _held = null;
+            return null;
+        }
+        if (now < held.Next)
+            return null;
+        // One a frame: the repeats of a stalled frame are not made up for.
+        _held = held with { Next = held.Next + interval > now ? held.Next + interval : now + interval };
+        return held.Move;
+    }
+
+    /// <summary>Forgets the held key (a load, the main menu).</summary>
+    public void Clear() => _held = null;
+}
+
+/// <summary>
+/// s231: when a long list scrolled. I Amiga's lists scroll by their <c>^</c> / <c>@</c> gadgets, each with the list tone (h26
+/// <c>+0x614</c>, <c>+0x8f6</c>, <c>+0xdb6</c>); the remaster's scroll as the cursor or the wheel leaves the rows shown, so the
+/// tone comes when the first row shown changes while the same list stays up. No MonoGame types.
+/// </summary>
+public sealed class P1ListScroll
+{
+    private object? _list;
+    private int _offset;
+
+    /// <summary>Once a frame: the list up now (null: none) and its first row shown; true when it has scrolled.</summary>
+    public bool Scrolled(object? list, int offset)
+    {
+        var moved = list is not null && ReferenceEquals(list, _list) && offset != _offset;
+        (_list, _offset) = (list, offset);
+        return moved;
+    }
 }

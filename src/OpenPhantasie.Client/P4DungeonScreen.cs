@@ -20,6 +20,9 @@ public enum P4ScreenRequest
 
     /// <summary>SAVE SLOTS off: a slot picked on F9's load page (<see cref="P4DungeonScreen.RequestedSlot"/>): load it.</summary>
     LoadSlot,
+
+    /// <summary>System's Sound switch, E: the Sound setting turned over (<c>_acswitch(1)</c>).</summary>
+    SoundSwitch,
 }
 
 /// <summary>
@@ -48,7 +51,7 @@ public sealed partial class P4DungeonScreen
     public P4DungeonScreen(Phantasie4Campaign game)
     {
         Game = game ?? throw new ArgumentNullException(nameof(game));
-        Game.Town.HallTransferSource = ReadGameRoster;
+        SetHallSource();
         Game.Follow();
     }
 
@@ -57,9 +60,24 @@ public sealed partial class P4DungeonScreen
     /// <c>p4.transfer-games</c> = <c>all</c> also <c>savegame-p1.json</c> / <c>-p2.json</c>); null when there is none or it
     /// cannot be read (the original's "not III's player disk").
     /// </summary>
-    public static IReadOnlyList<Character?>? ReadGameRoster(GameId game)
+    public static IReadOnlyList<Character?>? ReadGameRoster(GameId game) =>
+        ReadRosterAt(ClientSettings.ReadSavePathFor(game), game); // QoL SAVE SLOTS: the newest of that game's slots
+
+    /// <summary>The Hall's T reads another game's save: which slot is asked first when several hold one (QoL SAVE SLOTS).</summary>
+    private void SetHallSource()
     {
-        var path = ClientSettings.ReadSavePathFor(game); // QoL SAVE SLOTS: the newest of that game's slots
+        IReadOnlyList<OpenPhantasie.Data.SaveSlot> choice = [];
+        Game.Town.HallTransferSaves = game =>
+        {
+            choice = SaveSlotRouting.SourceChoice(ClientSettings.DataDirectory, game, ClientSettings.SaveSlotsOn(game));
+            return [.. OpenPhantasie.Data.SaveSlots.Describe(choice).Select(SaveSlotScreen.SourceText)];
+        };
+        Game.Town.HallTransferSource = game => ReadGameRoster(game);
+        Game.Town.HallTransferSave = (game, at) => ReadRosterAt(choice[at].Path, game);
+    }
+
+    private static IReadOnlyList<Character?>? ReadRosterAt(string path, GameId game)
+    {
         if (!File.Exists(path))
             return null;
         try
@@ -115,7 +133,7 @@ public sealed partial class P4DungeonScreen
     public void Replace(Phantasie4Campaign game)
     {
         Game = game ?? throw new ArgumentNullException(nameof(game));
-        Game.Town.HallTransferSource = ReadGameRoster;
+        SetHallSource();
         Cursor = 0;
         _typed = "";
         ResetBattleUi();
@@ -143,10 +161,11 @@ public sealed partial class P4DungeonScreen
     /// <summary>Handles this frame's new keys; returns what the shell must do, or null.</summary>
     public P4ScreenRequest? HandleKeys(IEnumerable<Keys> newKeys)
     {
-        if (DoorOpen || MysticBusy || WelcomeUp)
+        if (DoorOpen || MysticBusy || WelcomeUp || NowSavingUp)
             return null; // _animdoor's busy wait, the Mystic's counted loops and the street's load read no keys
-        foreach (var key in newKeys)
+        foreach (var pressed in newKeys)
         {
+            var key = pressed;
             if (MainMenuAsked)
             {
                 if (key == Keys.Y)
@@ -202,6 +221,12 @@ public sealed partial class P4DungeonScreen
             }
             if (!Game.LoopBuilt)
                 continue;
+            if (OriginalKey(key) is { } original)
+            {
+                key = original.Key;
+                if (original.Line is int line)
+                    Cursor = line;
+            }
             // s158: the final screen's save question (_endstory's _confirm): Y / O saves (_disk(1): the shell's save, while
             // the prompt is still the final screen's), then on either answer the second beep and _acgamend(1).
             if (_system is null && Game.Battle is null && Game.Place == P4Place.Town && W.Prompt == P4TownPrompt.Ending
@@ -231,10 +256,15 @@ public sealed partial class P4DungeonScreen
             }
             if (Game.Battle is { } battle)
             {
+                if (key is Keys.LeftShift or Keys.RightShift or Keys.LeftControl or Keys.RightControl or Keys.LeftAlt or Keys.RightAlt)
+                    continue; // Shift + F is F, not a second key that would skip what F starts
+                if (SkipRound())
+                    continue; // the round's end shows at once; its prompt takes the next key
                 BattleKey(battle, key);
                 Game.Follow();
                 if (Game.Battle is null)
                     ResetBattleUi();
+                SyncRound(); // in the same frame, so the next prompt does not show first
                 continue;
             }
             if (MenuOpen)
@@ -564,7 +594,7 @@ public sealed partial class P4DungeonScreen
         };
         if (Game.Party.Ship == P4ShipState.Aboard)
             lines.Add(new(UiText.S("p4.outdoor.aboard"), MenuLineStyle.Dim));
-        if (!InnWindowUp) // s165: the outdoor inn's rows are in _inn's window under its picture
+        if (!InnWindowUp && OutdoorMessage is null) // under the map in _oscroll's window; s165: the outdoor inn's rows are in _inn's window under its picture
             foreach (var l in O.Box)
                 lines.Add(new(l, MenuLineStyle.Normal));
         switch (O.Prompt)
@@ -643,7 +673,7 @@ public sealed partial class P4DungeonScreen
     private string KeyHelp => DiskPageUp ? SystemHelp
         : Game.Battle is { } b ? BattleHelp(b)
         : MysticBusy && MysticSkippable ? UiText.S("p4.town.help_mystic_skip") // s193 (E28): QoL MYSTIC SKIP
-        : DoorOpen || MysticBusy || WelcomeUp ? "" // no keys are read: no help to give
+        : DoorOpen || MysticBusy || WelcomeUp || NowSavingUp ? "" // no keys are read: no help to give
         : MenuOpen ? M!.Prompt switch
         {
             P4MenuPrompt.Wait => UiText.S("p4.dungeon.help_wait"),
@@ -689,7 +719,7 @@ public sealed partial class P4DungeonScreen
     /// One line per member: name, HP, MP, and the condition when not Okay. Under the Guild treasury the outdoor / dungeon
     /// panel adds the gold line (spendable gold and the trip gold, <see cref="TreasuryReport.GoldLine"/>).
     /// </summary>
-    public IReadOnlyList<string> PartyLines() => Game.Battle is { } b ? BattlePartyLines(b) :
+    public IReadOnlyList<string> PartyLines() => Game.Battle is { } b ? BattlePartyLines(RoundFrame?.Members ?? b.MemberViews()) :
         [.. Game.Party.Members.Select(m => UiText.F("p4.dungeon.member_x_y_z_w_v", m.Name, m.Hp, m.HpMax, m.Mp, m.MpMax)
             + m.Condition switch
             {
@@ -723,13 +753,14 @@ public sealed partial class P4DungeonScreen
 
     /// <summary>
     /// The pack scene the original shows now (<see cref="P4TownLoop.Scene"/>; <c>FORMAT.md</c> §6.9), or null: only in town,
-    /// outside fights and the party menus (<c>_detail</c> and the other menus clear the picture). s140: outdoors the view
-    /// stays up under a party menu (<c>_inspect</c> skips <c>_clrtdraw</c> there and <c>_ocast</c> redraws it with
-    /// <c>_opts1</c>), so the menu's panel has its strip; where the original covers it with its own window (U's item
-    /// window, P's and the profile's window 35) the remaster still shows the view `[~]`.
+    /// outside fights and the party menus that clear or cover the picture (<see cref="MenuCoversView"/>). Cast leaves it:
+    /// the street (XEiJ s231) and the outdoor view (<c>_ocast</c>); so does the profile's member pick outdoors
+    /// (<c>_inspect</c> skips <c>_clrtdraw</c> there).
     /// </summary>
     public string? SceneName => Game.Battle is not null || !Game.LoopBuilt ? null
-        : MenuOpen ? (M!.ReadingScroll ? "p4.scroll" : Game.Place == P4Place.Outdoors ? OutdoorScene : null)
+        : MenuOpen ? (M!.ReadingScroll ? "p4.scroll" : MenuCoversView ? null : Game.Place == P4Place.Outdoors ? OutdoorScene
+            : Game.Place == P4Place.Town && M.Command == P4MenuCommand.Cast && W.Scene == P4TownScene.Street
+                && W.Site is { } street ? $"p4.street.{street.Type}" : null)
         // s165: an outdoor inn (_oinn → _inn) opens INN.PKH's window over the map through _inn's SPACE wait.
         : Game.Place == P4Place.Outdoors ? (O.InnRows is not null ? InnScene : OutdoorScene)
         : Game.Place != P4Place.Town ? null
@@ -748,6 +779,12 @@ public sealed partial class P4DungeonScreen
             P4TownScene.EndingCell => "p4.ending.cell",
             _ => null,
         };
+
+    /// <summary>
+    /// The open party menu's own window lies over the picture or view: U's item window (<c>_setuse</c>, <c>_clrtdraw</c>),
+    /// Party info's and the profile pages' window 35. The profile's member pick and Cast leave the view up.
+    /// </summary>
+    public bool MenuCoversView => MenuOpen && (M!.Command is P4MenuCommand.Use or P4MenuCommand.PartyInfo || M.Profile is not null);
 
     /// <summary>
     /// s162: the titled window (the pack's <c>titled</c> key, P4.X's function) the original opens round scene
@@ -910,11 +947,11 @@ public sealed partial class P4DungeonScreen
                 return;
         }
         if (Game.Battle is { } fight ? DrawBattleArt(batch, pixel, fight)
-            : Game.Place == P4Place.Dungeon && D.HasMap && DrawView3D(batch, pixel))
+            : Game.Place == P4Place.Dungeon && D.HasMap && !MenuCoversView && DrawView3D(batch, pixel))
             return;
         // s138: a town screen with no picture (the original's _clrtdraw clears it: the roster, creation, training, the
         // Armory, Trade, Share out, the entry's waits) keeps the Command panel's strip; the text takes the picture's room.
-        if (Game.Battle is null && Game.Place == P4Place.Town && PanelPlace && Assets?.Pack?.CommandPanels is not null
+        if (Game.Battle is null && (Game.Place == P4Place.Town || MenuCoversView) && PanelPlace && Assets?.Pack?.CommandPanels is not null
             && DrawBeside(batch, pixel, 0, 0, (_, _) => { }))
             return;
         var size = (2 * ViewRadius + 1) * Cell;
@@ -979,6 +1016,9 @@ public sealed partial class P4DungeonScreen
     private bool DrawScene(SpriteBatch batch, Texture2D pixel, LoadedScene scene,
         IEnumerable<(Rectangle Box, Color Color)> marks)
     {
+        if (IsOutdoorScene(SceneName) && Assets?.Pack?.OutdoorView is { } view
+            && DrawOutdoorWindow(batch, pixel, view, scene, marks))
+            return true;
         // s158: the shipwright's window is titled (_wopen(-1, 160, 32, 312, 352, 1, "船　大　工")): its bar and frame.
         if (ShipwrightWindowUp && Extras?.Shipwright is { } ship)
             return DrawTitledBeside(batch, pixel, scene.Width,
@@ -1533,7 +1573,7 @@ public static class P4Preview
         }
         // As if the party had just left a town (_exittown): +0B (the average level, which caps the monster group size) and
         // each member's +3B melee bonus, which the fight reads.
-        P4TownRules.Leave(party);
+        P4TownRules.Leave(party, options, tables.Towns, OpenPhantasie.Data.Phantasie4World.LoadServiceData().Items);
         return party;
     }
 }

@@ -117,7 +117,7 @@ public static class MonsterSpecials
     private static void SingleTarget(CombatEncounter encounter, int id, IRandomSource rng, List<string> log)
     {
         var k = id switch { 1 => 12, 2 => 35, 3 => 70, _ => 120 };
-        if (encounter.Rules.IsDos(RuleOptionRegistry.MonsterSpellTarget))
+        if (encounter.Rules.OriginalMonsterSpellTarget)
         {
             // D-033 dos (p1.monster-spell-target): DOS reads list[rand·[0x6490]/100] as they stand (0x1731..0x1742).
             // Before any monster turn this round the word is the last living index, so the last listed member can't be picked; after
@@ -125,9 +125,12 @@ public static class MonsterSpecials
             // twice). A manual summon leaves the list alone: the elemental is listed at the next rebuild. A DEAD target
             // takes nothing and gets no line (0x124a returns), but the damage is still rolled.
             var party = encounter.Party;
-            var slot = party.DosLiving.Entry(Roll(rng) * party.DosLiving.Word / 100);
-            var damage = Roll(rng) * k / 100;
-            // [?] an entry never written (start-up memory) or a slot past the party: no target.
+            // II (ST 0x9310..0x932c, p2.monster-spell-target st): the same list and word, both rolls rand / 327 (0..100), so 100
+            // reads one entry further.
+            int OriginalRoll() => party.Rules.EncounterRulesOrDefault.Roll100(rng);
+            var slot = party.DosLiving.Entry(OriginalRoll() * party.DosLiving.Word / 100);
+            var damage = OriginalRoll() * k / 100;
+            // An entry never written is slot 0 (DOS zeroes the list at start-up, s231); a slot past the party: no target.
             if (slot is { } s && s < party.Members.Count)
                 HitMember(encounter, party.Members[s], damage, rng, log);
             return;
@@ -167,7 +170,7 @@ public static class MonsterSpecials
                     HitMember(encounter, ch, scaled / 10, rng, log);
                     break;
                 case PartyEffect.Sleep:
-                    if (ch.Status != CharacterStatus.Dead)
+                    if (ch.Status is not (CharacterStatus.Dead or CharacterStatus.Out)) // Out: p3.body-part-injury (III 0xb99b)
                         ch.Status = CharacterStatus.Sleep;
                     log.Add(GameText.F("core.combat.x_is_slept", ch.Name)); // DOS prints it for DEAD members too
                     prep.PackedAction = CombatAction.Cleared;

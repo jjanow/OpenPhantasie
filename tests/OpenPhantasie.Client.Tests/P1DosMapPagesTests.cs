@@ -38,7 +38,7 @@ public partial class P1DosMapPagesTests
         Assert.Contains("core.encounter.a_night_encounter", d.MapBoxes.Keys);
         Assert.Contains("core.overworld.that_is_the_ocean", d.MapBoxes.Keys);
         Assert.Equal(2, d.MapBoxes.Splits["core.encounter.x_on_watch_hears"].Count);
-        Assert.Equal(new DosDefeatTiming(5.0, KeyEndsLine: true), d.Defeat); // 0x3bf8(500): hundredths
+        Assert.Equal(new DosDefeatTiming(5.0, KeyEndsLine: true) { TuneSeconds = new(0.43, 1.30, 0.90) }, d.Defeat); // 0x3bf8(500): hundredths
         // Every key names a string the table holds (a typo would never match a line).
         foreach (var key in d.MapBoxes.Keys.Concat(d.MapBoxes.DungeonKeys))
             Assert.NotEqual(key, GameText.S(key));
@@ -96,7 +96,7 @@ public partial class P1DosMapPagesTests
         Assert.Equal(2, page.Rows.Count);
     }
 
-    [Fact]
+    [OriginalDataFact]
     public void ARowTwentyFourLine_BeforeABand_StaysOnTheBar()
     {
         string[] lines = ["A DARK PASSAGE", GameText.S("core.dungeon.that_is_the_wall")];
@@ -106,7 +106,7 @@ public partial class P1DosMapPagesTests
         Assert.Contains(lines[1], pages.PagedLines);
     }
 
-    [Fact]
+    [OriginalDataFact]
     public void EveryLinePaged_KeepsTheRowTwentyFourLineFromBefore()
     {
         // s156: DOS's boxes restore the screen under them; row 24 changes only for a new row-24 line.
@@ -142,6 +142,16 @@ public partial class P1DosMapPagesTests
     }
 
     [Fact]
+    public void ADefeatLine_IsCentredByColumns_OnRow24() // OV1 0x24c (s231)
+    {
+        Assert.Equal([(6, 24, "EVERYBODY HERE LOST THE GAME")], P1DosDefeatScene.CentredRows("EVERYBODY HERE LOST THE GAME"));
+        Assert.Equal([(2, 24, "SOME LARGE CREATURE ARRIVES TO TALK")], P1DosDefeatScene.CentredRows(" SOME LARGE CREATURE ARRIVES TO TALK "));
+        var two = P1DosDefeatScene.CentredRows(string.Join(' ', Enumerable.Repeat("LONGWORD", 6)));
+        Assert.Equal([23, 24], two.Select(r => r.Row)); // a longer translation: rows upward, nothing cut
+        Assert.Equal(6, two.Sum(r => r.Text.Split(' ').Length));
+    }
+
+    [Fact]
     public void LeavingTown_IsDosLeavingPercentS()
     {
         // OV1 0x483e: "LEAVING %s" (OV1 string 0xc284) with the TWNS record's name.
@@ -161,6 +171,38 @@ public partial class P1DosMapPagesTests
         Assert.Equal(4, clock.LinesShown(21.0, 4));
         Assert.False(clock.Done(25.99));
         Assert.True(clock.Done(26.0)); // 5 s after the last line starts: answered by itself
+    }
+
+    [Fact]
+    public void DefeatClock_ATuneHoldsItsLineBack_AndDropsKeys_s231()
+    {
+        var tunes = new DosDefeatTunes(0.5, 1.5, 1.0).ForLines(4);
+        Assert.Equal([0.5, 1.5, 1.0, 1.0], tunes);
+        var clock = new P1DosDefeatClock(SessionPromptKind.DefeatOutcome, 4, new DosDefeatTiming(5.0, true), 10.0, tunes);
+        Assert.True(clock.InTune(10.0));
+        Assert.Equal(0, clock.LinesShown(10.0, 4));
+        clock.Key(10.2); // dropped: 0x3bf8 flushes the keyboard before the wait
+        Assert.Equal(1, clock.LinesShown(10.5, 4));
+        Assert.True(clock.InTune(15.5)); // line 1's 5 s over: tune 0x14
+        Assert.Equal(1, clock.LinesShown(15.5, 4));
+        Assert.Equal(2, clock.LinesShown(17.0, 4));
+        clock.Key(18.0);
+        Assert.True(clock.InTune(18.5));
+        Assert.Equal(3, clock.LinesShown(19.0, 4));
+        Assert.False(clock.Done(29.75));
+        Assert.True(clock.Done(30.0));
+
+        string[] lines = ["A", "B", "C"];
+        Assert.True(P1DosDefeatScene.DuringTune(0, lines, 1).Black);
+        Assert.Equal(new DosDefeatFrame(false, 0, null), P1DosDefeatScene.DuringTune(1, lines, 1));
+        Assert.Equal(new DosDefeatFrame(true, 0, null), P1DosDefeatScene.DuringTune(2, lines, 1));
+    }
+
+    [OriginalDataFact]
+    public void ThePartyIsMoved_BlanksRowTwentyFour_s231()
+    {
+        var moved = P1DosMapPages.Plan(Boxes(), [GameText.S("core.script.the_party_is_moved")], [], dungeon: true)!; // OV2 0x27f0
+        Assert.Equal("", moved.MessageLine("A DARK PASSAGE"));
     }
 
     [Fact]

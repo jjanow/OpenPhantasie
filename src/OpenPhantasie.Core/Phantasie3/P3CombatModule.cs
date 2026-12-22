@@ -116,8 +116,8 @@ public sealed class P3CombatModule : ICombatActionModule, IMonsterMeleeModule
     /// DOS III's refusals of a picked spell (root <c>0xfc41</c>, <c>combat-actions-and-ranks.md</c> §2 "Cast refusals";
     /// the Amiga's <c>0x19430</c> the same): the message's text id, or null when the cast goes ahead. Each refusal makes
     /// the order Thrust (R1) (<see cref="TryChoose"/>). Checked: spells #52, #54 and #57 on (0-based 51, 53, ≥ 56) "cannot
-    /// be cast in combat"; a cost above the caster's magic; Healing I–IV on a Dead <paramref name="healTarget"/>.
-    /// Resurrection's "not dead" check (<c>0xffc6</c>) is not made here: Core's Resurrection order carries no target `[?]`.
+    /// be cast in combat"; a cost above the caster's magic; Healing I–IV on a Dead <paramref name="healTarget"/>;
+    /// Resurrection on one who is not Dead (<c>0xffc6</c>).
     /// </summary>
     public static string? CastRefusal(Character caster, int spellIndex, Character? healTarget, GameOptions? rules)
     {
@@ -128,6 +128,8 @@ public sealed class P3CombatModule : ICombatActionModule, IMonsterMeleeModule
             return "core.p3.magic_too_low";
         if (spellIndex <= SpellId.HealingIv && healTarget is { Status: CharacterStatus.Dead })
             return "core.p3.dead_or_out";
+        if (spellIndex == SpellId.Resurrection && healTarget is { } alive && alive.Status != CharacterStatus.Dead)
+            return "core.p3.character_not_dead";
         return null;
     }
 
@@ -537,29 +539,25 @@ public sealed class P3CombatModule : ICombatActionModule, IMonsterMeleeModule
     }
 
     /// <summary>
-    /// <c>damage_character</c> (root <c>0xbbb6</c>): HP down (the campaign's death step at 0), the injury step on row 2,
-    /// then the status from the body (root <c>0x107b</c>); a head or torso removed is death at any HP `[~]` (the death
-    /// step for it is the campaign's, as at 0 HP).
+    /// <c>damage_character</c> (root <c>0xbbb6</c>): the damage line, the injury step on row 2 with its line and the status
+    /// from the body (root <c>0x107b</c>), then the death test: 0 HP, or a head or torso removed at any HP (<c>0xbdff</c>).
     /// </summary>
     public static void HitMember(
         CombatEncounter encounter, P3Fight fight, Character member, int damage, IRandomSource rng, List<string> log)
     {
-        var before = member.HpCur;
-        CombatResolver.ApplyPartyDamage(encounter, member, damage, DamageSource.MonsterMelee, rng, log);
-        var body = P3BodyAreas.Of(member);
-        var injury = body.TakeHit(before, damage, fight.HitLocations, P3LocationRow.Melee, rng);
-        if (injury is null)
-            return;
-        member.BodyCondition = body.ToCondition();
-        if (injury.Worsened)
-            log.Add(InjuryLine(member.Name, injury, limbless: false));
-        if (member.Status == CharacterStatus.Dead)
-            return;
-        Phantasie3Campaign.ApplyBodyStatus(member, body);
-        if (member.Status != CharacterStatus.Dead)
-            return;
-        encounter.Party.Death.ApplyDeath(member);
-        log.Add(GameText.F("core.combat.x_dies", member.Name));
+        CombatResolver.ApplyPartyDamage(encounter, member, damage, DamageSource.MonsterMelee, rng, log, before =>
+        {
+            var body = P3BodyAreas.Of(member);
+            if (body.TakeHit(before, damage, fight.HitLocations, P3LocationRow.Melee, rng) is not { } injury)
+                return false;
+            member.BodyCondition = body.ToCondition();
+            if (injury.Worsened)
+                log.Add(InjuryLine(member.Name, injury, limbless: false));
+            if (body.BodyStatus() == P3Status.Dead)
+                return true;
+            Phantasie3Campaign.ApplyBodyStatus(member, body);
+            return false;
+        });
     }
 
     /// <summary>"&lt;name&gt;'s &lt;area&gt; is injured! / breaks! / is removed!" (root <c>0xe6c6</c>); limbless: "'s body".</summary>
@@ -589,7 +587,7 @@ public sealed class P3CombatModule : ICombatActionModule, IMonsterMeleeModule
     }
 
     /// <summary>A member's rank term (<see cref="P3Combat.RankTerm"/>) in <paramref name="party"/>.</summary>
-    private static int RankTerm(Character member, Party party) =>
+    internal static int RankTerm(Character member, Party party) =>
         P3Combat.RankTerm(RankOf(member), party.Members.Select(RankOf).ToList());
 
     private static P3PartyRank RankOf(Character c) => c.Phantasie3?.Rank ?? P3PartyRank.Front;

@@ -80,7 +80,7 @@ Paired with an Amiga function by shared strings: **47**. Amiga `PhantasieIII`: 7
 | root | `0x1714` | 134 |  | rec 1 fields (race) |  |
 | root | `0x179a` | 66 |  | rec 1 fields (rank) |  |
 | root | `0x18b6` | 151 | resurrect_char | rec 6 fields (hp,status,areas); HP 1, MP max, CON -rnd(2), areas cleared |  |
-| root | `0x194d` | 437 | cast_healing | S433/msg "Who shall it be cast upon?"; rec 2 fields (hp); S433; HP rnd(table 0xc1a), heal_body_areas(level) |  |
+| root | `0x194d` | 437 | cast_healing | S433/msg "[original text]"; rec 2 fields (hp); S433; HP rnd(table 0xc1a), heal_body_areas(level) |  |
 | root | `0x1b02` | 107 | str_the_approximate_level_of_the | DS:0x2766/lit "The approximate level of the m" |  |
 | root | `0x1b6d` | 407 | party_status_screen | S444 "- Party Status -   Days out:  "; S444 |  |
 | root | `0x1d04` | 87 |  | rec 1 fields (status) |  |
@@ -103,22 +103,22 @@ Paired with an Amiga function by shared strings: **47**. Amiga `PhantasieIII`: 7
 | root | `0x859f` | 171 |  | rec 5 fields |  |
 | root | `0x864a` | 166 |  | rec 1 fields |  |
 | root | `0x86f0` | 1256 | inspect_inventory_spells | DS:0x591a/lit "See more info?"; DS:0x5930/lit "'s Inventory:"; S467 "Treasure(s)"; S330 "Wand of Nikademus"; +4 str; rec 4 fields; "'s Inventory:", "'s Spells:" | `0x0d796` (3) |
-| root | `0x8bd8` | 238 | msg_item_list | S389/idx "Are you sure you want to quit?"; S150/idx "0"; tbl item_points; rec 1 fields; message 389+n with item names |  |
+| root | `0x8bd8` | 238 | msg_item_list | S389/idx "[original text]"; S150/idx "0"; tbl item_points; rec 1 fields; message 389+n with item names |  |
 | root | `0x8cc6` | 196 | str_this_character_is_not_carryi | S416 "[original text]"; S405 "[original text]"; rec 1 fields |  |
 | root | `0x8d8a` | 198 | str_this_character_knows_no_spel | S443 "This character knows no spells"; S417 "This character is unable to do"; S405 "[original text]"; rec 3 fields (status) |  |
-| root | `0x8e50` | 649 | cast_spell_noncombat | S484 "This character's magic is too "; S437 "This character is not dead."; S486 "This character's life is resto"; S436 "The party is already in this t"; +1 str; rec 2 fields (status); S434/S436/S437/S484/S486 |  |
+| root | `0x8e50` | 649 | cast_spell_noncombat | S484 "This character's magic is too "; S437 "[original text]"; S486 "This character's life is resto"; S436 "The party is already in this t"; +1 str; rec 2 fields (status); S434/S436/S437/S484/S486 |  |
 | root | `0x90d9` | 173 | str_select | DS:0x5990/lit "Select"; DS:0x5997/lit "'s spell:" | `0x0f770` (1) |
 | root | `0x9186` | 276 |  | S331/idx "0"; rec 1 fields |  |
-| root | `0x929a` | 111 | msg_yes_no | S389/idx "Are you sure you want to quit?"; message 389+n, Yes/No |  |
+| root | `0x929a` | 111 | msg_yes_no | S389/idx "[original text]"; message 389+n, Yes/No |  |
 | root | `0x9309` | 175 | str_pendragon | S112/idx "Pendragon" |  |
 | root | `0x93b8` | 237 | pick_item | S150/idx "0"; rec 2 fields; item names |  |
 | root | `0x94a5` | 804 | use_item | DS:0x59c8/lit "Which item will be used?"; S417 "This character is unable to do"; S5/idx "Slashes (R1)"; DS:0x59e1/lit "This character's health improv"; +1 str; rec 9 fields (hp,status); potions: HP n^2, body heal tier (logic-specs/body-areas.md) | `0x0ec76` (2) |
 | root | `0x97c9` | 116 | str_you_cannot_examine_an_elemen | S488 "You cannot examine an elementa"; rec 1 fields |  |
 | root | `0x983d` | 71 | str_phantasie_iii_ibm_version_1 | S391 "Phantasie III      IBM Version" |  |
 | root | `0x9884` | 283 | compute_scores | rec 4 fields (social); quest bits +0x8a, titles clamp (logic-specs/endgame.md §2) |  |
-| root | `0x999f` | 104 | msg_box | S389/idx "Are you sure you want to quit?"; message 389+n |  |
+| root | `0x999f` | 104 | msg_box | S389/idx "[original text]"; message 389+n |  |
 | root | `0x9a07` | 502 | str_human | S85/idx "Human"; S103/idx "Fighter"; S135/idx "Dead"; rec 5 fields (status,class,race) |  |
-| root | `0x9bfd` | 154 | msg_pick_member | S389/idx "Are you sure you want to quit?"; message 389+n ("Who shall ...") |  |
+| root | `0x9bfd` | 154 | msg_pick_member | S389/idx "[original text]"; message 389+n ("Who shall ...") |  |
 | root | `0x9c97` | 480 | str_human | S85/idx "Human"; S103/idx "Fighter"; S135/idx "Dead"; rec 4 fields (status,class,race) |  |
 | root | `0x9ea0` | 507 | initial_skills | rec 18 fields (attack,firebow); creation: skill = table/2 + seed - 49 (logic-specs/training.md §5) |  |
 | root | `0xa09b` | 165 |  | rec 2 fields |  |
@@ -130,7 +130,7 @@ Paired with an Amiga function by shared strings: **47**. Amiga `PhantasieIII`: 7
 | root | `0xa9e2` | 140 |  | S111/idx "0"; DS:0x5a58/lit "" |  |
 | root | `0xaafc` | 194 | heal_body_areas | cure points P (logic-specs/body-areas.md) |  |
 | root | `0xabbe` | 99 | learn_spell_add | rec 3 fields; spell list +0xb0, count +0x56 (max 32) |  |
-| root | `0xac21` | 1171 | guild_menu | S417 "This character is unable to do"; S405 "[original text]"; S408 "[original text]"; S404 "The party is fully assembled."; +7 str; rec 5 fields (status,race); S404/S405/S408/S409/S414/S418 |  |
+| root | `0xac21` | 1171 | guild_menu | S417 "This character is unable to do"; S405 "[original text]"; S408 "[original text]"; S404 "[original text]"; +7 str; rec 5 fields (status,race); S404/S405/S408/S409/S414/S418 |  |
 | root | `0xb116` | 672 | damage_monster | DS:0x6422/lit "damage!"; DS:0x642c/lit "dies!"; tbl monsters; " damage!", " dies!" | `0x17e16` (2) |
 | root | `0xb42e` | 190 |  | rec 1 fields |  |
 | root | `0xb4ec` | 100 | pick_monster_target |  |  |
@@ -180,7 +180,7 @@ Paired with an Amiga function by shared strings: **47**. Amiga `PhantasieIII`: 7
 | root | `0xf794` | 566 | combat_status_panel | S450 "Name: Status: Hits: Magic: Hea"; S135/idx "Dead"; S451 ": :"; S146 "Okay"; +3 str; rec 6 fields (hp,status,areas); S450, S146..S149 | `0x0ae2c` (5) |
 | root | `0xf9ca` | 405 | combat_select_member | S499 "Arrows/Return to select member"; rec 1 fields (status); S499 |  |
 | root | `0xfb5f` | 226 | combat_change_rank | S0/idx "Front"; rec 1 fields (rank); S0..S2 Front/Middle/Back -> rec +0x08 |  |
-| root | `0xfc41` | 1182 | combat_choose_action | S423 "This spell cannot be cast in c"; S422/msg "[original text]"; S421 "[original text]"; S433/msg "Who shall it be cast upon?"; +6 str; rec 8 fields (status,bow,class,race); action menu checks (logic-specs/combat-actions-and-ranks.md) | `0x188e4` (1) |
+| root | `0xfc41` | 1182 | combat_choose_action | S423 "This spell cannot be cast in c"; S422/msg "[original text]"; S421 "[original text]"; S433/msg "[original text]"; +6 str; rec 8 fields (status,bow,class,race); action menu checks (logic-specs/combat-actions-and-ranks.md) | `0x188e4` (1) |
 | root | `0x100df` | 76 | str_attack | S490/idx "Attack" | `0x0e6a6` (1) |
 | root | `0x1012b` | 371 | str_attacks_r1 | S3/idx "Attacks (R1)"; S331/idx "0"; DS:0x6972/lit "is asleep"; DS:0x697c/lit "is out"; rec 1 fields (status) | `0x18c48` (3) |
 | root | `0x1029e` | 147 | str_attack | S490/idx "Attack" | `0x0e6a6` (1) |
@@ -203,7 +203,7 @@ Paired with an Amiga function by shared strings: **47**. Amiga `PhantasieIII`: 7
 | ovl1 | `0x00a5` | 1339 | transfer_from_phantasie1 | DS:0x29f4/lit "Insert a Phantasie I data disk"; DS:0x2a18/lit "guild.dat"; DS:0x2a22/lit "final2.pic"; DS:0x2a2d/lit "Insert the data disk on to whi"; +6 str; rec 21 fields (status,social,class,race); FORMAT.md §6 | `0x20440` (5) |
 | ovl1 | `0x05e0` | 1026 | startup_load_data | DS:0x2ab7/lit "world.dat"; DS:0x2ac1/lit "shapes.cga"; DS:0x2acc/lit "shapes.cga"; DS:0x2ad7/lit "shapes.cga"; +6 str; tbl monsters; world.dat, creature.dat, initarms.dat; transfer question |  |
 | ovl2 | `0x0000` | 1449 | distribute_experience | S480 "[original text] Player Experi"; DS:0x5a72/lit "Shares for         :"; DS:0x5a88/lit "Shares for         :"; rec 10 fields (status,shield,armour,weapon,bow); S480 | `0x0bc7c` (1) |
-| ovl2 | `0x061f` | 1542 | disburse_or_sell | DS:0x5ac9/lit "Disburse or Sell for"; DS:0x5ade/lit "Player: Class:  SH AR BW WP St"; DS:0x5b01/lit "Sell"; DS:0x5b23/lit ""; +4 str; tbl item_points,item_req,item_value,town_price_idx; rec 4 fields; "Player: Class:  SH AR BW WP" | `0x0c3be` (3) |
+| ovl2 | `0x061f` | 1542 | disburse_or_sell | DS:0x5ac9/lit "[original text]"; DS:0x5ade/lit "Player: Class:  SH AR BW WP St"; DS:0x5b01/lit "Sell"; DS:0x5b23/lit ""; +4 str; tbl item_points,item_req,item_value,town_price_idx; rec 4 fields; "Player: Class:  SH AR BW WP" | `0x0c3be` (3) |
 | ovl2 | `0x0c25` | 449 | str_fighter | S103/idx "Fighter"; S135/idx "Dead"; rec 2 fields (status,class) |  |
 | ovl2 | `0x0de6` | 587 | str_has_9_items | DS:0x5ba6/lit "has 9 items."; tbl item_points; rec 5 fields (shield,armour,weapon,bow) | `0x0c3be` (1) |
 | ovl2 | `0x1031` | 1695 | training_level_up | DS:0x3a98/lit "Jacinth"; DS:0x5bc5/lit "must gain"; DS:0x5bd0/lit "more experience points"; DS:0x5be7/lit "to go to the next level."; +8 str; tbl town_price_idx; rec 12 fields (hp,class); "must gain more experience points" | `0x0de0c` (9) |
@@ -215,7 +215,7 @@ Paired with an Amiga function by shared strings: **47**. Amiga `PhantasieIII`: 7
 | ovl2 | `0x227d` | 1789 | create_or_admit_character | S85/idx "Human"; DS:0x5dbd/lit "Select a Class:"; DS:0x5dcd/lit "Keep character?"; S413 "Rename Character  Current name"; +2 str; rec 35 fields (rank,hp,status,shield,armour,weapon,bow,social,class,race); race/class, social class, kit (FORMAT.md §5.2) | `0x12bfc` (4) |
 | ovl2 | `0x297a` | 702 | bank | S419 "[original text]  Gol"; S489 "How much:"; rec 2 fields; S419/S489 |  |
 | ovl2 | `0x2c38` | 106 | str_withdraw_all_gold | S109 "[original text]"; S110 "[original text]" | `0x11812` (2) |
-| ovl2 | `0x2ca2` | 648 | mystic | S424 "The wise and timeworn sage pee"; S389/idx "Are you sure you want to quit?"; DS:0x5e56/lit "[original text]"; DS:0x5e6d/lit "[original text]"; +2 str; rec 4 fields (status,social); S424 | `0x120e1` (3) |
+| ovl2 | `0x2ca2` | 648 | mystic | S424 "The wise and timeworn sage pee"; S389/idx "[original text]"; DS:0x5e56/lit "[original text]"; DS:0x5e6d/lit "[original text]"; +2 str; rec 4 fields (status,social); S424 | `0x120e1` (3) |
 | ovl2 | `0x2f2a` | 926 | armory | DS:0x5ed9/lit "Party's Gold:"; DS:0x5ee7/lit "Item:       Pt Val: Cost:"; DS:0x5f01/lit ""; DS:0x5f0b/lit "[original text]"; +3 str; rec 1 fields; "Party's Gold:" | `0x10fa2` (4) |
 | ovl2 | `0x32c8` | 437 |  | S150/idx "0"; rec 2 fields |  |
 | ovl2 | `0x347d` | 884 | inn | S111/idx "0"; DS:0x5f88/lit "Inn welcomes you."; DS:0x5f9b/lit "The party's health improves!"; DS:0x5fcf/lit "Magic increases!"; +2 str; rec 9 fields (hp,status,class); " Inn welcomes you." (logic-specs/body-areas.md) | `0x11bc2` (5) |

@@ -34,7 +34,10 @@ public sealed class InputMap
     public IReadOnlyList<Keys> Injected => _injected;
 
     /// <summary>A real key went down this frame (not a mouse-sent one).</summary>
-    public bool AnyRealKeyPressed(KeyboardState keys) => keys.GetPressedKeys().Any(k => _prevKeys.IsKeyUp(k));
+    public bool AnyRealKeyPressed(KeyboardState keys) => RealKeysPressed(keys).Any();
+
+    /// <summary>The real keys that went down this frame (no mouse-sent ones).</summary>
+    public IEnumerable<Keys> RealKeysPressed(KeyboardState keys) => keys.GetPressedKeys().Where(k => _prevKeys.IsKeyUp(k));
 
     private bool New(KeyboardState keys, Keys key) =>
         (keys.IsKeyDown(key) && _prevKeys.IsKeyUp(key)) || _injected.Contains(key);

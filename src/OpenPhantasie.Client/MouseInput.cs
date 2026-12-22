@@ -250,8 +250,15 @@ public sealed record TownMenuItemTag(int Item);
 /// <summary>The town screen behind an open town menu (s156): a click there closes the menu.</summary>
 public sealed record TownMenuBackdropTag;
 
+/// <summary>II ST's town picture beside its doors: a click there only sounds the click (<c>0x2ee</c>).</summary>
+public sealed record TownPictureTag;
+
 /// <summary>A modal panel's backdrop: clicks that miss every row stop here (nothing below reacts).</summary>
 public sealed record BackdropTag;
+
+/// <summary>II ST's alert box (<see cref="P2AlertBox.Click"/>): button <paramref name="Button"/> (1 = the first), 0 = elsewhere
+/// on the box, -1 = outside it.</summary>
+public sealed record StAlertTag(int Button);
 
 /// <summary>s153: row <paramref name="Row"/> of I Amiga's timed MESS window (requester 21): a click ends the window early.</summary>
 public sealed record MapWindowRowTag(int Row);

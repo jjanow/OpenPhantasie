@@ -32,12 +32,10 @@ public sealed class P4ItemCatalog
     public const int FirstShopItem = 1, LastShopItem = 156;
 }
 
-/// <summary>The five equipment slots <c>_equip</c> fills (record +64–68): shield, armour, weapon, bow, thrown.</summary>
-public sealed record P4Equipped(int Shield, int Armour, int Weapon, int Bow, int Thrown);
-
 /// <summary>
 /// <c>_cal_user</c> and <c>_equip</c> (towns.md §6.1, combat.md §1) outside combat: who can use an item and what a member
-/// wears. Item points follow D4-018 (<see cref="P4Town.ItemPoints"/>). <c>P4Battle</c> runs its own copy at combat start.
+/// wears. Item points follow D4-018 (<see cref="P4Town.ItemPoints"/>). Only leaving a town, Share out, the Armory and Trade
+/// equip (combat.md section 16.4); a fight reads <see cref="P4Member.Worn"/>.
 /// </summary>
 public static class P4Equipment
 {
@@ -60,26 +58,39 @@ public static class P4Equipment
         return item.MinStr <= have;
     }
 
-    /// <summary><c>_equip</c>: per slot the carried item with the most points the member can use (first one on a tie).</summary>
-    public static P4Equipped Best(GameOptions o, P4TownTables t, P4ItemCatalog items, P4Member m)
+    /// <summary>
+    /// <c>_equip</c> (<c>0x9024</c>): the five values are cleared, then per slot the carried item with the most points the
+    /// member can use is put on (the first one on a tie). A slot nothing carried fits keeps its old id with value 0, as the
+    /// record does (Share out and Trade clear the ids first: <see cref="Clear"/>).
+    /// </summary>
+    public static void Equip(GameOptions o, P4TownTables t, P4ItemCatalog items, P4Member m)
     {
-        int shield = 0, armour = 0, weapon = 0, bow = 0, thrown = 0;
-        int sp = 0, ap = 0, wp = 0, bp = 0, tp = 0;
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(m);
+        var w = m.Worn with { ShieldValue = 0, ArmourValue = 0, WeaponValue = 0, BowValue = 0, ThrownValue = 0 };
         foreach (var id in m.Items)
         {
             if (items[id] is not { Slot: not P4ItemKind.Other } it || !CanUse(it, m))
                 continue;
             var p = P4Town.ItemPoints(o, t, id, it.Points);
-            switch (it.Slot)
+            w = it.Slot switch
             {
-                case P4ItemKind.Shield when p > sp: (shield, sp) = (id, p); break;
-                case P4ItemKind.Armour when p > ap: (armour, ap) = (id, p); break;
-                case P4ItemKind.Weapon when p > wp: (weapon, wp) = (id, p); break;
-                case P4ItemKind.Bow when p > bp: (bow, bp) = (id, p); break;
-                case P4ItemKind.Thrown when thrown == 0 || p > tp: (thrown, tp) = (id, p); break;
-            }
+                P4ItemKind.Shield when p > w.ShieldValue => w with { Shield = id, ShieldValue = p },
+                P4ItemKind.Armour when p > w.ArmourValue => w with { Armour = id, ArmourValue = p },
+                P4ItemKind.Weapon when p > w.WeaponValue => w with { Weapon = id, WeaponValue = p },
+                P4ItemKind.Bow when p > w.BowValue => w with { Bow = id, BowValue = p },
+                P4ItemKind.Thrown when p > w.ThrownValue => w with { Thrown = id, ThrownValue = p },
+                _ => w,
+            };
         }
-        return new P4Equipped(shield, armour, weapon, bow, thrown);
+        m.Worn = w;
+    }
+
+    /// <summary>The ids and values cleared (<c>_set_dx</c>, <c>_trade</c> when an item is picked up).</summary>
+    public static void Clear(P4Member m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        m.Worn = P4Worn.None;
     }
 }
 
@@ -124,15 +135,19 @@ public static class P4TownRules
 {
     /// <summary>
     /// <c>_par</c>+0A = the highest Score; each member's +3B = trunc(trunc(Str / 6) + |class − 3.5| × level / 11); <c>_par</c>+0B =
-    /// trunc(Σ level / size + 0.5). The re-equip is <see cref="P4Equipment.Best"/> (computed where it is read).
+    /// trunc(Σ level / size + 0.5); and <c>_equip</c> for everyone (<paramref name="items"/> null: no item data, no re-equip).
     /// </summary>
-    public static void Leave(P4Party party)
+    public static void Leave(P4Party party, GameOptions o, P4TownTables t, P4ItemCatalog? items)
     {
         ArgumentNullException.ThrowIfNull(party);
         party.MaxScore = party.Members.Count == 0 ? 0 : party.Members.Max(m => m.Score);
         party.GoldSinceTown = 0; // D4-062: Party info counts from here
         foreach (var m in party.Members)
+        {
             m.MeleeBonus = MeleeBonus(m);
+            if (items is not null)
+                P4Equipment.Equip(o, t, items, m);
+        }
         party.AverageLevel = party.Members.Count == 0
             ? 0 : (int)Math.Truncate(party.Members.Sum(m => m.Level) / (double)party.Members.Count + 0.5);
     }

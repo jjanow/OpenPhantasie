@@ -325,7 +325,7 @@ public sealed class CombatEncounter
                 continue;
             }
             if (fightStart && ch.Status == CharacterStatus.Sleep) // DOS: every non-DEAD → OK; I / II have no other state.
-                ch.Status = CharacterStatus.Ok;                       // III's Out / Down come from the body and stay
+                P3BodyInjuryModule.SetAwake(ch);                       // III's Out / Down come from the body and stay
             Prep[i] = PrepFor(ch);
         }
     }
@@ -373,7 +373,7 @@ public sealed class CombatEncounter
             if (m.Status != CharacterStatus.Sleep) // I / II: every non-DEAD member is OK or asleep; III's Out / Down stay
                 continue;
             woken++;
-            m.Status = CharacterStatus.Ok;
+            P3BodyInjuryModule.SetAwake(m);
         }
         return woken;
     }
@@ -472,12 +472,15 @@ public sealed class CombatResolver : ICombatResolver
                 {
                     if (Roll0To99(rng) <= 16 && ch.HpCur >= 1)
                     {
-                        ch.Status = CharacterStatus.Ok;
+                        P3BodyInjuryModule.SetAwake(ch);
                         encounter.TagLine(log, ch, null);
                         log.Add(GameText.F("core.combat.x_awakens", ch.Name));
                     }
                     continue;
                 }
+
+                if (ch.Status == CharacterStatus.Out) // p3.body-part-injury: head or torso Broken, no turn
+                    continue;
 
                 // PARRY (3) and no action (4) never roll, so PARRY stays armed for the whole round.
                 // Read Prep live: `core.spell.summon_elemental` can append a member mid-round.
@@ -510,6 +513,8 @@ public sealed class CombatResolver : ICombatResolver
 
                     var mon = group[k];
                     if (!mon.IsAlive || mon.DoneThisRound)
+                        continue;
+                    if (P3BodyInjuryModule.StatusOf(mon) == P3Status.Out) // p3.body-part-injury: no turn, no wake roll
                         continue;
                     if ((mon.StatusFlags & MonsterStatusFlags.Asleep) != 0)
                     {
@@ -549,7 +554,7 @@ public sealed class CombatResolver : ICombatResolver
                     mon.DoneThisRound = true;
                     party.DosLiving.Recount(party.Members); // melee start 0xd93
                     if (!encounter.Modules.ResolveMonsterMelee(encounter, encounter.Ranks[g], mon, rider, rng, log))
-                        MonsterMelee(encounter, mon, k, group.Count, rider, rng, log);
+                        MonsterMelee(encounter, encounter.Ranks[g], mon, k, group.Count, rider, rng, log);
                     party.DosLiving.Recount(party.Members); // after each swing (0xf3a hit, 0xfed miss)
                 }
             }
@@ -596,7 +601,7 @@ public sealed class CombatResolver : ICombatResolver
 
     /// <summary>Party melee (packed <c>swings·10 + rank</c>, <c>combat-resolution.md</c>): Phantasie I's melee resolution.</summary>
     public static void ResolvePartyMelee(
-        CombatEncounter encounter, int i, int action, IRandomSource rng, List<string> log)
+        CombatEncounter encounter, int i, int action, IRandomSource rng, List<string> log, bool aimed = false)
     {
         var ch = encounter.Party.Members[i];
         var prep = encounter.Prep;
@@ -608,7 +613,8 @@ public sealed class CombatResolver : ICombatResolver
         }
 
         var rank = encounter.Ranks[rankIndex];
-        for (var s = 0; s < swings; s++)
+        var blows = aimed ? 1 : swings; // III's Aim: one of ATTACK's swings (P3AimModule)
+        for (var s = 0; s < blows; s++)
         {
             if (rank.IsWiped)
                 break;
@@ -619,6 +625,7 @@ public sealed class CombatResolver : ICombatResolver
 
             var chance = CombatMath.PartyMeleeHitChance(
                 prep[i].WeaponHitEff, swings, target.Defense);
+            chance = encounter.Modules.PartyMeleeChance(encounter, ch, target, chance);
             var hitRoll = Roll0To99(rng);
             if (!CombatMath.HitsStrict(hitRoll, chance))
             {
@@ -633,7 +640,7 @@ public sealed class CombatResolver : ICombatResolver
             var raw = CombatMath.PartyToMonsterDamage(
                 dmgRoll, prep[i].WeaponDamageEff, target.Armor, action);
             var dmg = CombatMath.ApplyDamageFloor(raw);
-            ApplyMonsterDamage(encounter, target, dmg, DamageSource.PartyMelee, rng, log);
+            ApplyMonsterDamage(encounter, target, dmg, DamageSource.PartyMelee, rng, log, aimed: aimed);
         }
     }
 
@@ -642,7 +649,7 @@ public sealed class CombatResolver : ICombatResolver
     /// <paramref name="rider"/> (ids 34/35) follows every hit unless that hit wiped the party (<c>0xf3a</c>).
     /// </summary>
     private static void MonsterMelee(
-        CombatEncounter encounter, Monster mon, int slot, int groupCount, MonsterMeleeRider rider,
+        CombatEncounter encounter, MonsterRank group, Monster mon, int slot, int groupCount, MonsterMeleeRider rider,
         IRandomSource rng, List<string> log)
     {
         var party = encounter.Party;
@@ -657,6 +664,7 @@ public sealed class CombatResolver : ICombatResolver
             var target = party.Members[targetIndex];
             var metric = CombatMath.MonsterMeleeMetric(
                 mon.AttackPower, swings, prep[targetIndex].DefenseRating);
+            metric = encounter.Modules.MonsterMeleeMetric(encounter, group, target, metric);
             var hitRoll = Roll0To99(rng);
             if (!CombatMath.MonsterMeleeHits(hitRoll, metric))
             {
@@ -713,7 +721,7 @@ public sealed class CombatResolver : ICombatResolver
     /// </summary>
     internal static void ApplyMonsterDamage(
         CombatEncounter encounter, Monster target, int dmg, DamageSource source, IRandomSource rng, List<string> log,
-        int? spellIndex = null, int spellDamage = -1)
+        int? spellIndex = null, int spellDamage = -1, bool aimed = false)
     {
         encounter.NoteHit(new CombatHit(source, null, target, SpellDamage: spellDamage, Spell: spellIndex), log);
         var modules = encounter.Modules;
@@ -725,22 +733,24 @@ public sealed class CombatResolver : ICombatResolver
         var hit = new DamageHit
         {
             Encounter = encounter, Party = encounter.Party, Source = source, Rng = rng, Monster = target, Amount = dmg,
-            SpellIndex = spellIndex,
+            SpellIndex = spellIndex, Aimed = aimed,
         };
         dmg = modules.BeforeDamage(hit, log);
-        ApplyMonsterDamage(encounter, target, dmg, log);
+        ApplyMonsterDamage(encounter, target, dmg, log, before => modules.AfterHpLoss(hit, before, log));
         modules.AfterDamage(hit, !target.IsAlive, log);
     }
 
     /// <summary>Base HP step for a monster hit (OV2 <c>0x1597</c>).</summary>
-    private static void ApplyMonsterDamage(CombatEncounter encounter, Monster target, int dmg, List<string> log)
+    private static void ApplyMonsterDamage(CombatEncounter encounter, Monster target, int dmg, List<string> log,
+        Func<int, bool>? afterHpLoss = null)
     {
-        var hp = target.HitPoints ?? 0;
-        hp -= dmg;
+        var before = target.HitPoints ?? 0;
+        var hp = before - dmg;
         target.HitPoints = hp;
         encounter.MonsterDamaged = true; // [0x74b6] := 1 at 0x15a5
         log.Add(GameText.F("core.combat.x_takes_x_damage", target.Name, dmg));
-        if (hp <= 0)
+        var killed = afterHpLoss?.Invoke(before) == true;
+        if (hp <= 0 || killed)
         {
             target.HitPoints = 0;
             encounter.RecordKill(target);
@@ -752,15 +762,17 @@ public sealed class CombatResolver : ICombatResolver
     /// <summary>
     /// A combat hit on a party member, through the encounter's damage modules (<see cref="IDamageModule"/>; Phantasie I
     /// has none, so it is exactly <see cref="ApplyPartyDamage(Party, Character, int, List{string})"/>).
+    /// <paramref name="afterHpLoss"/> is III's own injury step: given the HP before the hit, true when it kills.
     /// </summary>
     internal static void ApplyPartyDamage(
-        CombatEncounter encounter, Character target, int dmg, DamageSource source, IRandomSource rng, List<string> log)
+        CombatEncounter encounter, Character target, int dmg, DamageSource source, IRandomSource rng, List<string> log,
+        Func<int, bool>? afterHpLoss = null)
     {
         encounter.NoteHit(new CombatHit(source, target, null), log);
         var modules = encounter.Modules;
         if (!modules.HasDamageModules)
         {
-            ApplyPartyDamage(encounter.Party, target, dmg, log);
+            ApplyPartyDamage(encounter.Party, target, dmg, log, afterHpLoss);
             return;
         }
         var hit = new DamageHit
@@ -768,7 +780,8 @@ public sealed class CombatResolver : ICombatResolver
             Encounter = encounter, Party = encounter.Party, Source = source, Rng = rng, Member = target, Amount = dmg,
         };
         dmg = modules.BeforeDamage(hit, log);
-        ApplyPartyDamage(encounter.Party, target, dmg, log);
+        ApplyPartyDamage(encounter.Party, target, dmg, log,
+            before => modules.AfterHpLoss(hit, before, log) | (afterHpLoss?.Invoke(before) ?? false));
         modules.AfterDamage(hit, target.Status == CharacterStatus.Dead, log);
     }
 
@@ -794,7 +807,7 @@ public sealed class CombatResolver : ICombatResolver
             Party = party, Source = source, Rng = rng, Member = target, Amount = dmg, TrapLevel = trapLevel,
         };
         dmg = modules.BeforeDamage(hit, log);
-        ApplyPartyDamage(party, target, dmg, new List<string>());
+        ApplyPartyDamage(party, target, dmg, new List<string>(), before => modules.AfterHpLoss(hit, before, log));
         modules.AfterDamage(hit, target.Status == CharacterStatus.Dead, log);
         party.DosLiving.Rebuild(party.Members);
         return dmg;
@@ -805,11 +818,14 @@ public sealed class CombatResolver : ICombatResolver
     /// (<see cref="Party.Death"/>; I: DEAD and the D-009 CON loss). No module hooks run here: hits go through the
     /// hooked overloads above, in combat and out of it (traps, swimming, dungeon scripts).
     /// </summary>
-    internal static void ApplyPartyDamage(Party party, Character target, int dmg, List<string> log)
+    internal static void ApplyPartyDamage(Party party, Character target, int dmg, List<string> log,
+        Func<int, bool>? afterHpLoss = null)
     {
+        var before = target.HpCur;
         target.HpCur -= dmg;
         log.Add(GameText.F("core.combat.x_takes_x_damage", target.Name, dmg));
-        if (target.HpCur <= 0)
+        var killed = afterHpLoss?.Invoke(before) == true;
+        if (target.HpCur <= 0 || killed)
         {
             target.HpCur = 0;
             party.Death.ApplyDeath(target);

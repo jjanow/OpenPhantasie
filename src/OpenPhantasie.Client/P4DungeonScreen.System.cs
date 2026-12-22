@@ -10,16 +10,18 @@ namespace OpenPhantasie.Client;
 /// final screen's and the wiped-out party's), <see cref="EndGame"/> <c>_acend(0)</c>, <see cref="BackToTitle"/>
 /// <c>_acend(1)</c>.
 /// <see cref="Save"/> is <c>_diskmenu(1)</c> (the original's three save slots, SAVE SLOTS off); <see cref="Load"/> the
-/// remaster's F9 over the same window (the original loads only from the title).
+/// remaster's F9 over the same window (the original loads only from the title). <see cref="Speed"/> is <c>_timelag(0)</c>,
+/// <see cref="Sound"/> <c>_acsound</c>'s two icons and <see cref="SoundSet"/> what <c>_acswitch</c> then says.
 /// </summary>
-public enum P4SystemPage { Menu, EndGame, About, SelectGame, SelectGameFinal, BackToTitle, Save, Load }
+public enum P4SystemPage { Menu, EndGame, About, SelectGame, SelectGameFinal, BackToTitle, Save, Load, Speed, Sound, SoundSet }
 
 /// <summary>
 /// IV's System screen (s138; P4.X <c>_syscon</c>, FORMAT.md 6.9 "Command panel"): the S icon of the street, outdoor and
 /// location-map menus opens it; its panel holds SPACE (back), D Display speed, B Sound switch, S Save game, E End game and
 /// A About. The remaster runs SPACE, S (with SAVE SLOTS off <c>_disk(1)</c>'s Save page, <see cref="P4SystemPage.Save"/>;
-/// on, the shell's slot picker, as F5), E and A (<c>_about</c>'s credit lines); D
-/// (<c>_timelag</c>) and B (<c>_acsound</c>) have no IV setting here and only say so `[~]`. s158: E opens
+/// on, the shell's slot picker, as F5), E and A (<c>_about</c>'s credit lines), D (<c>_timelag(0)</c>:
+/// <see cref="P4Party.MessageSpeed"/>) and B (<c>_acsound</c>): its E turns the remaster's Sound switch over; its M only says
+/// that no music plays in the game here. s158: E opens
 /// <c>_acgamend(0)</c>'s "Select Game" (SPACE back, E End game, T Back to title), each choice asking <c>_acend</c>'s
 /// Okay / Cansel (C goes back to the Select Game icons, as the original's loop). The final screen (after its save
 /// question) and a wiped-out party (after <c>_deadmsg</c>'s key) open <c>_acgamend(1)</c>: E and T only. End game goes to
@@ -49,6 +51,9 @@ public sealed partial class P4DungeonScreen
         P4SystemPage.SelectGame => "_acgamend",
         P4SystemPage.SelectGameFinal => "_acgamend.1",
         P4SystemPage.About => "_about",
+        P4SystemPage.Speed => "_timelag",
+        P4SystemPage.Sound => "_acsound",
+        P4SystemPage.SoundSet => "_acswitch",
         P4SystemPage.Save => SavePanelName,
         P4SystemPage.Load => LoadPanelName,
         _ => "_syscon",
@@ -179,8 +184,10 @@ public sealed partial class P4DungeonScreen
             var back = (PadS("p4.system.choice.back"), Keys.Space);
             return page switch
             {
-                P4SystemPage.Menu => [(PadS("p4.system.choice.save"), Keys.S), (PadS("p4.system.choice.end"), Keys.E),
+                P4SystemPage.Menu => [(PadS("p4.system.choice.speed"), Keys.D), (PadS("p4.system.choice.sound"), Keys.B),
+                    (PadS("p4.system.choice.save"), Keys.S), (PadS("p4.system.choice.end"), Keys.E),
                     (PadS("p4.system.choice.about"), Keys.A), back],
+                P4SystemPage.Sound => [(GameText.S("p4x.0x3f342"), Keys.E), (GameText.S("p4x.0x3f322"), Keys.M), back],
                 P4SystemPage.SelectGame => [(PadS("p4.system.choice.end"), Keys.E),
                     (PadS("p4.system.choice.title"), Keys.T), back],
                 P4SystemPage.SelectGameFinal => [(PadS("p4.system.choice.end"), Keys.E),
@@ -240,10 +247,37 @@ public sealed partial class P4DungeonScreen
                     case Keys.A:
                         _system = P4SystemPage.About;
                         break;
-                    case Keys.D or Keys.B:
-                        Note = UiText.S("p4.system.not_built");
+                    case Keys.D:
+                        _system = P4SystemPage.Speed;
+                        Cursor = Math.Clamp(Game.Party.MessageSpeed, 0, P4Party.MaxMessageSpeed);
+                        break;
+                    case Keys.B:
+                        _system = P4SystemPage.Sound;
                         break;
                 }
+                break;
+            case P4SystemPage.Speed:
+                if (key is Keys.Space or Keys.Enter)
+                    Game.Party.MessageSpeed = Cursor;
+                if (key is Keys.Space or Keys.Enter or Keys.Back)
+                {
+                    _system = P4SystemPage.Menu;
+                    Cursor = 0;
+                }
+                else
+                    TurnSpeed(key);
+                break;
+            case P4SystemPage.Sound when key == Keys.E:
+                _system = P4SystemPage.SoundSet;
+                return P4ScreenRequest.SoundSwitch;
+            case P4SystemPage.Sound when key == Keys.M:
+                Note = UiText.S("p4.system.no_music");
+                break;
+            case P4SystemPage.Sound when key == Keys.Space:
+                _system = P4SystemPage.Menu;
+                break;
+            case P4SystemPage.SoundSet:
+                _system = P4SystemPage.Sound; // _acswitch's _mgetc: any key
                 break;
             case P4SystemPage.SelectGame or P4SystemPage.SelectGameFinal:
                 if (key == Keys.E)
@@ -294,6 +328,13 @@ public sealed partial class P4DungeonScreen
             case P4SystemPage.About:
                 lines.AddRange(AboutLines.Select(id => new MenuLine(GameText.S(id), MenuLineStyle.Normal)));
                 break;
+            case P4SystemPage.Speed:
+                lines.AddRange(SpeedLabels.Select((id, i) => Option(i, GameText.S(id))));
+                break;
+            case P4SystemPage.SoundSet:
+                lines.Add(new(GameText.S("p4x.0x3f4cd") + GameText.S(SoundOn ? "p4x.0x3f411" : "p4x.0x3f40a") + GameText.S("p4x.0x3f4df"),
+                    MenuLineStyle.Normal));
+                break;
             case P4SystemPage.EndGame:
                 lines.Add(new(UiText.S("p4.system.end_question"), MenuLineStyle.Normal));
                 lines.Add(new(UiText.S("p4.outdoor.yes_no"), MenuLineStyle.Selected));
@@ -319,7 +360,9 @@ public sealed partial class P4DungeonScreen
     private string SystemHelp => _system switch
     {
         P4SystemPage.EndGame or P4SystemPage.BackToTitle => UiText.S("p4.outdoor.help_confirm"),
-        P4SystemPage.About => UiText.S("p4.dungeon.help_wait"),
+        P4SystemPage.About or P4SystemPage.SoundSet => UiText.S("p4.dungeon.help_wait"),
+        P4SystemPage.Speed => UiText.S("p4.system.speed_help"),
+        P4SystemPage.Sound => UiText.S("p4.system.sound_help"),
         P4SystemPage.SelectGame => UiText.S("p4.system.select_help"),
         P4SystemPage.SelectGameFinal => UiText.S("p4.system.select_final_help"),
         P4SystemPage.Save => UiText.S("p4.system.save_help"),

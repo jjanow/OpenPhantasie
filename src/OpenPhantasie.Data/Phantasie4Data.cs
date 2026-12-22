@@ -290,7 +290,9 @@ public sealed class Phantasie4RuleTables
         return new Phantasie4RuleTables
         {
             Tables = new P4Tables(creation, aging, training, towns, combat, outdoor, amounts, services,
-                SharedAgingLoader.Shipped),
+                SharedAgingLoader.Shipped, new P4TransferTables(
+                    r.GetProperty("transfer").GetProperty("join_xp_per_level").GetInt32(),
+                    r.GetProperty("transfer").GetProperty("earlier_game_social").GetInt32())),
             Classes = r.GetProperty("classes").EnumerateArray().Select(x => x.GetString()!).ToList(),
             Races = r.GetProperty("races").EnumerateArray().Select(x => x.GetString()!).ToList(),
             Hall = hall.Select(h => new P4Ancestor(

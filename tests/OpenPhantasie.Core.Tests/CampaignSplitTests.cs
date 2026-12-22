@@ -103,7 +103,7 @@ public class CampaignSplitTests
     public void DefaultSession_IsThePhantasieICampaign_WithItsModulesAndDeathStep()
     {
         var session = GameSessionFactory.Create(Data, new SeededDosRandomSource(1));
-        Assert.Same(Phantasie1Campaign.Instance, session.Campaign);
+        Assert.IsType<Phantasie1Campaign>(session.Campaign);
         Assert.Same(Phantasie1Campaign.Instance, Campaigns.For(GameId.P1));
         Assert.Equal(GameId.P1, session.Game);
         Assert.Equal(Data.Game, session.Game);

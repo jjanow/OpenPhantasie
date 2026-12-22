@@ -685,6 +685,29 @@ public class Phantasie3RulesTests
     }
 
     [Fact]
+    public void D3027_AmigaTrade_UnwearsNothing_ReadiesGiverThenReceiver()
+    {
+        // 0xf2c0..0xf684: no worn slot is cleared; 0xce7c runs for the giver (0xf66e), then the receiver (0xf67a).
+        var a = new Character { Name = "A", InventoryItemIds = { 64, 22 }, WornWeapon = 64, WornArmor = 22 };
+        var b = new Character { Name = "B" };
+        var readied = new List<string>();
+        var amiga = With("p3.trade", "give-only");
+        Assert.Equal(P3TradeResult.Done, P3Town.Give(a, 0, b, amiga, c => readied.Add(c.Name)));
+        Assert.Equal(["A", "B"], readied);
+        Assert.Equal((64, 22), (a.WornWeapon, a.WornArmor));
+        Assert.Equal([22], a.InventoryItemIds);
+        Assert.Equal([64], b.InventoryItemIds);
+
+        a.InventoryItemIds.Add(105);
+        Assert.Equal(P3TradeResult.Done, P3Town.Give(a, 0, a, amiga, _ => { })); // to himself: the end of his list
+        Assert.Equal([105, 22], a.InventoryItemIds);
+
+        var m = new Character { Name = "M", InventoryItemIds = { 64 }, WornWeapon = 64 };
+        Assert.Equal(P3TradeResult.Done, P3Town.Give(m, 0, b, Manual, _ => { }));
+        Assert.Equal(0, m.WornWeapon); // the manual's Trade
+    }
+
+    [Fact]
     public void D3027_Trade_GiveAndSell_DosHasNone()
     {
         var a = new Character { Name = "A", InventoryItemIds = { 4, 22, 41, 64 } };

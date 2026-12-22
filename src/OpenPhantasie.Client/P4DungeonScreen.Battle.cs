@@ -9,11 +9,12 @@ namespace OpenPhantasie.Client;
 /// The IV battle on the 7 × 7 field (<see cref="P4Battle"/>), drawn as squares until IV's art (T6.4). Keys: the options
 /// G / B / A / F / L; a member's orders: the pad moves him, then M Aim, L Lunge, A Attack, T Thrust, S Slash, F Fire Bow,
 /// H Throw, P Parry, C Cast, Y Fly, N Land, X Leave (on an exit). A weapon or a square spell asks for the target with a
-/// cursor (pad, Enter; Back cancels); a spell list and a member pick take digits or Up / Down and Enter.
+/// cursor (pad, Enter; Back cancels); a spell list and a member pick take digits or Up / Down and Enter. D opens Display
+/// speed (<c>_timelag(1)</c>, the original's T in its member menu, which is Thrust here) at the options and the orders.
 /// </summary>
 public sealed partial class P4DungeonScreen
 {
-    private enum BattleMode { Normal, Target, Spells, Member }
+    private enum BattleMode { Normal, Target, Spells, Member, Speed }
 
     private BattleMode _mode;
     private P4ActionKind _pending;
@@ -58,8 +59,55 @@ public sealed partial class P4DungeonScreen
         _ => Keys.L,
     };
 
+    /// <summary><c>_ds1</c> list 7: the eleven speeds' labels, 0 (fast) to 10 (slow).</summary>
+    public static readonly string[] SpeedLabels =
+        ["p4x.0x40967", "p4x.0x40972", "p4x.0x40977", "p4x.0x4097c", "p4x.0x40981", "p4x.0x40986", "p4x.0x4098b", "p4x.0x40990",
+            "p4x.0x40995", "p4x.0x4099a", "p4x.0x4099f"];
+
+    private void OpenSpeed()
+    {
+        ResetBattleUi();
+        _mode = BattleMode.Speed;
+        Cursor = Math.Clamp(Game.Party.CombatMessageSpeed, 0, P4Party.MaxMessageSpeed);
+    }
+
+    /// <summary>
+    /// <c>_timelag(1)</c>: any key raises the value (10 goes back to 0) and SPACE keeps it; here D raises it, Up / Down also
+    /// lower it, SPACE / Enter keep it and Back leaves it as it was.
+    /// </summary>
+    private void SpeedKey(Keys key)
+    {
+        switch (key)
+        {
+            case Keys.D or Keys.Down or Keys.Up:
+                TurnSpeed(key);
+                break;
+            case Keys.Space or Keys.Enter:
+                Game.Party.CombatMessageSpeed = Cursor;
+                ResetBattleUi();
+                break;
+            case Keys.Back:
+                ResetBattleUi();
+                break;
+        }
+    }
+
+    private void TurnSpeed(Keys key)
+    {
+        const int count = P4Party.MaxMessageSpeed + 1;
+        if (key is Keys.D or Keys.Down)
+            Cursor = (Cursor + 1) % count;
+        else if (key == Keys.Up)
+            Cursor = (Cursor + count - 1) % count;
+    }
+
     private void BattleKey(P4Battle b, Keys key)
     {
+        if (_mode == BattleMode.Speed)
+        {
+            SpeedKey(key);
+            return;
+        }
         switch (b.Prompt)
         {
             case P4BattlePrompt.Options when b.AutoCombat:
@@ -75,7 +123,18 @@ public sealed partial class P4DungeonScreen
                         ResetBattleUi();
                         return;
                     }
-                Pick(key, OptionOrder.Length, n => b.ChooseOption(OptionOrder[n]));
+                if (key == Keys.D)
+                {
+                    OpenSpeed();
+                    return;
+                }
+                Pick(key, OptionOrder.Length + 1, n =>
+                {
+                    if (n < OptionOrder.Length)
+                        b.ChooseOption(OptionOrder[n]);
+                    else
+                        OpenSpeed();
+                });
                 break;
             case P4BattlePrompt.Order:
                 OrderKey(b, key);
@@ -117,6 +176,13 @@ public sealed partial class P4DungeonScreen
                     return;
                 }
                 // s152: the page's castable spells, then the category pages and Quit (_getmagic(member, 0)'s head lines).
+                // Its own keys: the spells' letters, 1–5 the pages, 6 Quit; Up / Down and Return pick any line too.
+                if (SpellListKey(b, key) is int line)
+                {
+                    if (line < 0)
+                        return; // a letter without a castable spell, a digit past Quit
+                    (Cursor, key) = (line, Keys.Enter);
+                }
                 Pick(key, b.CastableSpells(_spellPage).Count + b.SpellPages.Count + 1, n =>
                 {
                     switch (b.SpellListChoice(_spellPage, n))
@@ -147,6 +213,11 @@ public sealed partial class P4DungeonScreen
                     ResetBattleUi();
                 });
                 return;
+        }
+        if (key == Keys.D)
+        {
+            OpenSpeed();
+            return;
         }
         if (key == Keys.Q)
         {
@@ -191,6 +262,22 @@ public sealed partial class P4DungeonScreen
         }
     }
 
+    /// <summary>
+    /// The line a letter or digit stands on in the combat spell list (<c>_getmagic(member, 0)</c>: 'A' + the spell's place in
+    /// the page, '1' + the head line), −1 when it stands on none now, null for any other key.
+    /// </summary>
+    private int? SpellListKey(P4Battle b, Keys key)
+    {
+        var castable = b.CastableSpells(_spellPage);
+        if (key is >= Keys.A and <= Keys.Z)
+        {
+            var page = b.SpellPages[_spellPage];
+            return key - Keys.A < page.Count ? castable.ToList().IndexOf(page[key - Keys.A]) : -1;
+        }
+        var digit = key is >= Keys.D0 and <= Keys.D9 ? key - Keys.D0 : key is >= Keys.NumPad0 and <= Keys.NumPad9 ? key - Keys.NumPad0 : -1;
+        return digit < 0 ? null : digit >= 1 && digit <= b.SpellPages.Count + 1 ? castable.Count + digit - 1 : -1;
+    }
+
     private void ChooseSpell(P4Battle b, int spell)
     {
         _pendingSpell = spell;
@@ -229,11 +316,27 @@ public sealed partial class P4DungeonScreen
 
     private List<MenuLine> BattleLines(P4Battle b)
     {
+        var frame = RoundFrame;
+        var foes = (frame?.Figures ?? b.FieldFigures()).Select(f => f.Monster).OfType<P4BattleMonster>().OrderBy(x => x.Letter);
         var lines = new List<MenuLine>
         {
-            new(UiText.F("p4.battle.title_x_y", UiText.S("p4.battle.field." + b.Field), b.Round + 1), MenuLineStyle.Title),
-            new(string.Join(" ", b.Monsters.Where(x => x.OnField).Select(x => $"{x.Letter}:{x.Name}")), MenuLineStyle.Dim),
+            new(UiText.F("p4.battle.title_x_y", UiText.S("p4.battle.field." + b.Field),
+                frame is not null && _roundFought ? b.Round : b.Round + 1), MenuLineStyle.Title),
+            new(string.Join(" ", foes.Select(x => $"{x.Letter}:{x.Name}")), MenuLineStyle.Dim),
         };
+        if (frame is not null && RoundHolds)
+        {
+            // The round is being shown: its lines as they are said, no prompt yet.
+            lines.AddRange(b.Log.Take(frame.LogLines).TakeLast(10).Select(l => new MenuLine(l, MenuLineStyle.Dim)));
+            return lines;
+        }
+        if (_mode == BattleMode.Speed)
+        {
+            lines.Add(new(GameText.S("p4x.0x43f4c"), MenuLineStyle.Header));
+            for (var i = 0; i < SpeedLabels.Length; i++)
+                lines.Add(Option(i, GameText.S(SpeedLabels[i])));
+            return lines;
+        }
         switch (b.Prompt)
         {
             case P4BattlePrompt.Options when b.AutoCombat:
@@ -242,6 +345,7 @@ public sealed partial class P4DungeonScreen
             case P4BattlePrompt.Options:
                 for (var i = 0; i < OptionOrder.Length; i++)
                     lines.Add(Option(i, UiText.S("p4.battle.option." + OptionOrder[i].ToString().ToLowerInvariant())));
+                lines.Add(Option(OptionOrder.Length, UiText.S("p4.battle.option.speed")));
                 break;
             case P4BattlePrompt.Order:
             {
@@ -257,15 +361,16 @@ public sealed partial class P4DungeonScreen
                     {
                         // s152: the page's castable spells by name, then the pages and Quit (the list's head lines).
                         var spells = b.CastableSpells(_spellPage);
+                        var page = b.SpellPages[_spellPage].ToList();
                         for (var i = 0; i < spells.Count; i++)
-                            lines.Add(Option(i, $"{i + 1} " + SpellName(spells[i])));
+                            lines.Add(Option(i, $"{(char)('A' + page.IndexOf(spells[i]))} " + SpellName(spells[i])));
                         var heads = b.SpellPageHeads;
                         for (var i = 0; i <= b.SpellPages.Count; i++)
                         {
                             var n = spells.Count + i;
                             var text = i < heads.Count ? HeadText(GameText.S(heads[i]))
                                 : i < b.SpellPages.Count ? UiText.F("p4.battle.spell_page_x", i + 1) : UiText.S("p4.battle.spell_quit");
-                            lines.Add(Option(n, (n < 9 ? $"{n + 1} " : "  ") + text));
+                            lines.Add(Option(n, $"{i + 1} " + text));
                         }
                         break;
                     }
@@ -297,8 +402,8 @@ public sealed partial class P4DungeonScreen
     }
 
     /// <summary>
-    /// A head line's text for the text column without the original's own key ("1 :Non-combat" → "Non-combat"): the column
-    /// numbers its lines with the remaster's digits, which differ (the page lines follow the page's spells).
+    /// A head line's text for the text column without the original's own key ("1 :Non-combat" → "Non-combat"), which the
+    /// column writes as its other lines' keys.
     /// </summary>
     public static string HeadText(string label)
     {
@@ -316,14 +421,16 @@ public sealed partial class P4DungeonScreen
     private P4ListWindow? BattleSpellList => Game.Battle is { Prompt: P4BattlePrompt.Order } b && _mode == BattleMode.Spells
         ? b.SpellList(_spellPage, Game.Services?.Names.Spells ?? []) : null;
 
-    private string BattleHelp(P4Battle b) => b.Prompt switch
+    private string BattleHelp(P4Battle b) => _mode == BattleMode.Speed ? UiText.S("p4.battle.help_speed")
+        : RoundHolds ? UiText.S("p4.battle.help_skip_round") : b.Prompt switch
     {
         P4BattlePrompt.Options when b.AutoCombat => UiText.S("p4.battle.help_next_round"), // s193 (E28)
         P4BattlePrompt.Options => UiText.S("p4.battle.help_options"),
         P4BattlePrompt.Order => _mode switch
         {
             BattleMode.Target => UiText.S("p4.battle.help_target"),
-            BattleMode.Spells or BattleMode.Member => UiText.S("p4.battle.help_pick"),
+            BattleMode.Spells => UiText.S("p4.battle.help_spells"),
+            BattleMode.Member => UiText.S("p4.battle.help_pick"),
             _ when b.AutoCombat => UiText.S("p4.battle.help_next_round"),
             _ => UiText.S("p4.battle.help_orders"),
         },
@@ -331,15 +438,16 @@ public sealed partial class P4DungeonScreen
         _ => UiText.S("p4.dungeon.help_wait"),
     };
 
-    private static List<string> BattlePartyLines(P4Battle b) =>
-        [.. b.Members.Select(m => UiText.F("p4.battle.member_x_y_z_w_v", m.Slot + 1, m.Member.Name, m.Member.Hp, m.Member.HpMax,
-            m.MoveLeft) + " " + (m.Gone ? UiText.S("p4.battle.gone") : !m.Member.Alive ? UiText.S("p4.dungeon.dead")
+    private static List<string> BattlePartyLines(IReadOnlyList<P4MemberView> members) =>
+        [.. members.Select(m => UiText.F("p4.battle.member_x_y_z_w_v", m.Member.Slot + 1, m.Member.Member.Name, m.Hp,
+            m.Member.Member.HpMax, m.MoveLeft) + " " + (m.Gone ? UiText.S("p4.battle.gone")
+            : m.Condition == P4Member.Dead ? UiText.S("p4.dungeon.dead")
             : m.State switch
             {
-                0 => m.Member.Condition == P4Member.Asleep ? UiText.S("p4.dungeon.asleep") : UiText.S("p4.battle.unconscious"),
+                0 => m.Condition == P4Member.Asleep ? UiText.S("p4.dungeon.asleep") : UiText.S("p4.battle.unconscious"),
                 2 => UiText.S("p4.battle.down"),
                 4 => UiText.S("p4.battle.out"),
-                _ => ActionName(m.Order.Kind),
+                _ => ActionName(m.Order),
             }))];
 
     private static readonly Color FieldFloor = new(60, 80, 60), DungeonFloor = new(50, 54, 66), Rock = new(22, 22, 28),

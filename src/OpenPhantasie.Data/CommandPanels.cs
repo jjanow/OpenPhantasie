@@ -123,6 +123,12 @@ public sealed partial class CommandPanelSet
     /// </summary>
     public CommandListText? DiskCaption { get; init; }
 
+    /// <summary>
+    /// <c>_save</c>'s "Now Saving..." (<c>0x1A50</c>): the text centred on X at Y in the cleared window 34, inside
+    /// <c>_whole</c>'s sunken box; null when the pack lacks it.
+    /// </summary>
+    public (CommandListText Text, int BoxX, int BoxY, int BoxWidth, int BoxHeight)? NowSaving { get; init; }
+
     /// <summary>The top-left of icon <paramref name="index"/> inside the window (pack pixels).</summary>
     public (int X, int Y) IconAt(int index) => (IconX[index & 1], IconTop + IconStep * index);
 
@@ -170,6 +176,9 @@ public sealed partial class CommandPanelSet
             DiskSpace = dto.Disk?.Space is { } sp ? Icons([sp])[0] : null,
             DiskCaption = dto.Disk?.Caption is { } cap
                 ? new CommandListText(cap.X, cap.Y, cap.Key ?? "", cap.Label ?? "", cap.Text ?? "")
+                : null,
+            NowSaving = dto.Disk?.Saving is { Box: { } hole } sv
+                ? (new CommandListText(sv.X, sv.Y, "", sv.Label ?? "", sv.Text ?? ""), hole.X, hole.Y, hole.Width, hole.Height)
                 : null,
         };
     }
@@ -264,6 +273,16 @@ public sealed partial class CommandPanelSet
         [JsonPropertyName("icons")] public List<IconDto>? Icons { get; set; }
         [JsonPropertyName("space")] public IconDto? Space { get; set; }
         [JsonPropertyName("caption")] public TextDto? Caption { get; set; }
+        [JsonPropertyName("saving")] public SavingDto? Saving { get; set; }
+    }
+
+    private sealed class SavingDto
+    {
+        [JsonPropertyName("x")] public int X { get; set; }
+        [JsonPropertyName("y")] public int Y { get; set; }
+        [JsonPropertyName("label")] public string? Label { get; set; }
+        [JsonPropertyName("text")] public string? Text { get; set; }
+        [JsonPropertyName("box")] public BoxDto? Box { get; set; }
     }
 
     private sealed class IconDto

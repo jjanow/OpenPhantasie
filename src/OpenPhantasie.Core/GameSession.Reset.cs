@@ -16,69 +16,64 @@ public enum ResetMode
 public sealed partial class GameSession
 {
     /// <summary>
-    /// 16-reset-game.md section 3, Keep (I–III): <paramref name="save"/>'s roster, its trip gold settled and its treasury handed
-    /// out (<see cref="KeptRoster"/>), becomes this game's roster slot for slot, everyone in the start town. Runs on a game
-    /// just started (<see cref="StartNewGame"/> under the save's rules); the save is not changed.
+    /// 16-reset-game.md section 3, Keep (I–III): <paramref name="save"/>'s roster becomes this game's roster slot for slot,
+    /// everyone in the start town. No gold is lost: with the save's treasury on, the treasury comes over as it is (balance
+    /// and ledger) and every party's trip gold joins it; else each party's trip gold goes to its members
+    /// (<see cref="KeptRoster"/>). Runs on a game just started (<see cref="StartNewGame"/> under the save's rules); the
+    /// save is not changed.
     /// </summary>
     public void AdoptResetRoster(SessionSnapshot save)
     {
         ArgumentNullException.ThrowIfNull(save);
         if (save.Game != Game)
             throw new ArgumentException($"The save is {save.Game.Prefix()}, this game is {Game.Prefix()}.", nameof(save));
-        var roster = KeptRoster(save, Rules);
+        if (TreasuryOn)
+        {
+            Treasury = Treasury.From(save.Treasury);
+            Treasury.Add(PartiesIn(save).Sum(TripGoldOf), TreasuryEntryKind.Trip);
+            BindTreasury();
+        }
+        var roster = KeptRoster(save, TreasuryOn, Party.BankGoldCap);
         ReplaceRoster([.. roster], roster);
         foreach (var c in Roster.Occupied)
             c.CurrentTown = Campaign.StartTownId;
     }
 
     /// <summary>
-    /// The roster a Keep reset carries over, as clones: the trip gold (purse + sack gold) goes into the treasury when the
-    /// save's treasury is on, else into the party members' bank by the Bank's deposit with one share each
-    /// (<see cref="TownMenus.DepositShares(Party, IReadOnlyList{int})"/>, DOS's remainder dropped); then the treasury is
-    /// shared out as the transfers do (<see cref="TreasuryShares"/>).
+    /// The roster a Keep reset carries over, as clones. Each party of the save (the active one and D-069's parked ones)
+    /// settles with its own members, or with the whole roster when it has none: the pending XP pool (paid on town entry)
+    /// and, unless <paramref name="treasuryTakesGold"/>, the trip gold (purse + sack gold) into their bank accounts. Both
+    /// to the last point and coin (<see cref="ExactShares"/>); only gold that no taker's account may hold
+    /// (<paramref name="bankGoldCap"/>) is lost.
     /// </summary>
-    public static IReadOnlyList<Character?> KeptRoster(SessionSnapshot save, RulesProfile? rules = null)
+    private static IReadOnlyList<Character?> KeptRoster(SessionSnapshot save, bool treasuryTakesGold, long bankGoldCap)
     {
-        ArgumentNullException.ThrowIfNull(save);
         var roster = save.RosterSlots.Select(c => c?.Clone()).ToArray();
-        var trip = Math.Max(0, save.PartyGold) + Math.Max(0, save.Sack?.Gold ?? 0);
-        var treasuryOn = save.Options?.ToOptions(save.Game).TreasuryOn ?? false;
-        var treasury = Treasury.From(save.Treasury);
-        if (trip > 0 && treasuryOn)
-            treasury.Add(trip, TreasuryEntryKind.Trip);
-        else if (trip > 0)
+        foreach (var party in PartiesIn(save))
         {
-            var party = new Party(rules ?? RulesProfile.PhantasieI) { GoldCarried = trip }; // the game's bank cap
-            party.Members.AddRange(Takers(save, roster));
-            if (party.Members.Count > 0)
-                TownMenus.DepositShares(party, [.. party.Members.Select(_ => 1)]);
-        }
-        // The pending XP pool (paid on town entry), one share each, the remainder dropped as the gold's.
-        var xp = Math.Max(0, save.Sack?.Experience ?? 0);
-        var takers = Takers(save, roster);
-        if (xp > 0 && takers.Count > 0)
-        {
-            var each = xp / takers.Count;
-            foreach (var m in takers)
-                m.Experience += each;
-        }
-        var count = roster.Count(c => c is not null);
-        if (treasuryOn && count > 0 && treasury.Balance > 0)
-        {
-            var share = treasury.Balance / count;
-            foreach (var c in roster)
-                if (c is not null)
-                    c.GoldInBank = (int)Math.Min(int.MaxValue, c.GoldInBank + share);
+            var takers = Takers(party, roster);
+            if (!treasuryTakesGold)
+                ExactShares.Give(TripGoldOf(party), takers.Count, (i, gold) => takers[i].AddBankGold(gold, bankGoldCap));
+            ExactShares.Give(Math.Max(0, party.Sack?.Experience ?? 0), takers.Count, (i, xp) =>
+            {
+                takers[i].Experience += xp;
+                return 0;
+            });
         }
         return roster;
     }
 
-    /// <summary>Who takes the trip gold and XP: the party members, or with no party every roster character.</summary>
-    private static List<Character> Takers(SessionSnapshot save, Character?[] roster)
+    /// <summary>The active party, then the parked ones (D-069), each with its own purse, sack and pending XP.</summary>
+    private static IEnumerable<SessionSnapshot> PartiesIn(SessionSnapshot save) => save.OtherParties.Prepend(save);
+
+    private static long TripGoldOf(SessionSnapshot party) => Math.Max(0, party.PartyGold) + Math.Max(0, party.Sack?.Gold ?? 0);
+
+    /// <summary>Who takes a party's trip gold and XP: its members, or with none every roster character.</summary>
+    private static List<Character> Takers(SessionSnapshot party, Character?[] roster)
     {
-        var party = save.PartySlotIndices.Where(i => i >= 0 && i < roster.Length && roster[i] is not null)
+        var members = party.PartySlotIndices.Where(i => i >= 0 && i < roster.Length && roster[i] is not null)
             .Select(i => roster[i]!).ToList();
-        return party.Count > 0 ? party : [.. roster.OfType<Character>()];
+        return members.Count > 0 ? members : [.. roster.OfType<Character>()];
     }
 
     /// <summary>
@@ -112,5 +107,35 @@ public sealed partial class GameSession
                 b--;
             tiles[i] = (byte)(b + OverworldRegion.FogOffset);
         }
+    }
+}
+
+/// <summary>Splits an amount evenly with nothing dropped (Keep of <c>16-reset-game.md</c> section 3).</summary>
+public static class ExactShares
+{
+    /// <summary>
+    /// Gives <paramref name="amount"/> to <paramref name="takers"/> takers: even shares, the odd ones to the first takers.
+    /// <paramref name="give"/>(taker, share) returns what that taker could not hold, which goes to those who still can.
+    /// Returns what nobody could hold.
+    /// </summary>
+    public static long Give(long amount, int takers, Func<int, long, long> give)
+    {
+        ArgumentNullException.ThrowIfNull(give);
+        var open = Enumerable.Range(0, takers).ToList();
+        while (amount > 0 && open.Count > 0)
+        {
+            var (each, odd) = (amount / open.Count, amount % open.Count);
+            amount = 0;
+            var next = new List<int>();
+            for (var i = 0; i < open.Count; i++)
+            {
+                var back = give(open[i], each + (i < odd ? 1 : 0));
+                amount += back;
+                if (back == 0)
+                    next.Add(open[i]);
+            }
+            open = next;
+        }
+        return amount;
     }
 }

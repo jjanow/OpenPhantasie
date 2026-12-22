@@ -101,7 +101,7 @@ public static class DungeonTraps
     /// `core.prompt.who_will_disarm` (<c>0x5a0a</c> mode 1) lists only members whose status is OK (1): DEAD and SLEEP are not
     /// offered. No such member → the menu returns −1 (step back).
     /// </summary>
-    public static bool CanDisarm(Character member) => member.Status == CharacterStatus.Ok;
+    public static bool CanDisarm(Character member) => member.Status is CharacterStatus.Ok or CharacterStatus.Down; // Down: III asks again only for Dead / Out
 
     /// <summary>
     /// The trap springs (<c>0x306f</c>): MESS message <c>a + 4</c>, "IN THE TRAP:", then per non-DEAD member: an OK member
@@ -122,7 +122,7 @@ public static class DungeonTraps
         {
             if (m.Status == CharacterStatus.Dead)
                 continue;
-            if (m.Status == CharacterStatus.Ok && roll.Draw(rng) * 22 < m.Stats.Dex * (a + 3) * 10)
+            if (m.BaseStatus == CharacterStatus.Ok && roll.Draw(rng) * 22 < m.Stats.Dex * (a + 3) * 10)
             {
                 log.Add(GameText.F("core.dungeon.x_avoids_the_trap", m.Name));
                 continue;

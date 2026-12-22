@@ -95,7 +95,7 @@ With the switch **on**:
   This is the same file and the same behaviour as before.
 - **Other games' reads** use the newest file among that game's slots when that game's switch is on, else its single
   save (`ClientSettings.ReadSavePathFor`, `SaveSlots.ReadPath`). These reads are the I ↔ II and I / II → III transfers,
-  the lineage Hall and IV's Hall transfer.
+  the lineage Hall and IV's Hall transfer. With several saves the player picks instead (section 8).
 
 With the switch **off**, every path above uses the single save, exactly as before.
 
@@ -170,20 +170,30 @@ that IV always has three slots (ON in the list, OFF on the original's Save scree
 
 ## 8. Built: what is left
 
-- **The picker is the remaster's own screen in every look** (switch on). IV with the switch off uses the original's
+- **The picker is the remaster's own screen in every look** (switch on): I–III have no slot screen to copy, and IV's is
+  the other state of the switch (user s177: "the original three slot system and the new qol system"). IV with the switch off uses the original's
   Save page instead (section 2a).
-- **IV's "Now Saving..."** (`_save`'s window) is not drawn: the note says "Saved in slot k." `[~]`.
-- **Other games' reads** take the newest slot of the source game. A transfer's file step starts there; another slot
-  is reached by typing its path or by the step's browser (Tab / pad Y), not by a slot picker. IV's Hall reads the
-  newest slot with no choice `[~]`.
-- **Main menu load in I–III** builds a new game first and then loads, as F9 after Play does. Esc in D-069's
-  Guild-number question leaves the player in that new game `[~]`.
-- **IV's town names** need the running campaign's tables. In the picker over the main menu (IV with its title screen
-  off) a town shows as TOWN n `[~]`.
+- **IV's "Now Saving..."** `[C]` static: `_save(k)` (`0x1A50`) clears window 34 (`_wcls`), prints the text centred on
+  (68, 66) (`_wprcen`) in `_whole`'s sunken box (4, 64, 128 x 16), then writes its files. The Client shows it in the
+  Command window after every save (either way the switch is), reading no keys, for 700 ms: a
+  stand-in: the original has no timer, its window stays up exactly as long as the disk writes take (5.92 s for a
+  one-member town save from floppy, timed on XEiJ, s231 `[C]`). Seen live (s231), as the
+  original's window apart from the wider Command window; the Hall's save question below too. The note "Saved in slot k." follows.
+- **Other games' reads:** with SAVE SLOTS on and two or more of the source game's slots holding a save, a transfer into
+  I, II or III opens the picker on those slots first (TRANSFER FROM WHICH SAVE?, `SaveSlotMode.Source`; Esc starts
+  nothing), and IV's Hall asks "Transfer from which save?" in its own list (`P4TownLoop.HallTransferSaves`). With one
+  save nothing is asked. The lineage Hall (I–III's Guild New, a descendant) asks in the same way before its lists,
+  once for each other game with two or more saves, IV included, the newest under the cursor
+  (`SaveSlotRouting.LineageChoices`, `GuildNewDialog`; Esc steps back).
+- **Main menu load in I–III** builds a new game first and then loads, as F9 after Play does. When the load's dialog closes
+  without loading (Esc in D-069's Guild-number question or the party list), that new game goes and the picker is back
+  (`SaveSlotRouting.BackToMenu`).
+- **IV's town names** over the main menu come from IV's rule tables and string table (`Game1.P4TownNameIds`).
 - **Unit-tested:** `Game1`'s routing decisions sit in `SaveSlotRouting` (the slots each mode lists, Save / Load
   with the switch on or off, the main menu's Start, the picker's outcome in every mode for I–III and IV, in game and over
-  the main menu, Esc on Save, and the RESET GAME row); `SaveSlotRoutingTests`. `Game1` itself (the I/O each outcome
-  runs) is not built in tests (it needs a graphics device).
+  the main menu, Esc on Save, and the RESET GAME row); `SaveSlotRoutingTests`. The file work each outcome runs is
+  `SaveSlotIo` (write, load, IV's write and load, reset; no graphics device), `SaveSlotIoTests`; `Game1` only shows its
+  outcome.
   - Checked live on Xvfb: I's F5 / overwrite question / F9 into D-069's question, the main menu's Start screen
     (scrolled list), and IV's F5 / F9 with Pendragon named; IV with the switch off: F5's Save page, a save to slot 2
     (then "*2:Save"), F9's load page and the load. The s179 pass covered I–IV (keys, mouse, Esc; IV `_diskmenu(1)`,

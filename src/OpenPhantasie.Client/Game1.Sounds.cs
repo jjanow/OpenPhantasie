@@ -79,10 +79,11 @@ public partial class Game1
         }
         if (log is null || _assets?.Pack?.AdpcmEffects is not { } pack)
             return;
-        if (log.Sequence != _p4SoundSerial)
+        var due = _p4!.SoundsThrough(log.Sequence); // a fight's sounds wait for their moment in the round
+        if (due > _p4SoundSerial)
         {
-            var effects = _p4Cues.EffectsFor(pack, log.Since(_p4SoundSerial));
-            _p4SoundSerial = log.Sequence;
+            var effects = _p4Cues.EffectsFor(pack, log.Since(_p4SoundSerial).Take((int)(due - _p4SoundSerial)));
+            _p4SoundSerial = due;
             if (_settings.Sound)
                 _p4Cues.Enqueue(effects);
         }
@@ -109,12 +110,20 @@ public partial class Game1
             // s162: I Amiga's list window plays the tone after each gadget (h26 +0xdb6, the cancel too); s158: then 22 once a
             // town is picked (h26 +0xe4a, before its fade). Each blocks: they play in turn.
             if (P1MapCues && _assets!.Pack!.CueSounds!.ListTone is int listTone)
-                PlayP1CueInTurn(listTone);
+                PlayP1CueInTurn(listTone, P1ToneView.Stays); // s231: the list stays up (a pick's frame is frozen anyway)
             if (P1MapCues && _assets!.Pack!.CueSounds!.Transport is int transport && _transportDialog.LastPickWasTown)
-                PlayP1CueInTurn(transport);
+            {
+                _p1Holds.Defer(_updateSeconds, 0, () =>
+                {
+                    ClearFrozenTownLine(); // s231: h26 +0xe30: h80 +0x818(" ", 2), then 22
+                    PlayP1Cue(transport);
+                });
+            }
         }
+        var moveAsked = false;
         if (_guildAddDialog is { } add && add.MoveQuestions != _moveQuestions)
         {
+            moveAsked = true;
             _moveQuestions = add.MoveQuestions;
             _alertDialogLines.Add(GuildHall.AddMoveConfirmText[0]); // alert 6 (0xd51a): "Not in the town ..."
         }
@@ -136,8 +145,11 @@ public partial class Game1
                     if (field.SoundFor(cue) is not int sound)
                         continue;
                     if (field.Delays.TryGetValue(cue, out var delay)) // s141: after a timed box (field Resurrection)
-                        _delayedCues.Add(new DelayedCue(sound, _updateSeconds + delay.Ms(PlayerSpeedMs) / 1000.0,
-                            delay.AfterMs / 1000.0));
+                    {
+                        var where = session.Mode.ToString().ToLowerInvariant();
+                        _delayedCues.Add(new DelayedCue(sound, _updateSeconds + delay.Ms(PlayerSpeedMs, where) / 1000.0,
+                            delay.AfterMsIn(where) / 1000.0));
+                    }
                     else
                         PlayFieldSound(sound, FieldSoundsWait(field, PlayerSpeedMs));
                 }
@@ -146,7 +158,7 @@ public partial class Game1
                 foreach (var cue in cues)
                     if (beeps.TryGetValue(cue, out var beep))
                     {
-                        PlayP1CueInTurn(beep);
+                        PlayP1CueInTurn(beep, P1ToneView.Gone);
                         if (cue == FieldCues.TownCastDone) // s163: then requester 0 "D O N E !" (h26 +0x38)
                             OpenP1TownHeld("done");
                     }
@@ -181,7 +193,7 @@ public partial class Game1
                 PlayFieldSound(_alertBeeps.Sound, FieldSoundsWait(field, PlayerSpeedMs));
             if (alerts.Look is not null) // s158: then form_alert's box, the disks' text
                 foreach (var box in _alertBeeps.BoxesFor(logLines, _alertDialogLines, session.Mode))
-                    _p2Alert.Offer(box);
+                    _p2Alert.Offer(box, moveAsked && box.Buttons.Count > 1 ? b => _guildAddDialog.AnswerMove(b == 1) : null);
         }
         else if (P1MapCues && _assets!.Pack!.CueSounds!.Alerts is { } p1Alerts && (logLines.Count > 0 || _alertDialogLines.Count > 0))
         {
@@ -190,9 +202,10 @@ public partial class Game1
                 _alertBeeps = new P2AlertBeeps(p1Alerts);
             // s165: in turn after a list tone of the same answer (h26 +0x614 / +0x8f6 play before the pick runs).
             if (_alertBeeps.BeepsFor(logLines, _alertDialogLines, session.Mode) > 0)
-                PlayP1CueInTurn(_alertBeeps.Sound);
+                PlayP1CueInTurn(_alertBeeps.Sound, P1ToneView.Gone);
         }
         _alertDialogLines.Clear();
+        AskP2ScrollPrintout();
         if (field is not null)
             PlayDueCues(field);
         UpdateTransportFade();
@@ -264,6 +277,42 @@ public partial class Game1
         }
     }
 
+    /// <summary>II with the ST pack's alert boxes: PHANT.RSC 6 asks the Guild's move question (<see cref="GuildAddDialog.AlertAsks"/>).</summary>
+    private bool P2AlertAsksMove => _session is { Game: GameId.P2 } && _assets?.Pack?.FieldSounds?.Alerts is { Look: not null } alerts
+        && alerts.Lines.Any(l => l.Key == "core.guild.move_not_in_town" && l.Box is { Buttons.Count: > 1 });
+
+    /// <summary>
+    /// s231: II ST's question <paramref name="name"/> (PHANT.RSC 13 <c>printout</c>, 14 <c>printer</c>): the beep, then the
+    /// two-button box; <paramref name="answered"/> gets true for the first button. False: no such box in the pack.
+    /// </summary>
+    private bool AskP2Question(string name, Action<bool> answered)
+    {
+        if (_session is not { Game: GameId.P2 } || _assets?.Pack?.FieldSounds is not { Alerts: { Look: not null } alerts } field
+            || !alerts.Questions.TryGetValue(name, out var box))
+            return false;
+        PlayFieldSound(alerts.Sound, FieldSoundsWait(field, PlayerSpeedMs));
+        _p2Alert.Offer(box, button => answered(button == 1));
+        return true;
+    }
+
+    private int _p2PrintQuestions;
+
+    /// <summary>II ST: a scroll read in town (<c>read_scroll 0x292a</c>) asks 13, then on Yes 14, before its text.</summary>
+    private void AskP2ScrollPrintout()
+    {
+        if (_useItemDialog is not { } dialog)
+            return;
+        dialog.AlertAsks = _session is { Game: GameId.P2 } && _assets?.Pack?.FieldSounds?.Alerts is { Look: not null } a
+            && a.Questions.ContainsKey("printout") && a.Questions.ContainsKey("printer");
+        dialog.Printer ??= lines => UiText.F("game.printed_to_x", PartyPrintout.WriteLines(lines));
+        var asked = dialog.AlertQuestions;
+        if (asked == _p2PrintQuestions)
+            return;
+        _p2PrintQuestions = asked;
+        if (dialog.AskingPrintout || dialog.AskingPrinter)
+            AskP2Question(dialog.AskingPrintout ? "printout" : "printer", dialog.AnswerAlert);
+    }
+
     /// <summary>s140: II ST's click after a GEM pick (<c>0xb7e6</c>, the pack's 33; Sound switch on).</summary>
     private void PlayClick()
     {
@@ -287,7 +336,8 @@ public partial class Game1
     {
         if (_assets?.Pack?.FieldSounds?.Defeat is not { } defeat)
             return;
-        foreach (var step in _defeatSounds.Observe(defeat, kind, frame, fatesShown, _updateSeconds, bannerShown))
+        foreach (var step in _defeatSounds.Observe(defeat, kind, frame, fatesShown, _updateSeconds, bannerShown,
+                     doorHeld: _defeatClock.HoldRunning))
             PlayFieldSound(step.Sound, waits: !step.Now && FieldSoundsWait(_assets.Pack.FieldSounds, defeat.SpeedMs));
     }
 
@@ -312,11 +362,45 @@ public partial class Game1
     /// </summary>
     private bool HandleP2DefeatHoldKeys(KeyboardState keys, GamePadState pad, SessionPrompt prompt)
     {
-        if (!P2DefeatHolds || prompt.Kind != SessionPromptKind.PartyDefeat || !_defeatSounds.HoldRunning
+        var astral = _defeatClock.HoldRunning && prompt.Kind is SessionPromptKind.DefeatDemonSign or SessionPromptKind.DefeatOutcome;
+        if (!P2DefeatHolds || !astral && (prompt.Kind != SessionPromptKind.PartyDefeat || !_defeatSounds.HoldRunning)
             || !_input.NewKeys(keys).Any() && !_mouse.LeftPressed && !PromptPadKeys(_input.NewButtons(pad)).Any()) // s182: A / D-pad
             return false;
-        AnswerPrompt(prompt, 1);
+        if (astral)
+            _defeatClock.EndHold(); // the astral line's hold: the door and 22 start now
+        else
+            AnswerPrompt(prompt, 1);
         return true;
+    }
+
+    private bool _fateLineAsked; // Return was pressed for a fate line that waits for the running sound
+
+    /// <summary>
+    /// II ST: a member's fate line comes with its sound 21, which waits for the running one (<c>0x126d2</c> → <c>0xb8f2</c>, no
+    /// key read): Return for it is kept and <see cref="UpdateP2FateLine"/> shows it then. True while it waits.
+    /// </summary>
+    private bool HoldP2FateLine(SessionPrompt prompt)
+    {
+        if (!P2DefeatHolds || prompt.Kind != SessionPromptKind.DefeatOutcome || _defeatSceneHeld
+            || _defeatSceneLines is not { } lines || _prompts.ShownDefeat is not { } defeat
+            || !P2DefeatSounds.FateWaits(lines.Count(l => !string.IsNullOrWhiteSpace(l)), _defeatPager.Index(prompt.Kind, lines),
+                defeat.Fates.Count, _fieldSoundQueue.Count > 0 || _effects.Playing))
+            return false;
+        _fateLineAsked = true;
+        return true;
+    }
+
+    private void UpdateP2FateLine()
+    {
+        if (!_fateLineAsked)
+            return;
+        if (CurrentPrompt is not { Kind: SessionPromptKind.DefeatOutcome } prompt || _defeatSceneLines is not { } lines)
+            _fateLineAsked = false;
+        else if (!HoldP2FateLine(prompt))
+        {
+            _fateLineAsked = false;
+            _defeatPager.Advance(prompt.Kind, lines);
+        }
     }
 
     /// <summary>
@@ -342,8 +426,18 @@ public partial class Game1
         _assets?.Pack?.FieldSounds?.Delays.Values.Select(d => d.BoxPalettes?.GetValueOrDefault(mode)).FirstOrDefault(n => n is not null)
             is { } name ? _assets.Pack.Palettes?.GetValueOrDefault(name) : null;
 
+    private double _townNameFrom; // s231: the new town's name is not drawn before this
+
+    private void ClearFrozenTownLine()
+    {
+        if (_assets?.TownScreen is { } layout)
+            _screen?.FillFrozen(new Rectangle(0, layout.NameY, 320, PixelFont.GlyphHeight), Color.Black);
+    }
+
     private void StartTransportFade(StTransportFade fade)
     {
+        if (fade.FlashVbl > 0) // filmed s163: the name follows the DisplayBeeps' flash by 1-2 frames
+            _townNameFrom = _updateSeconds + fade.EndSeconds + 2 / fade.VblHz;
         _fade = fade;
         _fadeStart = _updateSeconds;
         _fadeFilter = new TransportFadeFilter(fade.Palette);
@@ -352,14 +446,30 @@ public partial class Game1
     }
 
     /// <summary>
-    /// s158: II ST's TRANSPORTATION fades the old town's screen with the picker still drawn (<c>0x19158</c> only clears the
-    /// button's SELECTED bit; s162: I Amiga's list requester too, ended by h8 <c>+0x12ea</c> after the fade): as a town is picked (before Core moves the party and before this frame is drawn) the last
-    /// frame is kept on screen. Only with the pack's fade; the cue starts the fade next frame, or the frame is let go.
+    /// s158: TRANSPORTATION fades the old town's screen: as a town is picked (before Core moves the party and before this
+    /// frame is drawn) a frame is kept on screen. II ST (<see cref="StTransportFade.RedrawsTown"/>, <c>0x260a</c> →
+    /// <c>0x4082</c> → <c>0x3fba</c>): the town drawn again, picker and message gone. I Amiga (s162): the last frame, its list
+    /// requester still up (ended by h8 <c>+0x12ea</c> after the fade). Only with the pack's fade; the cue starts it next frame,
+    /// or the frame is let go.
     /// </summary>
     private void FreezeForTransport()
     {
-        if (_assets?.Pack?.TransportFade is not null)
-            _screen?.Freeze();
+        if (_assets?.Pack?.TransportFade is not { } fade || _screen is null)
+            return;
+        if (fade.RedrawsTown && _session is { } session && TownPictureScreen(session) && _spriteBatch is not null && _pixel is not null)
+        {
+            var hits = UiOverlays.Hits;
+            UiOverlays.Hits = null; // nothing here is clicked
+            _screen.Freeze(() =>
+            {
+                _screen.BeginLayout(_spriteBatch);
+                DrawModeView(session, _pixel, _assets);
+                _spriteBatch.End();
+            });
+            UiOverlays.Hits = hits;
+        }
+        else
+            _screen.Freeze();
     }
 
     /// <summary>

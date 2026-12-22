@@ -9,7 +9,7 @@ namespace OpenPhantasie.Importer.Pipelines;
 /// Port of <c>re_common</c>, <c>extract_monsters</c> / <c>_items</c> / <c>_names</c> / <c>_towns</c> / <c>_maps</c> /
 /// <c>_elementals</c>, <c>decrypt_messages</c>, <c>decrypt_scrolls</c>, <c>extract_dungeon_events</c>,
 /// <c>build_item_descriptions</c>, <c>extract_dos_map_tiles</c>, <c>extract_dos_town_picture</c> and
-/// <c>extract_dos_defeat_pictures</c>.
+/// <c>extract_dos_defeat_pictures</c>, <c>extract_dos_font</c>.
 /// <para>Only read-only files are used: towns come from TWNS.INT's pristine copy (bytes 2445..5936), not TWNS.DAT.
 /// The overworld is read from OUT*.DAT, which play rewrites; the runner warns for a played copy (decision 6).</para>
 /// <para>Not written here: <c>asset-manifest.json</c> (its <c>map_tiles</c> are ours, its <c>assets</c> come from the
@@ -26,7 +26,7 @@ public class P1DosPipeline : IImportPipeline
     public const string StringSourcesProfile = "p1-dos-1987";
 
     public virtual string ProfileId => StringSourcesProfile;
-    public int RecipeVersion => 1;
+    public int RecipeVersion => 2; // 2 (s231): the game's text font (FONT)
 
     public void Run(ImportContext ctx)
     {
@@ -66,6 +66,11 @@ public class P1DosPipeline : IImportPipeline
         ctx.WritePng($"{CgaRoot}/ui/town.png", CgaArt.Town(Read("PELNOR.IBM")), forceAlpha: true);
         foreach (var (path, image) in CgaArt.Defeat(Read("CEMEN.IBM"), Read("OV1.OVR"), Read("PRT1IBM.PAT")))
             ctx.WritePng($"{CgaRoot}/ui/{path}", image, forceAlpha: true);
+
+        if (ctx.Files.Find("FONT") is { } font)
+            ctx.WriteGameData(Game, $"graphics/fonts/{DosFont.Id}.json", DosFont.ToFontJson(font.Data), indent: 1);
+        else
+            ctx.Warn("FONT not found: the DOS screens keep the remaster's font");
 
         // The game's own lines of the string tables (10-importer.md 7.6).
         // The Bonus build's image and overlays hold them at 1987's offsets, so it resolves 1987's alternatives.

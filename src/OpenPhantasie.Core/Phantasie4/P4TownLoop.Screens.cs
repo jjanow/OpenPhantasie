@@ -407,11 +407,14 @@ public sealed partial class P4TownLoop
                 // The offer is printed again before every spell list (0x36F0); the last pick's result row stays under it.
                 TrainingWindow = new(m.Name, P4TrainingNote.Offer, price, false, hall);
                 var page = 0;
+                string? result = null; // the last lesson's line; _mage goes straight back to the list (no wait, seen on XEiJ, s231)
                 while (m.Spells.Any(s => s == 2))
                 {
                     _window.Clear();
                     _window.Line(GameText.S("p4x.0x3fc6b") + GameText.S("p4x.0x3fc76") + " " + price + GameText.S("p4x.0x3fc81"));
                     _window.Line(GameText.S("p4x.0x3fc97"));
+                    if (result is not null)
+                        _window.Line(result);
                     // _getmagic(member, 8): five pages of 13 in number order, only open (state 2) spells; page buttons, Quit.
                     var size = S.MagicHallPage;
                     var spells = Enumerable.Range(page * size + 1, size).Where(n => n <= P4Member.SpellCount && m.Spells[n - 1] == 2)
@@ -445,14 +448,15 @@ public sealed partial class P4TownLoop
                     {
                         m.Spells[spell - 1] = 1;
                         TrainingWindow = TrainingWindow with { Result = P4LessonResult.Learned };
-                        _window.Line(m.Name + GameText.S("p4x.0x3fcd2"));
+                        result = m.Name + GameText.S("p4x.0x3fcd2");
                     }
                     else
                     {
                         TrainingWindow = TrainingWindow with { Result = P4LessonResult.Failed };
-                        _window.Line(GameText.S("p4x.0x3fcc7"));
+                        result = GameText.S("p4x.0x3fcc7");
                     }
-                    yield return Icons("", P4TownPrompt.Wait); // _mage calls no _spc_wait
+                    if (!m.Spells.Any(s => s == 2)) // the last open spell: the list does not come up again
+                        _window.Line(result);
                 }
             }
             yield return Who(menu: "_mage"); // E: End training = SPACE
@@ -665,7 +669,8 @@ public sealed partial class P4TownLoop
                 yield return P4TownPrompt.Shares;
                 var accounts = P4Town.Deposit(_options, _tables.Towns, Party.Gold, Party.Members.Select(m => m.Account).ToList(),
                     _shares);
-                var per = (long)Math.Truncate(Party.Gold / (0.0001 + _shares.Sum()));
+                var purse = P4Town.Wrapped(_options, Party.Gold) ? Party.Gold - (1L << 32) : Party.Gold; // signed, 0x4BD4
+                var per = (long)Math.Truncate(purse / (0.0001 + _shares.Sum()));
                 BankWindow = new(P4BankView.Deposit,
                     [.. Party.Members.Select((m, i) => new P4BankRow(i, m.Name, m.Account, 0, null, _shares[i]))], per);
                 for (var i = 0; i < accounts.Length; i++)
@@ -680,8 +685,7 @@ public sealed partial class P4TownLoop
             for (var i = 0; i < Party.Members.Count; i++)
             {
                 var m = Party.Members[i];
-                var (_, after) = P4Town.Withdraw(_options, _tables.Towns, m.Account, Party.Gold, long.MaxValue);
-                var limit = after - Party.Gold;
+                var limit = P4Town.WithdrawLimit(_options, _tables.Towns, m.Account, Party.Gold);
                 rows.Add(new(i, m.Name, m.Account, Math.Max(0, limit), null, null));
                 BankWindow = new(P4BankView.Withdraw, [.. rows], null);
                 if (limit <= 0)
@@ -690,9 +694,8 @@ public sealed partial class P4TownLoop
                 _window.Clear();
                 _window.Line($"{m.Name,-10} {GameText.S("p4x.0x3fee5")} {m.Account}  {GameText.S("p4x.0x3feea")} {limit}");
                 yield return Number(limit);
-                var before = Party.Gold;
                 (m.Account, Party.Gold) = P4Town.Withdraw(_options, _tables.Towns, m.Account, Party.Gold, _number);
-                rows[^1] = rows[^1] with { Amount = Party.Gold - before };
+                rows[^1] = rows[^1] with { Amount = Math.Min(_number, limit) };
                 BankWindow = new(P4BankView.Withdraw, [.. rows], null);
             }
             Marked = null;
@@ -780,7 +783,11 @@ public sealed partial class P4TownLoop
             _window.Clear();
         }
         Marked = null;
+        foreach (var m in Party.Members) // 0xE996: leaving the shop runs _equip for everyone
+            Equip(m);
     }
+
+    private void Equip(P4Member m) => P4Equipment.Equip(_options, _tables.Towns, Data.Items, m);
 
     /// <summary><c>_buyitem</c>: "can't pay." / "can't carry more than 9." / "&lt;item&gt; bought." — no confirm.</summary>
     private void Buy(int who, int item)
@@ -815,8 +822,7 @@ public sealed partial class P4TownLoop
         if (_options.TreasuryOn) // the Guild treasury banks a sale at once (11-guild-treasury.md 3)
             Party.Treasury.Add(P4Town.SellPrice(Data.Items.Value(item)), TreasuryEntryKind.Sale);
         else
-            Party.Gold = P4Town.Cap(_options, _tables.Towns, Party.Gold + P4Town.SellPrice(Data.Items.Value(item)),
-                P4Town.GoldPath.Sale);
+            Party.Gold = P4Town.AfterSale(_options, _tables.Towns, Party.Gold, P4Town.SellPrice(Data.Items.Value(item)));
         Party.GoodsCount[item] = Math.Min(255, Party.GoodsCount[item] + 1);
         Party.GoodsTown[item] = Town;
     }
@@ -855,6 +861,7 @@ public sealed partial class P4TownLoop
                     m.Items[i] = 0;
                     m.ItemCharges[i] = 0;
                 }
+                P4Equipment.Clear(m); // _set_dx
             }
         }
         for (var i = 0; i < P4Party.PackSlots; i++)
@@ -894,6 +901,8 @@ public sealed partial class P4TownLoop
                 var m = Party.Members[c];
                 var slot = Array.IndexOf(m.Items, 0);
                 (m.Items[slot], m.ItemCharges[slot]) = (item, charge);
+                if (P4Equipment.CanUse(Data.Items[item], m)) // 0xA6E8: _equip only for an item he can use
+                    Equip(m);
             }
             else if (c == Party.Members.Count)
             {
@@ -904,8 +913,13 @@ public sealed partial class P4TownLoop
                 Sell(item);
         }
         HeldItem = 0;
-        yield return P4TownPrompt.Wait;
+        ShareOutDone = true;
+        yield return P4TownPrompt.Wait; // _spc_wait (0xA7B0), the window still up; _wclose after it
+        ShareOutDone = false;
     }
+
+    /// <summary>The share-out's closing SPACE wait: its window is still up, the list empty, the equipment table filled.</summary>
+    public bool ShareOutDone { get; private set; }
 
     private IEnumerable<P4TownPrompt> Trade()
     {
@@ -930,6 +944,8 @@ public sealed partial class P4TownLoop
             {
                 (HeldItem, charge) = (m.Items[c], m.ItemCharges[c]);
                 (m.Items[c], m.ItemCharges[c]) = (0, 0);
+                P4Equipment.Clear(m); // 0x10AB4: the bytes cleared, then _equip
+                Equip(m);
                 continue;
             }
             c -= P4Member.CarriedSlots;
@@ -943,6 +959,8 @@ public sealed partial class P4TownLoop
                 var to = Party.Members[c];
                 var slot = Array.IndexOf(to.Items, 0);
                 (to.Items[slot], to.ItemCharges[slot]) = (HeldItem, charge);
+                P4Equipment.Clear(to); // 0x10C52
+                Equip(to);
                 HeldItem = 0;
                 continue;
             }
@@ -1044,6 +1062,15 @@ public sealed partial class P4TownLoop
     public Func<GameId, IReadOnlyList<Character?>?>? HallTransferSource { get; set; }
 
     /// <summary>
+    /// QoL SAVE SLOTS (<c>12-save-slots.md</c>, not in the original): one line per save of the game when the player has a
+    /// choice; empty (or null) = no question, <see cref="HallTransferSource"/> reads the one save.
+    /// </summary>
+    public Func<GameId, IReadOnlyList<string>>? HallTransferSaves { get; set; }
+
+    /// <summary>The roster of the save at that index of <see cref="HallTransferSaves"/>.</summary>
+    public Func<GameId, int, IReadOnlyList<Character?>?>? HallTransferSave { get; set; }
+
+    /// <summary>
     /// The characters the open transfer list shows (<c>_show_gm</c>) and which of them are marked (<c>_mark2</c>); empty
     /// outside the transfer.
     /// </summary>
@@ -1089,7 +1116,18 @@ public sealed partial class P4TownLoop
                 yield break;
             source = _choice switch { 0 => GameId.P1, 1 => GameId.P2, _ => GameId.P3 };
         }
-        if (HallTransferSource?.Invoke(source) is not { } roster)
+        var saves = HallTransferSaves?.Invoke(source) ?? [];
+        var save = -1;
+        if (saves.Count > 1)
+        {
+            _window.Clear();
+            _window.Line(GameText.S("core.p4.hall_from_which_save"));
+            yield return Pick([.. saves.Select(s => new P4Choice(s))], menu: "");
+            if (_choice < 0)
+                yield break;
+            save = _choice;
+        }
+        if ((save >= 0 ? HallTransferSave?.Invoke(source, save) : HallTransferSource?.Invoke(source)) is not { } roster)
         {
             _window.Clear();
             _window.Line(GameText.S(source switch
@@ -1172,7 +1210,7 @@ public sealed partial class P4TownLoop
                     break;
                 Party.HallImports[slot] = source == GameId.P3
                     ? P4Hall.FromPhantasieIII(c, slot)
-                    : P4Hall.FromEarlierGame(c, source, slot);
+                    : P4Hall.FromEarlierGame(_tables.Transfer, c, source, slot);
             }
         }
         finally

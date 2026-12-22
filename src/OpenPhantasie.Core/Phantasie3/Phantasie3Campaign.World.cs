@@ -70,7 +70,8 @@ public sealed partial class Phantasie3Campaign
         if (terrain == P3Terrain.Water)
         {
             kind = OverworldMoveKind.Swim;
-            session.CampaignAccess.Swim(); // root 0x2426(0, 1, …): each member rolls Swim [~]
+            if (DamageParty(session, 0, P3DamageReportKind.Swim)) // root 0x2426(0, 1, 1) / Amiga 0xa6b8
+                session.CampaignAccess.PartyDefeatPending = true;
         }
         else if (terrain == P3Terrain.Lava)
         {
@@ -122,7 +123,8 @@ public sealed partial class Phantasie3Campaign
     /// <c>0x1d24a</c> the same): every member with HP &gt; 0 rolls <c>d = rnd(die) + add − 1</c> (<c>rnd</c> = 1…n, n &lt; 1
     /// taken as 1), so a sprung trap (<paramref name="add"/> 0) does 0…die − 1 and the event ops (add 1) 1…die.
     /// <paramref name="lava"/> (kind 3): d = 0 when the member's LCK ≥ the roll, else 27 − roll. A 0 gets the kind's unhurt
-    /// line. True when nobody is left alive.
+    /// line. <see cref="P3DamageReportKind.Swim"/> (kind 1): d = 0 when Swim ≥ <c>rnd(100) − 1</c>, else <c>rnd(5)</c>.
+    /// True when nobody is left alive.
     /// </summary>
     public static bool DamageParty(GameSession session, int die, P3DamageReportKind kind = P3DamageReportKind.Trap,
         int add = 1, bool lava = false)
@@ -140,7 +142,9 @@ public sealed partial class Phantasie3Campaign
                 rows.Add(new P3DamageReportRow(m.Name, P3DamageOutcome.AlreadyDead, 0));
                 continue;
             }
-            var d = Math.Max(0, P3Dice.Rnd(rng, die) + add - 1);
+            var d = kind == P3DamageReportKind.Swim
+                ? m.Skills.Swim >= P3Dice.Rnd(rng, 100) - 1 ? 0 : P3Dice.Rnd(rng, 5)
+                : Math.Max(0, P3Dice.Rnd(rng, die) + add - 1);
             if (lava)
                 d = m.Stats.Luck >= d ? 0 : 27 - d; // ovl3 0x547 → 0x2426 kind 3: LCK (+0x14) against the roll
             if (d == 0)
@@ -254,9 +258,10 @@ public sealed partial class Phantasie3Campaign
 
     /// <summary>
     /// The night watch (root <c>0xee36</c>): every member not Dead or Out falls asleep, a random one is on watch and wakes the
-    /// party when <c>Listen &gt; rnd(100)</c> ("… is on watch and hears them!"), else the party stays asleep.
+    /// party when <c>Listen &gt; rnd(100)</c> ("… is on watch and hears them!"; root <c>0x1d04</c>: the status comes from the
+    /// body, so a Down member wakes Down), else the party stays asleep.
     /// </summary>
-    private static void NightWatch(GameSession session)
+    public static void NightWatch(GameSession session)
     {
         var party = session.Party;
         foreach (var m in party.Members)
@@ -269,7 +274,7 @@ public sealed partial class Phantasie3Campaign
         {
             foreach (var m in party.Members)
                 if (m.Status == CharacterStatus.Sleep)
-                    m.Status = CharacterStatus.Ok;
+                    P3BodyInjuryModule.SetAwake(m);
             session.Note(GameText.F("core.p3.x_is_on_watch_and_hears_them", watcher.Name));
         }
         else
