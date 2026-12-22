@@ -312,7 +312,7 @@ public static partial class UiOverlays
                 Fill(batch, pixel, rowBox, pens[bar.HighlightPen]);
             var label = UiText.S(openMenu.Items[i]); // Speed's '*' is Normal's own text on the Amiga (h81): it never moves
             PixelFont.Draw(batch, pixel, openMenu.ItemX, y + 1, label, pens[lit ? bar.HighlightTextPen : bar.ItemPen]);
-            Hits?.Add(new HitRegion(rowBox, new AmigaMenuItemTag(i)) { Click = i < keys.Count && keys[i].Key != Keys.None ? [keys[i].Key] : [] });
+            Hits?.Add(new HitRegion(rowBox, new AmigaMenuItemTag(i)) { Click = i >= keys.Count ? [] : keys[i].Key != Keys.None ? [keys[i].Key] : [Keys.Enter] });
         }
     }
 

@@ -789,6 +789,7 @@ public partial class Game1 : Game
         _combatUi.P1Speed = () => _p1SpeedPicked || _combatUi.FieldSpeed != AmigaCombatSpeed.Normal ? (int)_combatUi.FieldSpeed : 0;
         if (_session is not null) // IV (and the other screens without a session) has no CombatPresenter fight
             _combatUi.FieldSpeed = CurrentGameSettings.CombatSpeed;
+        _combatUi.AboutChosen = () => _p1About = P1Requesters is { About: not null }; // s232: Info in a fight too
         _combatUi.FieldSpeedChosen = speed => // the Amiga fight's Speed menu sets the game's COMBAT SPEED (s119)
         {
             _p1SpeedPicked = true;

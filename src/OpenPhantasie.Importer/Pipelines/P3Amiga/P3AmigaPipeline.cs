@@ -23,7 +23,7 @@ namespace OpenPhantasie.Importer.Pipelines.P3Amiga;
 public sealed class P3AmigaPipeline : IImportPipeline
 {
     public string ProfileId => "p3-amiga-1.0";
-    public int RecipeVersion => 3; // 2 (s210): III's tables from the Amiga alone (P3AmigaTables); 3 (s212): its two own-wording lines
+    public int RecipeVersion => 4; // 4 (s232): 1.4.0's strings and data; 2 (s210): III's tables from the Amiga alone (P3AmigaTables); 3 (s212): its two own-wording lines
 
     /// <summary>DOS III's tables win when both copies are imported in one run: DOS runs first.</summary>
     public IReadOnlyList<string> RunsAfter => ["p3-dos-1988"];

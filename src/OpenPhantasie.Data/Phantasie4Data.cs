@@ -43,6 +43,21 @@ public sealed class Phantasie4RuleTables
         }
     }
 
+    /// <summary>
+    /// The remaster's own transfer numbers (<c>transfer</c>). An import made before 1.4.0 lacks them, and its disks may be gone
+    /// so that it can't be re-run (10-importer.md 4.4): then the shipped file's.
+    /// </summary>
+    private static P4TransferTables TransferTables(JsonElement r)
+    {
+        if (r.TryGetProperty("transfer", out var t))
+            return Read(t);
+        using var shipped = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(GameDataLocator.ShippedRoot, "phantasie4", FileName)));
+        return Read(shipped.RootElement.GetProperty("transfer"));
+
+        static P4TransferTables Read(JsonElement e) =>
+            new(e.GetProperty("join_xp_per_level").GetInt32(), e.GetProperty("earlier_game_social").GetInt32());
+    }
+
     private static Phantasie4RuleTables Parse(JsonElement r)
     {
         var c = r.GetProperty("creation");
@@ -290,9 +305,7 @@ public sealed class Phantasie4RuleTables
         return new Phantasie4RuleTables
         {
             Tables = new P4Tables(creation, aging, training, towns, combat, outdoor, amounts, services,
-                SharedAgingLoader.Shipped, new P4TransferTables(
-                    r.GetProperty("transfer").GetProperty("join_xp_per_level").GetInt32(),
-                    r.GetProperty("transfer").GetProperty("earlier_game_social").GetInt32())),
+                SharedAgingLoader.Shipped, TransferTables(r)),
             Classes = r.GetProperty("classes").EnumerateArray().Select(x => x.GetString()!).ToList(),
             Races = r.GetProperty("races").EnumerateArray().Select(x => x.GetString()!).ToList(),
             Hall = hall.Select(h => new P4Ancestor(

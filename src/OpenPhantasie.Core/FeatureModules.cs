@@ -70,7 +70,10 @@ public interface IFeatureModule
     FeatureModuleDescriptor Descriptor { get; }
 }
 
-/// <summary>One member's order, as chosen from the combat menu.</summary>
+/// <summary>
+/// One member's order, as chosen from the combat menu, or (<paramref name="Repeated"/>) carried over from the last round.
+/// III tests a cast's target only when it is picked.
+/// </summary>
 public readonly record struct CombatOrderRequest(
     Character Member,
     CombatantPrep Prep,
@@ -79,7 +82,8 @@ public readonly record struct CombatOrderRequest(
     int SpellIndex,
     int HealTargetIndex,
     GameOptions? Rules = null,
-    CombatEncounter? Encounter = null);
+    CombatEncounter? Encounter = null,
+    bool Repeated = false);
 
 /// <summary>
 /// Combat-action hook: a module adds menu orders, packs them at order time and resolves the packed actions it owns.

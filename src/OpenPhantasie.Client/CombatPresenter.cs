@@ -531,13 +531,13 @@ public sealed partial class CombatPresenter
     ];
 
     /// <summary>
-    /// I Amiga's menu strip on the field (h81, s132): Info (no items in a fight `[~]`), Party Options (Beg mercy, Threaten,
+    /// I Amiga's menu strip on the field (h81, s132): Info (About Phantasie, seen in a fight s232), Party Options (Beg mercy, Threaten,
     /// Greetings, Fight, Flee, Show names, Party health: <c>h71 +0x36</c> picks 1–7) and Speed (Fast, Normal, Slow:
     /// <c>h65 +0x27e</c>). The Amiga's items have no keys; the letters are the remaster's (III's).
     /// </summary>
     public static readonly IReadOnlyList<(string TitleId, IReadOnlyList<(Keys Key, string LabelId)> Items)> P1FieldMenus =
     [
-        ("p1field.menu.info", []),
+        ("p1field.menu.info", [(Keys.None, AboutItem)]),
         ("p1field.menu.party_options",
         [
             (Keys.B, "p1field.item.beg_mercy"), (Keys.T, "p1field.item.threaten"), (Keys.G, "p1field.item.greetings"),
@@ -547,6 +547,11 @@ public sealed partial class CombatPresenter
         ("p1field.menu.speed", [(Keys.Add, "p1field.item.fast"), (Keys.OemPlus, "p1field.item.normal"),
             (Keys.OemMinus, "p1field.item.slow")]),
     ];
+
+    private const string AboutItem = "p1map.item.about";
+
+    /// <summary>I Amiga's Info › About Phantasie was picked in a fight (the front end shows requester 27, as on the map).</summary>
+    public Action? AboutChosen { get; set; }
 
     /// <summary>The menus of the field now: I's on the I field, else III's.</summary>
     public IReadOnlyList<(string TitleId, IReadOnlyList<(Keys Key, string LabelId)> Items)> FieldMenus =>
@@ -643,7 +648,7 @@ public sealed partial class CombatPresenter
                 var next = open;
                 do
                     next = (next + (key == Keys.Left ? menus.Count - 1 : 1)) % menus.Count;
-                while (menus[next].Items.Count == 0 && next != open); // I's Info has no items in a fight
+                while (menus[next].Items.Count == 0 && next != open);
                 FieldMenuOpen = next;
                 FieldMenuItem = FirstFieldItem(next);
                 break;
@@ -658,6 +663,8 @@ public sealed partial class CombatPresenter
                 FieldMenuOpen = null;
                 if (item.Key != Keys.None)
                     ActOnFieldItem(session, item.Key);
+                else if (item.LabelId == AboutItem)
+                    AboutChosen?.Invoke();
                 break;
         }
     }
@@ -1378,7 +1385,7 @@ public sealed partial class CombatPresenter
             }
             var repeat = CombatText.RepeatFor(_lastPacked[i], members[i].Class, ranks);
             _lastPacked[i] = session.ChooseAction(i, repeat.Choice, repeat.RankIndex, repeat.SpellIndex,
-                repeat.HealTargetIndex);
+                repeat.HealTargetIndex, repeated: true);
         }
         _amiga = AmigaOrders?.Invoke() == true;
         _p1Orders = !_amiga && OnP1Field;

@@ -228,7 +228,7 @@ public class P4DungeonScreenTests
         };
         var b = s.Game.Battle!;
         s.Tick(16);
-        s.HandleKeys([Keys.F, Keys.LeftShift]); // "... went to face the monsters...": opened 415 ms, waited 328, closed 322
+        s.HandleKeys([Keys.F, Keys.LeftShift]); // "... went to face the monsters...": opened 415 ms, waited 276, closed 276 (s232)
         s.Tick(16);
         Assert.Equal(P4BattlePrompt.Order, b.Prompt);
         Assert.True(s.RoundHolds);
@@ -236,7 +236,7 @@ public class P4DungeonScreenTests
         Assert.DoesNotContain(s.BoxLines(), l => l.Text.Contains(b.Current!.Member.Name, StringComparison.Ordinal));
         s.Tick(410);
         Assert.Single(s.RoundFrame!.Message!);
-        s.Tick(630);
+        s.Tick(530);
         Assert.True(s.RoundHolds);
         s.Tick(20);
         Assert.False(s.RoundHolds);

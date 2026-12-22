@@ -52,6 +52,33 @@ character is not dead." (S437, `0xffc6`). The Amiga does the same (`0x19430`…,
 spell; no fallback to I's Parry roll, OV2 `0x6f2b`); the two refusals before the list:
 `P3CombatModule.CastRefusalBeforeList` (both III order screens).
 
+**Repeated orders (static, DOS root `0x108b1`, Amiga `0x18c48`)** `[C]`: nothing resets an order between rounds. The code
+(`FAR:0x228 + 2i`), the spell (`FAR:0xb57e + 2i`) and the target (record `+0x66`, its only direct writer is the pick,
+`0xff93`) stay until the member is given a new order. When the round's menu opens (`0xf9ca` → `0x108b1` at `0xfa22`), each
+member's stored order is re-checked, in this order:
+
+1. limbs (`0x10a6c` → `0x10be4`): Right Arm ≥ Broken → Parry, Fire Bow with a broken limb → Thrust;
+2. a cast whose spell id is < 1 or > 56 → Thrust (`0x10a9b`…`0x10aae`);
+3. Lunge R2 with no rank 2 → Thrust (`0x10abe`);
+4. a cast whose cost is above the current magic → Thrust (`0x10b19`, code 7; code 16 at `0x10b71` / `0x108fc`); a rank-2 cast
+   with no rank 2 → the rank-1 cast (`0x10900`);
+5. Fire Bow R2 with no rank 2 → Fire Bow R1 (`0x10922`); Right Arm once more → Parry (`0x10949`).
+
+**The target's status is not among them.** It is tested only when the target is picked (`0xff74` Healing, `0xffbe`
+Resurrection). So a **Resurrection order stays on its member after he is raised**, and unless the player changes it the next
+round casts it again: the cast (`0xceec` → `0x18b6`) has no status test either, so the living member goes back to HP 1 with
+magic full and all areas Okay, loses CON 1–2 again (floor 3), and the caster pays the magic. A **repeated Healing on a Dead
+member** also stays; the cast prints its header, spends the magic and heals nobody (`0xceb5`). The Amiga is the same
+(list loop `0x18c82`…`0x18e8c`, Resurrection `0x167d8`…`0x16802` → `0xfbea`, Healing `0x1678e`). The manual does not say what a repeated
+order does. Core: `CombatOrderRequest.Repeated` (`P3CombatModule.TryChoose` then skips the target refusals), the Dead heal
+target in `SpellCaster.ApplyHealingSpell`.
+
+The raised member's own order: `0x18b6` does not touch `FAR:0x228`, and the round reads the status when a turn comes
+(`0xd9ec`), so he keeps the order he had before he died and acts in the same round if his turn is still to come `[C]` static.
+Core keeps the order he holds for the round too (`SpellCaster.ApplySpecial`; I and II clear it). **The remaster still
+differs** for a member who was Dead, Asleep or Out when the round's orders were given: `CombatPresenter.BeginOrders` clears
+his order, so he has none that round and starts again on Parry, where DOS keeps his old one.
+
 From the party menu (not at round start, `combat-round.md` section 1) `0x10be4` re-checks: Right Arm ≥ Broken → Parry; a
 Fire Bow action with any limb ≥ Broken → Thrust. In the attack itself (`0xc03b`) a Down character's Fire Bow becomes Thrust and Right Arm ≥ Broken → Parry.
 

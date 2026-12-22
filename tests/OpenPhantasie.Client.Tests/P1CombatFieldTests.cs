@@ -48,6 +48,7 @@ public class P1CombatFieldTests
         Assert.Equal(6, l.Orders.ChoiceButtons.Count);            // requester 24
         Assert.Equal(new Box(43, 139, 70, 9), l.Orders.ChoiceButtons[0]);
         Assert.Equal(3, l.MenuBar!.Menus.Count);
+        Assert.Equal(["p1map.item.about"], l.MenuBar.Menus[0].Items);
         Assert.Equal(7, l.MenuBar.Menus[1].Items.Count);
         Assert.EndsWith("combat-grave.png", pack.Resolve(l.Grave!));
         Assert.True(File.Exists(pack.Resolve(l.Grave!)));
@@ -567,6 +568,21 @@ public class P1CombatFieldTests
             Assert.True(ui.P1FieldMenuShown);     // the next round's top; the round-end set-up cleared the line (s136)
             Assert.Null(ui.P1LastLine);
         }
+    }
+
+    [OriginalDataFact]
+    public void Info_AboutPhantasie_IsOfferedInAFight() // s232, FS-UAE: the map's item and box, requester 27 over the field
+    {
+        var (s, ui) = Fight(on: true);
+        var shown = 0;
+        ui.AboutChosen = () => shown++;
+        ui.HandleKey(s, Keys.Down);
+        ui.HandleKey(s, Keys.Left); // Party Options -> Info
+        Assert.Equal((0, 0), (ui.FieldMenuOpen, ui.FieldMenuItem));
+        ui.HandleKey(s, Keys.Enter);
+        Assert.Equal(1, shown);
+        Assert.Null(ui.FieldMenuOpen);
+        Assert.True(ui.P1FieldMenuShown); // the round is not used
     }
 
     [OriginalDataFact]

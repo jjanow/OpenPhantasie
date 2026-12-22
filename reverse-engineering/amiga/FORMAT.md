@@ -868,7 +868,10 @@ expanded by `+0x9bc`). Period, volume and length come per step from the script; 
   alerts, which now play in turn after the tone); Show party's close (`+0x33e`, the remaster's Inspect pages opened by the
   town's Show party). s231: the lists' scroll
   gadgets' tone plays when the remaster's list scrolls (the first row shown changes by the cursor or the wheel: transport, the
-  roster lists, the Armory's stock; `P1ListScroll`). The Amiga's pages by five or six rows a click, the remaster's own lists by a row. **No remaster moment:**
+  roster lists, the Armory's stock; `P1ListScroll`). s232 (FS-UAE `[C]`): the Bank's deposit plays the tone at the shares'
+  O.K. (built: after the last member's share, `SessionPrompts.DepositsShared`) and again when "EACH SHARE IS" closes (the
+  remaster's deposit has no such box); its [1] [2] [3], a withdrawal's pick and amount, and entering the Bank, Mystic, Armory or
+  Guild are silent. The Amiga's pages by five or six rows a click, the remaster's own lists by a row. **No remaster moment:**
   WHO WILL SHOP? (the remaster's shopper is the town's member row, changed by 1–6: no chooser opens); the Temple
   (`+0x88e`); the Inn's report `+0xafe` (requester 15 "%-9s IS RESTING %s": the remaster's town Inn puts the rest on the
   message line and opens its menu at once, nothing closes); the entry hand-out `+0x75e` / `+0x7dc` (h5 `+0x34a` → h8
@@ -1766,7 +1769,8 @@ Hunk 78 (DATA, file 0x20860) holds two TextAttrs and the NewScreen:
   67 / 147 (ink 13 / 67 / 148, as filmed; the trailing blanks clear the fight's longer "Party Options   Speed"). It then
   sets Speed's LeftEdge (h81 `+0x2c4`) to 137 (the fight: 185) and SetMenuStrips h81 `+0x270` Info (LeftEdge 2, Width
   55) → `+0x33c` Options (57, 80) → `+0x2c0` Speed (137, 62), Height 10 each: the lit boxes L + 1 … L + W are the film's
-  3–57 / 58–137 / 138–199. Items (IntuiTexts built at run time in h82; their strings h81 `+0x254` " About Phantasie ",
+  3–57 / 58–137 / 138–199. The fight's Info menu is the same one: About Phantasie, whose requester 27 shows over the field with no
+  sound; only a click on the picture closes it (FS-UAE s232 `[C]`; the remaster also takes a key). Items (IntuiTexts built at run time in h82; their strings h81 `+0x254` " About Phantasie ",
   `+0x2e8` … `+0x316` " Inspect ", " Health ", " Cast Spell ", " Use potions ", " Look ", `+0x294` … `+0x2a4` " Fast ",
   "*Normal ", " Slow "). Measured on the exact ashots (s155): item boxes pen 0 with a pen-15 border, 1 row at top and
   bottom and 2 px at the sides: Info x 0–147 rows 9–24, Options 55–172 rows 9–64, Speed 135–212 rows 9–44; items in

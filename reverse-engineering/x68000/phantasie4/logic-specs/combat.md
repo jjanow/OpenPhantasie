@@ -963,13 +963,16 @@ Not read on PC-98: `_enc_mons` / `_echkdisp` line by line, `_equip`'s callers.
       | magic sound (8) after the spell name's `_say` | 385–418 |
 
       No blocked-move sound was heard in a fight. Whole rounds took 7.8 to 19.5 s from the round's first message.
-      Other message speeds were not measured `[~]`: the wait's loop is linear in `contr` 2, the draw part is not.
+      **s232 (same method) `[C]`:** `_bwait` alone takes 0.1 / 54.4 / 166.4 / 276.0 / 387.0 / 550.5 ms at message speed 0 / 1 /
+      3 / 5 / 7 / 10, 55.1 a step, and 271-275 in a fight at 5; `_say` waits by the same law; `_msg(0)` is 549-552 with its
+      `_bwait` at 5. A manual round's first actor comes about 70 ms after the F key (61 and 79), its first pose about 200 later.
+      The Shock Wave takes 69.0 ms a cell over 36 cells and 65.7 over 30 (`_shoot` called directly; the arrow gave its 25).
     - **Built (s231):** Core records each step in this order with the field after it (`P4Battle.Beats.cs`, `TakeBeats`);
       `P4RoundTimeline` gives them the pack's lengths (`combat_timing`); the Client plays them (`P4DungeonScreen.Rounds.cs`)
-      and any key, click or button shows the end. From the table: draw 190, the loop after the step pose 127, `_bwait` 65.6 a
-      speed step (328 at 5: the gap between a damage line and `_msg(0)`), `_msg(0)` 322 after its own `_bwait`, `_say` 47 +
-      `_bwait`. `[~]`: the wait at speeds other than 5 (linear, as the loop is); the Shock Wave's cell, 94, computed from
-      its loops; the 828 before the first actor, measured after automatic walks and used in manual rounds too; where a
+      and any key, click or button shows the end. From the table: draw 190, the loop after the step pose 127, `_bwait` 55.1 a
+      speed step (276 at 5), `_msg(0)` 276 after its own `_bwait`, `_say` 99 + `_bwait`, the Shock Wave's cell 67, 70 before
+      the first actor (s232; s231 had 65.6, 322, 47, 94 and 828). `[~]`: an automatic round's start, not timed by itself (the
+      70 is used there too; the 820-835 above is the gap between two walkers); where a
       flying picture's centre lies in its square.
     - **Read for it `[C]`:** `_e_drpos` draws on the hidden page and pastes, so a change shows when the draw ends (a walker's
       square is empty for one draw). `_mdamage` / `_pdamage` print the damage line on **every** hit, the killing one too, wait,

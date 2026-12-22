@@ -293,6 +293,9 @@ public sealed class SessionPrompts
             : null;
     }
 
+    /// <summary>Counts the Bank deposits whose last share was answered (the front end's tone, s232).</summary>
+    public int DepositsShared { get; private set; }
+
     /// <summary>
     /// Bank D)EPOSIT: start asking the shares (manual p.10, D-049). False — nothing asked — outside a town, with no
     /// party, or with no gold carried (DOS beeps).
@@ -419,6 +422,7 @@ public sealed class SessionPrompts
                     var shares = _shares;
                     _shares = null;
                     s.BankDeposit(shares);
+                    DepositsShared++;
                 }
                 break;
             }

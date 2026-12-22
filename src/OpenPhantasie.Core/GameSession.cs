@@ -1986,9 +1986,12 @@ public sealed partial class GameSession
         RequireCombat().SetAction(memberIndex, packedAction);
     }
 
-    /// <summary>Give member <paramref name="memberIndex"/> a menu order (<see cref="CombatOrders.Choose"/>).</summary>
+    /// <summary>
+    /// Give member <paramref name="memberIndex"/> a menu order (<see cref="CombatOrders.Choose"/>).
+    /// <paramref name="repeated"/>: the order carried over from the last round, not picked now.
+    /// </summary>
     public int ChooseAction(int memberIndex, CombatChoice choice, int rankIndex = 0, int spellIndex = -1,
-        int healTargetIndex = 0)
+        int healTargetIndex = 0, bool repeated = false)
     {
         EnsureMode(GameMode.Combat);
         var enc = RequireCombat();
@@ -1998,7 +2001,7 @@ public sealed partial class GameSession
         var packed = enc.Modules.Choose(
             new CombatOrderRequest(
                 Party.Members[memberIndex], enc.Prep[memberIndex], choice, rankIndex, spellIndex, healTargetIndex, enc.Rules,
-                enc),
+                enc, repeated),
             _rng);
         enc.SetAction(memberIndex, packed);
         return packed;

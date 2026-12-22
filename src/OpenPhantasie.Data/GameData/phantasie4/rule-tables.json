@@ -439,7 +439,7 @@
   "aim_penalty": 15,
   "lunge_penalty": 30,
   "manual_strikes": {
-   "_note": "D4-042 (user s82: manual p. 43): Attack strikes twice, Slash 3-4 times (n = trunc(Hm / 75) + 1). User s84: lower accuracy for more damage: each strike rolls Hm - hit_penalty to hit (Slash's Hm not divided by n) and Attack does full damage (no -1); Slash does 1-2 less than Attack as the manual says (user s86: -(n - 2)); penalties chosen by Claude at the user's request.",
+   "_note": "D4-042 (user s82: manual p. 43): Attack strikes twice, Slash 3-4 times (n = trunc(Hm / 75) + 1). User s84: lower accuracy for more damage: each strike rolls Hm - hit_penalty to hit (Slash's Hm not divided by n) and Attack does full damage (no -1); Slash does 1-2 less than Attack as the manual says (user s86: -(n - 2)); penalties chosen for the remaster at the user's request.",
    "attack": 2,
    "hit_penalty": {
     "attack": 10,

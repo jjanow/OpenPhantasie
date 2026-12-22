@@ -28,7 +28,7 @@ public sealed class P1AmigaPipeline : IImportPipeline
                                              "window 22's labels matched it pixel for pixel (FORMAT.md 8.9). ";
 
     public string ProfileId => "p1-amiga-1.0";
-    public int RecipeVersion => 2; // 2 (s201): I's tables from the Amiga alone (P1AmigaTables)
+    public int RecipeVersion => 3; // 3 (s232): 1.4.0's strings and data; 2 (s201): I's tables from the Amiga alone (P1AmigaTables)
 
     /// <summary>DOS I's tables win when both copies are imported in one run: DOS runs first.</summary>
     public IReadOnlyList<string> RunsAfter => ["p1-dos-1987", "p1-dos-bonus-1991"];

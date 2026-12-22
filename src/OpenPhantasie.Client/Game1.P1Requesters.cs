@@ -308,7 +308,7 @@ public partial class Game1
             : P1BlockedVisit ? null
             : _p1OkSpec is { } spec && P1Requesters is { Menu: not null } layout && _session is { Mode: GameMode.Overworld }
             ? P1MapRequesters.Menu(layout, spec, _ => Keys.Enter)
-            : _p1About && P1Requesters is { About: not null } about && _session is { Mode: GameMode.Overworld or GameMode.Dungeon }
-                ? P1MapRequesters.About(about)
+            : _p1About && P1Requesters is { About: not null } about && _session is { Mode: GameMode.Overworld or GameMode.Dungeon or GameMode.Combat }
+                ? P1MapRequesters.About(about, _session.Mode == GameMode.Combat ? _assets?.Pack?.CombatField?.Palette : null)
                 : null;
 }

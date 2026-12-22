@@ -109,9 +109,9 @@ public static class P1MapRequesters
 
     /// <summary>
     /// s156: requester 27, Info › About Phantasie (h80 <c>+0xcb4</c>): the frame and the logo; the picture is its one gadget,
-    /// whose click (Return) closes it.
+    /// whose click (Return) closes it. <paramref name="palette"/>: the fight's, when it shows over the field (s232); null = the map's.
     /// </summary>
-    public static RequesterScene About(MapRequestersLayout layout)
+    public static RequesterScene About(MapRequestersLayout layout, IReadOnlyList<string>? palette = null)
     {
         ArgumentNullException.ThrowIfNull(layout);
         var a = layout.About ?? throw new InvalidOperationException("The pack has no map_requesters.about.");
@@ -119,7 +119,7 @@ public static class P1MapRequesters
         Frame(ops, a.Box, a.FillPen, a.Borders);
         var pic = new Box(a.Box.X + a.PictureBox.X, a.Box.Y + a.PictureBox.Y, a.PictureBox.W, a.PictureBox.H);
         ops.Add(new RequesterOp(RequesterOpKind.Picture, pic, 0, a.Picture));
-        return new RequesterScene(layout.Palette, ops, [new RequesterHit(pic, Keys.Enter, 0)]);
+        return new RequesterScene(palette ?? layout.Palette, ops, [new RequesterHit(pic, Keys.Enter, 0)]);
     }
 
     /// <summary>Requester 22 as stored (`p1field.req.black_knights`, RUN / FIGHT / SURRENDER).</summary>

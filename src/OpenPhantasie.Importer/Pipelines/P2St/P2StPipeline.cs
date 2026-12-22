@@ -21,7 +21,7 @@ public sealed class P2StPipeline : IImportPipeline
     public string ProfileId => "p2-st-1.0";
 
     /// <summary>2 (s163): the remaster's wording for the lines the ST lacks (shared / I tables, II's DOS-I-only ids).</summary>
-    public int RecipeVersion => 2;
+    public int RecipeVersion => 3; // 3 (s232): 1.4.0's strings and data
 
     public void Run(ImportContext context)
     {

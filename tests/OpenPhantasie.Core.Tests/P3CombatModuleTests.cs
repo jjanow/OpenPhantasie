@@ -489,6 +489,46 @@ public class P3CombatModuleTests
     }
 
     [OriginalDataFact]
+    public void RepeatedCast_KeepsItsMember_WhateverHisStatus_ButNotWithTooLittleMagic()
+    {
+        // Root 0x108b1 (each round's order list, Amiga 0x18c48): limbs, spell id and magic only, never the target's status.
+        var caster = Hero("CASTER", CharacterClass.Priest);
+        caster.SpellsKnown = new int[57];
+        caster.SpellsKnown[SpellId.Resurrection] = caster.SpellsKnown[SpellId.HealingI] = 1;
+        caster.MagicCur = caster.MagicMax = 99;
+        var other = Hero("OTHER");
+        other.Stats = other.Stats with { Con = 12 };
+        var (enc, _, _) = Fight(Manual, [caster, other], [Cat()]);
+        int Cast(int spell, bool repeated) => enc.Modules.Choose(new CombatOrderRequest(caster, enc.Prep[0],
+            CombatChoice.Cast, 0, spell, 1, enc.Rules, enc, repeated), new Script());
+        var thrust = P3CombatModule.Pack(new(P3Action.Thrust, 1));
+
+        // Resurrection on a living member: refused when picked, kept when repeated; it puts him back to HP 1, CON - 1..2.
+        Assert.Equal(thrust, Cast(SpellId.Resurrection, repeated: false));
+        var packed = Cast(SpellId.Resurrection, repeated: true);
+        Assert.Equal(CombatAction.CastResurrection(1), packed);
+        enc.SetAction(1, thrust);
+        SpellCaster.ResolveCombatCast(enc, 0, packed, new Script(1), new List<string>());
+        Assert.Equal((CharacterStatus.Ok, 1, 11), (other.Status, other.HpCur, other.Stats.Con));
+        Assert.Equal(thrust, enc.Prep[1].PackedAction); // root 0x18b6 leaves his order: he still acts this round
+
+        // Healing on a Dead member: the same; the cast spends its magic and heals nobody (root 0xceb5).
+        (other.Status, other.HpCur) = (CharacterStatus.Dead, 0);
+        Assert.Equal(thrust, Cast(SpellId.HealingI, repeated: false));
+        packed = Cast(SpellId.HealingI, repeated: true);
+        Assert.Equal(CombatAction.CastHealing(SpellId.HealingI, 1), packed);
+        var magic = caster.MagicCur;
+        var log = new List<string>();
+        SpellCaster.ResolveCombatCast(enc, 0, packed, new Script(), log);
+        Assert.Equal((CharacterStatus.Dead, 0), (other.Status, other.HpCur));
+        Assert.Equal(magic - Magic.MagicPointCost(SpellId.HealingI, SpellSlots.For(GameId.P3)), caster.MagicCur);
+        Assert.Single(log); // the cast's own line only
+
+        caster.MagicCur = 0;
+        Assert.Equal(thrust, Cast(SpellId.Resurrection, repeated: true));
+    }
+
+    [OriginalDataFact]
     public void Resurrection_OutsideAFight_ThePickedMember_NotDeadCostsNothing()
     {
         // Root 0x8f1f..0x8f85: the cost, the pick, then the status: "This character is not dead." with no magic spent.

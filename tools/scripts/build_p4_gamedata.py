@@ -779,7 +779,7 @@ def rule_tables(ct, nm, hall, spell_list):
                                         "trunc(Hm / 75) + 1). User s84: lower accuracy for more damage: each strike rolls "
                                         "Hm - hit_penalty to hit (Slash's Hm not divided by n) and Attack does full damage "
                                         "(no -1); Slash does 1-2 less than Attack as the manual says (user s86: -(n - 2)); "
-                                        "penalties chosen by Claude at the user's request.",
+                                        "penalties chosen for the remaster at the user's request.",
                                "attack": 2, "hit_penalty": {"attack": 10, "slash": 20}},
             "arrow_flame": {"hit": [50, 100], "damage": [15, 25]},
             "weakness_factor": [0.8, 0.6, 0.4, 0.2],

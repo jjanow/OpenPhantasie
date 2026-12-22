@@ -461,9 +461,11 @@ public class SessionPromptsTests
         p.Answer(2); // 2 shares
         p.Answer(1); // Bob 1
         Assert.Equal(["0", "1", "2", "3"], p.Current!.Options); // the dead may get 0
+        Assert.Equal(0, p.DepositsShared);
         p.Answer(2); // Cid 1
 
         Assert.Null(p.Current);
+        Assert.Equal(1, p.DepositsShared); // I Amiga's tone (s232)
         Assert.Equal((450, 225, 225), (a.GoldInBank, b.GoldInBank, c.GoldInBank));
         Assert.Equal(0, s.Party.GoldCarried);
     }
@@ -488,6 +490,7 @@ public class SessionPromptsTests
         p.Answer(3); // Ann 3 shares
         Assert.True(p.CancelBankDeposit());
         Assert.Null(p.Current);
+        Assert.Equal(0, p.DepositsShared);
         Assert.Equal((7, 7, 900), (a.GoldInBank, b.GoldInBank, s.Party.GoldCarried));
     }
 }

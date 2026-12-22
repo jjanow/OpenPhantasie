@@ -12,7 +12,7 @@ public abstract class P3C64PipelineBase : IImportPipeline
 {
     public abstract string ProfileId { get; }
 
-    public int RecipeVersion => 3; // 1 (s218): III's tables and the starter party from the C64; 2 (s220): the C64 art pack;
+    public int RecipeVersion => 4; // 4 (s232): 1.4.0's strings and data; 1 (s218): III's tables and the starter party from the C64; 2 (s220): the C64 art pack;
     // 3 (s221): the lines the C64 prints in its own wording (en.own.<profile>.json, tools/scripts/p3_c64_own_wording.json)
 
     /// <summary>DOS III's, the Amiga's and the Apple's tables win when one of them is imported in the same run: they run first.</summary>

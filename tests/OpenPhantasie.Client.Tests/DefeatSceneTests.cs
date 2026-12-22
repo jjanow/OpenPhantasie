@@ -30,17 +30,20 @@ public class DefeatSceneTests
     }
 
     [Theory]
-    [InlineData(0.0, 90)]
-    [InlineData(1.99, 90)]  // one step done: the first redraw is the whole door
-    [InlineData(2.0, 89)]   // two steps: top 89 rows at y 15
-    [InlineData(45.0, 46)]  // 45 steps
-    [InlineData(89.0, 2)]   // 89 steps
-    [InlineData(90.0, 0)]   // 90 steps: only the black top row is left, nothing to see
-    [InlineData(900.0, 0)]
-    public void Door_SinksOneRowAStep_ItsBottomStaysAt104(double steps, int height)
+    [InlineData(0, 90)]
+    [InlineData(8, 90)]   // step 1 (VBL 4) redraws the whole door
+    [InlineData(9, 89)]   // step 2: top 89 rows at y 15
+    [InlineData(264, 38)] // step 53, the last of the 5-VBL ones
+    [InlineData(268, 38)]
+    [InlineData(269, 37)] // step 54, then 4 VBLs a step
+    [InlineData(273, 36)]
+    [InlineData(409, 2)]  // step 89
+    [InlineData(413, 0)]  // step 90: only the black top row is left, nothing to see
+    [InlineData(4130, 0)]
+    public void Door_SinksOneRowAStep_ItsBottomStaysAt104(int vbl, int height)
     {
-        // s156: a step is the traced 413 VBLs / 90 (s141 Hatari: 4 Vsyncs + the blit), not the code's bare 4 VBLs.
-        Assert.Equal(height, DefeatScene.DoorHeightAt(steps * DefeatScene.DoorSeconds / DefeatScene.Steps));
+        // s232, Hatari per step: 53 steps of 5 VBLs, then 37 of 4 (413, as s141's total).
+        Assert.Equal(height, DefeatScene.DoorHeightAt(vbl / DefeatScene.VblHz));
         var frame = new DefeatSceneFrame(height, false);
         if (height > 0)
             Assert.Equal(104, frame.DoorY + frame.DoorHeight);
@@ -60,7 +63,7 @@ public class DefeatSceneTests
         var clock = new DefeatSceneClock();
         Assert.Equal(new DefeatSceneFrame(90, false), clock.Observe(SessionPromptKind.PartyDefeat, 10));
         Assert.Equal(new DefeatSceneFrame(90, false), clock.Observe(SessionPromptKind.DefeatOutcome, 20)); // starts now
-        Assert.Equal(46, clock.Observe(SessionPromptKind.DefeatOutcome, 20 + DefeatScene.DoorSeconds / 2).DoorHeight);
+        Assert.Equal(50, clock.Observe(SessionPromptKind.DefeatOutcome, 20 + DefeatScene.DoorSeconds / 2).DoorHeight);
         Assert.Equal(new DefeatSceneFrame(0, false), clock.Observe(SessionPromptKind.DefeatOutcome, 26.9)); // gone (6.87 s), 3 s wait
         Assert.Equal(new DefeatSceneFrame(0, true), clock.Observe(SessionPromptKind.DefeatOutcome, 29.9)); // the face
     }
@@ -75,7 +78,7 @@ public class DefeatSceneTests
         Assert.Equal(new DefeatSceneFrame(90, false), clock.Observe(SessionPromptKind.DefeatOutcome, 20, 3));
         Assert.True(clock.HoldRunning);
         Assert.Equal(90, clock.Observe(SessionPromptKind.DefeatOutcome, 22.9, 3).DoorHeight);
-        Assert.Equal(46, clock.Observe(SessionPromptKind.DefeatOutcome, 23 + DefeatScene.DoorSeconds / 2, 3).DoorHeight);
+        Assert.Equal(50, clock.Observe(SessionPromptKind.DefeatOutcome, 23 + DefeatScene.DoorSeconds / 2, 3).DoorHeight);
         Assert.False(clock.HoldRunning);
 
         clock.Observe(SessionPromptKind.PartyDefeat, 40, 3);
@@ -83,7 +86,7 @@ public class DefeatSceneTests
         clock.EndHold();
         clock.Observe(SessionPromptKind.DefeatOutcome, 51, 3);
         Assert.False(clock.HoldRunning);
-        Assert.Equal(46, clock.Observe(SessionPromptKind.DefeatOutcome, 51 + DefeatScene.DoorSeconds / 2, 3).DoorHeight);
+        Assert.Equal(50, clock.Observe(SessionPromptKind.DefeatOutcome, 51 + DefeatScene.DoorSeconds / 2, 3).DoorHeight);
     }
 
     [Fact]

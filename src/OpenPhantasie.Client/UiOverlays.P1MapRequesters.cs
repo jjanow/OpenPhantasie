@@ -31,7 +31,7 @@ public static partial class UiOverlays
                     Outline(batch, pixel, r, pens[op.Pen]);
                     break;
                 case RequesterOpKind.Picture:
-                    if (assets?.Get(op.Text) is { } picture)
+                    if (assets?.GetIn(op.Text, layout.Palette, scene.Palette) is { } picture)
                         batch.Draw(picture, r, Color.White);
                     break;
                 default:

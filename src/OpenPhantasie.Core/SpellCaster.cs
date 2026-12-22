@@ -448,6 +448,10 @@ public static class SpellCaster
         if (targetIndex < 0) targetIndex = 0;
 
         var target = encounter.Party.Members[targetIndex];
+        // III (root 0xceb5, Amiga 0x1678e): a target Dead when the cast comes (a repeated order, or killed this round) gets
+        // nothing and no line of his own; the magic is spent.
+        if (encounter.Rules.Game == GameId.P3 && target.Status == CharacterStatus.Dead)
+            return MagicResult.Ok("", mpSpent: cost, log: log);
         var tier = spellIndex + 1;
         var heal = Magic.HealingAmount(tier, Roll0To99(rng));
         var gained = Magic.ApplyHealing(target, heal);
@@ -685,7 +689,7 @@ public static class SpellCaster
                         P3Spells.AfterResurrection(encounter.Rules, raised, rng); // III: HP 1, magic full, body whole, CON −1…2
                     encounter.Party.DosLiving.Resurrected(encounter.Party.Members); // success path only
                     var slot = encounter.Party.Members.IndexOf(raised);
-                    if ((uint)slot < (uint)encounter.Prep.Length)
+                    if (!picks && (uint)slot < (uint)encounter.Prep.Length) // III's 0x18b6 leaves the raised member's order
                         encounter.Prep[slot].PackedAction = CombatAction.Cleared;
                     if (!picks) // III prints the cast's own line only (0xceec: header 0xbf9a, 0x18b6, the magic, no text)
                         log.Add(GameText.F("core.magic.x_is_resurrected", raised.Name));

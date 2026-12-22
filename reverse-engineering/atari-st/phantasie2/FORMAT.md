@@ -785,8 +785,10 @@ combat round (7.3), the fight's start / end (17 / 18) and the ending (32, the cl
   EmuTOS's AES is DRI's GEM AES, the source Atari's was made from. The glyphs past 0x7E are never asked for: the alert strings, II's lines and typed names are ASCII
   (`P2StFontTests.EverythingTheBoxesAndTheEndingDraw_HasAGlyph`).
 - **Remaster (s156), the defeat:** the ghost row shows only once line 1's hold is over (`P2DefeatSounds.GhostsShown`: objdump, `0x12d4c` line 1 and its 3000 ms, `0x12d54` `0x12b5e` the ghosts, `0x12d5e` 23; `0x12a8a` only lays out the
-  slots, nothing is drawn before), the row empty until then. The door takes the traced 413 VBL (6.87 s at 60 Hz) spread
-  evenly over its 90 steps (`DefeatScene.DoorVbl`; which steps the blits slow is not measured `[~]`). A fate line waits
+  slots, nothing is drawn before), the row empty until then. The door takes the traced 413 VBL (6.87 s at 60 Hz):
+  steps 1-53 (h 90-38) 5 VBL each, steps 54-90 4 each (`DefeatScene.DoorHeightAt`). Hatari s232 `[C]`, two equal runs with
+  breakpoints at `0x12d8c`-`0x12de4`: a blit takes 263,240 cycles at h 90 and 39,100 at h 1, and costs a fifth VBL while it is
+  longer than a frame. Measured with EmuTOS's blit; on a real TOS the change-over could fall on another step. A fate line waits
   for the running sound with its 21 (s231).
 - **Remaster (s163), seen live in the Client** (Xvfb, `parity/capture_s163_client.md`, `OPENPHANTASIE_SOUND_TRACE`): a
   lost fight opens the scene on "[original text]" (`Game1.AfterFightEnded` adds no report after II's

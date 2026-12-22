@@ -255,14 +255,25 @@ public sealed class AssetCatalog : IDisposable
         if (tex is null || !IsDimTown(townId) || Pack?.Palettes.GetValueOrDefault(layout.DimFrom ?? "") is not { } from
             || Pack.Palettes.GetValueOrDefault(layout.DimPalette ?? "") is not { } to)
             return tex;
-        if (_dimmed.TryGetValue(name, out var hit))
+        return RecolouredAs(name, tex, from, to);
+    }
+
+    /// <summary>Picture <paramref name="name"/> with the pens of <paramref name="from"/> in the colours of <paramref name="to"/>.</summary>
+    public Texture2D? GetIn(string name, IReadOnlyList<string> from, IReadOnlyList<string> to) =>
+        Get(name) is not { } tex ? null
+        : from.SequenceEqual(to) ? tex
+        : RecolouredAs($"{name}|{string.Concat(to)}", tex, from, to);
+
+    private Texture2D RecolouredAs(string key, Texture2D tex, IReadOnlyList<string> from, IReadOnlyList<string> to)
+    {
+        if (_dimmed.TryGetValue(key, out var hit))
             return hit;
         var data = new Color[tex.Width * tex.Height];
         tex.GetData(data);
         Recolour(data, from, to);
         var dimmed = new Texture2D(_device, tex.Width, tex.Height);
         dimmed.SetData(data);
-        return _dimmed[name] = dimmed;
+        return _dimmed[key] = dimmed;
     }
 
     private readonly Dictionary<string, Texture2D> _dimmed = new();

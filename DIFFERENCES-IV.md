@@ -579,7 +579,7 @@ one into a platform difference (not a conflict).
 - **Decision (user s82):** manual by default, the X68000 code's behaviour as a rules option (the D4-035…054 blanket call, see the note above D4-035).
 - **Remaster:** `p4.strikes` (`P4Combat.Strikes`: Attack 2, Slash n = 3–4; each strike is the code's own hit and damage roll).
 - **Reading (user s84):** the developers meant lower accuracy for more damage: every strike that lands does full
-  damage, with a to-hit penalty per strike, Attack's smaller than Slash's. Numbers left to Claude: Attack −10 and Slash
+  damage, with a to-hit penalty per strike, Attack's smaller than Slash's. Numbers chosen for the remaster: Attack −10 and Slash
   −20 to hit on every strike: `MeleeHitChance` Hm − 10 (Attack) / Hm − 20 (Slash, not divided by n);
   `MeleeDamage` drops the Attack −1 offset; Thrust keeps +1.
 - **Slash damage (user s86: obey the manual):** Slash does 1–2 less damage than Attack (p. 43): offset −(n − 2), i.e.

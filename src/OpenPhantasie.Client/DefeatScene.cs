@@ -62,8 +62,8 @@ public static class DefeatScene
 
     /// <summary>
     /// The whole sinking: 90 steps × 4 VBLs = 360 VBLs by the code, 413 VBLs = 6.87 s at 60 Hz traced on Hatari (s141
-    /// <c>capture_s141_sounds.md</c>: the door's blits add 53 VBLs). s156: the remaster takes the traced total, spread evenly
-    /// over the steps (which steps the blits slow is not measured `[~]`).
+    /// <c>capture_s141_sounds.md</c>: the door's blits add 53 VBLs). s232, traced per step: the first 53 steps (heights 90–38,
+    /// a blit longer than a frame) take 5 VBLs each, the last 37 take 4 (<see cref="DoorHeightAt"/>).
     /// </summary>
     public const double DoorVbl = 413;
 
@@ -92,8 +92,12 @@ public static class DefeatScene
     {
         if (seconds <= 0)
             return DoorHeightClosed;
-        var steps = (int)Math.Floor(seconds / DoorSeconds * Steps + 1e-9);
-        var h = Math.Min(DoorHeightClosed, DoorHeightClosed + 1 - steps);
+        // Hatari s232: step k is drawn at VBL 5k - 1 up to k = 54 and every 4 VBLs from there; step 1 redraws the whole door.
+        const int lastSlowDraw = 5 * 54 - 1, heightThere = DoorHeightClosed + 1 - 54;
+        var vbl = (int)Math.Floor(Math.Min(seconds, DoorSeconds) * VblHz + 1e-6);
+        var h = vbl < lastSlowDraw
+            ? Math.Min(DoorHeightClosed, DoorHeightClosed + 1 - (vbl + 1) / 5)
+            : heightThere - (vbl - lastSlowDraw) / VblPerStep;
         return h <= 1 ? 0 : h; // the last step draws only the door's black top row: nothing left to see
     }
 

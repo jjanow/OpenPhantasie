@@ -24,7 +24,7 @@ public sealed class P3DosPipeline : IImportPipeline
     public string ProfileId => "p3-dos-1988";
 
     /// <summary>2 (s160): adds the CGA picture pack. 3 (s163): the remaster's wording for the lines III lacks.</summary>
-    public int RecipeVersion => 3;
+    public int RecipeVersion => 4; // 4 (s232): 1.4.0's strings and data
 
     public void Run(ImportContext context)
     {

@@ -102,8 +102,8 @@ if HP < 1 or status == Dead:
   cost) writes a line. **Built:** `SpellCaster.AsksMember` / `CanPickMember` (the pick, never the elemental),
   `CastOutOfCombat` (cost, status → S437 with no magic spent, S486), `P3CombatModule.CastRefusal` (S437 → Thrust), the
   order's member in `CombatAction.CastResurrection`, `P3Spells.AfterResurrection`. A repeated order (next round's default)
-  passes the refusals again, so it becomes Thrust once the member lives `[~]` (the original's default not read). The
-  manual gives no chance of failure for #44, so this is not a conflict.
+  stays Resurrection on the same member even once he lives, and raises him again (HP 1, CON −1…2): `[C]` static,
+  `combat-actions-and-ranks.md` section 2 "Repeated orders". The manual gives no chance of failure for #44, so this is not a conflict.
 - So Phantasie I's death step (status DEAD + CON loss at death) must **not** be used for III.
 
 **Who casts outside a fight** `[C]` static (root `0x8d8a`, the cast button before `0x8e50`): Dead (0) and Out (3) are refused, and so

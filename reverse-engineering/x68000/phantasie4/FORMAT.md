@@ -1378,8 +1378,8 @@ runs `_clrtdraw`, `_tw_open` (window 32 at (160, 20), 312 × 348, flag 0: no fil
 shot shows the window grey (colour 14), the box's two rows / columns of colour 1 above / left and colour 15 below / right
 (the dark ones reach the outer corners, one pixel shorter on the inner row / column), the text in plain font 0 (ink 87
 pixels wide, font 0's), colour 0. Then the AN sheet (argument 0 with `_town_anim` only) and `_wcls(32)`. **Built:** the pack's `welcome.please_wait` (`x68k_p4_anim.py`) and the Client draws it before "Welcome!" for 1374 ms
-(the sheet's read, decode and copy and `_wcls`, measured above), 275 ms (the `_wcls` part alone `[~]`, not timed on its
-own) for the ending's `_tload(1)`, which loads no sheet (`parity/shots/p4-remaster-please-wait.png`, the hold lengthened
+(the sheet's read, decode and copy and `_wcls`, measured above), 242 ms (from the text drawn to `_wcls`'s end, XEiJ
+s232 `[C]`) for the ending's `_tload(1)`, which loads no sheet (`parity/shots/p4-remaster-please-wait.png`, the hold lengthened
 in the build's copy for the shot). `[~]`: the picture appears at once (its 319 ms copy is not animated); the text box
 already lists the street's menu during both holds. `_tw_open`'s grey border and sunken frame round the window are not
 drawn, **decided by the user (s159): no border** (measured against the s157 layout: the street's 312 × 348 window

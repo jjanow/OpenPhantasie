@@ -93,7 +93,9 @@ public sealed class P3CombatModule : ICombatActionModule, IMonsterMeleeModule
             request.RankIndex + 1, rules);
         if (choice.Action == P3Action.CastSpell)
         {
-            var target = request.Encounter is { } enc && (uint)request.HealTargetIndex < (uint)enc.Party.Members.Count
+            // A repeated cast keeps its member untested: the round's order list (root 0x108b1, Amiga 0x18c48) re-checks the
+            // limbs, the spell id and the magic, never the target's status (combat-actions-and-ranks.md section 2).
+            var target = !request.Repeated && request.Encounter is { } enc && (uint)request.HealTargetIndex < (uint)enc.Party.Members.Count
                 ? enc.Party.Members[request.HealTargetIndex]
                 : null;
             var slots = SpellSlots.For(rules);

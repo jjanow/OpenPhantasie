@@ -50,9 +50,6 @@ dotnet --version   # confirm
 dotnet new install MonoGame.Templates.CSharp
 ```
 
-## Claude Code
-Installed per Anthropic's current docs; confirmed in the terminal and the VS Code extension before Phase 3.
-
 ## Verification checklist
 - [x] Ghidra available via snap (`ghidra` / `ghidra.analyzeHeadless`);
       `ghidra_12.1_PUBLIC` installed — GUI window not re-confirmed in Phase 8,
@@ -66,8 +63,6 @@ Installed per Anthropic's current docs; confirmed in the terminal and the VS Cod
 - [x] `dotnet new mgdesktopgl -n SanityCheck` scaffolds and `dotnet run`s a
       blank MonoGame window — scaffold, build, and `dotnet run` all succeeded
       (net9.0); window launched in this session for visual confirmation
-- [x] Claude Code responds inside this repo from both terminal and VS Code —
-      running in this session (v2.1.196)
 
 ## Done-criteria for Phase 2
 All boxes above checked, with Ghidra and DOSBox confirmed against the Phase 1 files.

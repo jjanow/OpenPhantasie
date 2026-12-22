@@ -349,6 +349,11 @@ malformed file (`FileNotFoundException`, `InvalidDataException`, a truncated rea
   Client calls it at start when the import holds a stale version (`ImportScreen.OpenRefresh`: the import screen opens
   with the progress line, then the report). So a DOS III import made before s160 (recipe 1, no CGA pack) or before
   s163 (recipe 2, no fallback lines) gets both at the next start, from its own files (`ImportRefreshTests`).
+- **Raise the recipe whenever a pipeline's output changes**, shipped packs, `rule-tables.json` and string ids included: a
+  pipeline writes its own copy of them into the import. Release step (s232): `tools/scripts/check_import_recipes.sh OLD_TREE
+  NEW_TREE OUT_DIR < versions.txt` imports each version with the last release and fails when the new importer would leave
+  it behind. s231 had changed all 14 pipelines' output and raised only DOS I's; IV would not have started after the update
+  (`transfer` missing). IV now takes the shipped `transfer` when the import has none (the disks may be gone).
 - A run builds into `import.tmp/` and swaps on success, so a failed run leaves the old import working.
 - Adding a second version later (e.g. Amiga I after DOS I) adds only what it feeds (the Amiga pack); outputs from other
   versions stay. If two versions can feed the same output, the matrix's preferred version wins.

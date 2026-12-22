@@ -103,7 +103,8 @@
       "rows": 10, "bar_pen": 0, "text_pen": 13, "text_y": 1, "font": "amiga-topaz-8",
       "box_pen": 0, "border_pen": 15, "item_pen": 15, "highlight_pen": 15, "highlight_text_pen": 0,
       "menus": [
-        { "title": "p1field.menu.info", "title_x": 12, "highlight": [8, 0, 40, 9], "items": [] },
+        { "title": "p1field.menu.info", "title_x": 12, "highlight": [3, 0, 55, 9], "items": ["p1map.item.about"],
+          "box": [0, 9, 148, 16], "item_height": 10, "item_x": 14, "item_y": 12, "item_select": [4, 13, 140, 8] },
         { "title": "p1field.menu.party_options", "title_x": 67, "highlight": [58, 0, 128, 10],
           "items": ["p1field.item.beg_mercy", "p1field.item.threaten", "p1field.item.greetings", "p1field.item.fight",
             "p1field.item.flee", "p1field.item.show_names", "p1field.item.party_health"],

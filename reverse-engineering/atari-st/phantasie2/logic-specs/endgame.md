@@ -469,7 +469,7 @@ while the door sinks Return waits for the judgement; a dim `>` at the line's end
 slot of the row turns from ghost to its fate as that member's line shows, as the ST's fate loop redraws it); no box covers the picture (`../parity/shots/remaster-p2-defeat-banner.png`,
 `remaster-p2-defeat-scene.png`, `remaster-p2-defeat-fates.png`). Timing (static reads,
 `../FORMAT.md` section 10.3/section 10.4): the door sinks into the floor while the first page after the banner shows, once the astral line's 3 s hold is over (90 steps
-over the traced 413 VBL, 6.87 s at 60 Hz: 4 Vsyncs each plus the drawing; which steps the drawing slows is not measured `[~]`; the US release on a US ST, decided); the sign right after it, the face 3 s later; until the face shows, the outcome
+over the traced 413 VBL, 6.87 s at 60 Hz: steps 1-53 take 5 VBL, 54-90 take 4, `[C]` Hatari s232, `../FORMAT.md` section 10.4; the US release on a US ST, decided); the sign right after it, the face 3 s later; until the face shows, the outcome
 page holds only the Astral Plane line, as the ST prints the speech and the fates after it), and the portrait row (ghost portraits `portrait.ghost`,
 then each fate: cleared / race portrait / UNDEAD portrait) at the ST's y 158 (`DefeatScene`, `DefeatSceneClock`, `SessionPrompts.ShownDefeat`). In combat a member who dies carries the
 ST's mark `portrait.death-mark` on its portrait for 500 ms (`CombatPresenter.HasDeathMark`); the ST then drops the dead

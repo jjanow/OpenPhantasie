@@ -546,6 +546,30 @@ public partial class AmigaOrdersScreenTests
         Assert.Equal(CombatAction.CastSpell(SpellId.QuicknessI), ui.PackedOrder(1));
     }
 
+    [OriginalDataFact]
+    public void ARepeatedResurrection_StaysTheOrder_OnceItsMemberLives()
+    {
+        // Root 0x108b1 / Amiga 0x18c48: the next round's list keeps the cast; only a new pick tests the target.
+        var (s, ui) = AtOrders(amiga: false);
+        Teach(s, SpellId.Resurrection);
+        var target = s.Party.Members[2];
+        var hp = target.HpCur;
+        (target.Status, target.HpCur) = (CharacterStatus.Dead, 0);
+        ui.HandleKey(s, Keys.Enter); // HERO0 keeps his order
+        var cast = CombatPresenter.MenuChoices(s).ToList().IndexOf(CombatChoice.Cast);
+        foreach (var key in new[] { Keys.D1 + cast, Keys.D4, Keys.D4, Keys.Enter, Keys.D3 }) // #44 on HERO2
+            ui.HandleKey(s, key);
+        Assert.Equal(CombatAction.CastResurrection(2), ui.PackedOrder(1));
+
+        (target.Status, target.HpCur) = (CharacterStatus.Ok, hp);
+        ui.Start(s);
+        while (ui.OptionCursor != CombatText.DefaultPartyOptionIndex)
+            ui.HandleKey(s, Keys.Down);
+        ui.HandleKey(s, Keys.Enter); // FIGHT
+        Assert.Equal(CombatPhase.Orders, ui.Phase);
+        Assert.Equal(CombatAction.CastResurrection(2), ui.PackedOrder(1));
+    }
+
     [Fact]
     public void RepeatFor_ARankTwoFireflash_KeepsItsRank_WhileTwoRanksLive()
     {

@@ -24,7 +24,7 @@ public class P4WelcomeTests
         Assert.Equal((156, 81, 14, 0), (p.X, p.Y, p.Back, p.Colour)); // XEiJ shot s156
         Assert.Equal((4, 80, 304, 16, 1, 15), (p.BoxX, p.BoxY, p.BoxWidth, p.BoxHeight, p.Dark, p.Light)); // _whole
         Assert.Equal(1374, P4DungeonScreen.PleaseWaitHold(p, ending: false)); // AN sheet 283.4 + 592.4 + 222.6, _wcls 274.5
-        Assert.Equal(275, P4DungeonScreen.PleaseWaitHold(p, ending: true));   // _tload(1): no sheet, the _wcls part
+        Assert.Equal(242, P4DungeonScreen.PleaseWaitHold(p, ending: true));   // _tload(1): no sheet, the _wcls part
         Assert.Equal(0, P4DungeonScreen.PleaseWaitHold(null, ending: false));
     }
 

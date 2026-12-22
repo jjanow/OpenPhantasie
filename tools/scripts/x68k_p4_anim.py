@@ -88,7 +88,7 @@ DOOR_HOLD_MS = 790              # _animdoor: the open door's copy to the street'
 # pixels, font 0's), colour 0. Times (s151 XEIJ_PCTRACE): sheet read 283.4 + decode 592.4 + copy 222.6, then _wcls 274.5
 # = 1373.7 ms; without the sheet (the ending's _tload(1)) only the _wcls part, 274.5 ms [~] (not timed on its own).
 PLEASE_WAIT = {'at': [156, 81], 'back': 14, 'colour': 0, 'box': [4, 80, 304, 16], 'frame': [1, 15], 'hold_ms': 1374,
-               'hold_no_sheet_ms': 275}
+               'hold_no_sheet_ms': 242}
 WELCOME = {'at': [156, 81], 'back': 1, 'colour': 15, 'hold_ms': 1137, 'cover_ms': 319, 'please_wait': PLEASE_WAIT}
 
 NOTE = ("P4.X _setanim / _anima (FORMAT.md 6.10, tools/scripts/x68k_p4_anim.py) [C]: frames = the frame records 0x45764 "
