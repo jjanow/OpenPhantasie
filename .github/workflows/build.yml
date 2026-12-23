@@ -1,96 +1,42 @@
-# Builds OpenPhantasie for players (s174). Runs only for a release (user s174): pushing a tag v1.2.3 runs the tests,
-# builds the Windows, Linux and macOS downloads as version 1.2.3 and publishes them as a GitHub release; the game's
-# self-updater reads the latest release (UpdateService). Ordinary pushes and pull requests run nothing. A manual run
-# (Actions > Build > Run workflow) builds artifacts as version 0.0.0-ci.N (they never update themselves) and publishes
-# nothing.
+# Builds the macOS downloads. Everything else is tested, built and published
+# from the maintainer's PC, which starts this workflow. Tags, pushes and pull requests run nothing.
 name: Build
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to build
+        required: true
+      version:
+        description: Version, such as 1.2.3
+        required: true
 
 permissions:
   contents: read
 
-env:
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - name: Test
-        run: dotnet test OpenPhantasie.sln -c Release -p:TreatWarningsAsErrors=true
-
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            rids: win-x64
-          - os: ubuntu-latest
-            rids: linux-x64
-          - os: macos-latest
-            rids: osx-arm64 osx-x64
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-      - name: Version
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          else
-            echo "VERSION=0.0.0-ci.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
-          fi
       - name: Package
-        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          for rid in ${{ matrix.rids }}; do
-            python tools/scripts/package_release.py --rid "$rid" --version "$VERSION" --out dist \
-              --repository "$GITHUB_REPOSITORY"
+          for rid in osx-arm64 osx-x64; do
+            python3 tools/scripts/package_release.py --rid "$rid" --version "$VERSION" --out dist --repository "$GITHUB_REPOSITORY"
           done
       - uses: actions/upload-artifact@v7
         with:
-          name: OpenPhantasie-${{ matrix.os }}
-          path: |
-            dist/*.zip
-            dist/*.tar.gz
+          name: mac
+          path: dist/*.tar.gz
           if-no-files-found: error
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          notes=docs/release-notes/${GITHUB_REF_NAME}.md
-          ls -l dist
-          if [ -f "$notes" ]; then
-            gh release create "$GITHUB_REF_NAME" dist/* --title "OpenPhantasie ${GITHUB_REF_NAME#v}" --notes-file "$notes"
-          else
-            gh release create "$GITHUB_REF_NAME" dist/* --title "OpenPhantasie ${GITHUB_REF_NAME#v}" --generate-notes
-          fi
+          retention-days: 7
