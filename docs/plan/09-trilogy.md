@@ -117,7 +117,7 @@ RE plan and status: `03c-phantasie3-re.md`. Formats: `reverse-engineering/dos/ph
   portraits, town and title pictures, scrolls, and under the AMIGA SCREENS switch the Amiga's combat field, orders
   screen, Bank / Trade / spell / heal windows and menu bar. Also `dos-cga.json` (DOS CGA, never the default;
   `03c-phantasie3-re.md`) and `apple2.json`.
-- **Left:** nothing open (s233).
+- **Left:** nothing open (s234).
 
 ## T5 — One game, four titles
 
@@ -168,7 +168,7 @@ specs in its `logic-specs/`.
   figures (`_hpix`), the window-34 lists (spell list, Transportation, creation), item icons (font 2), `_ewait` / typed
   prompts / `_numin` / shipwright window / hover look, Welcome!, the title's `_disk(0)` panel, `_sklup`'s level-up
   window, the combat spell list (`_getmagic(member, 0)`), the sound effects (`VDATA`, MSM6258 ADPCM, FORMAT 6.13).
-  Left: nothing open (s233); accepted `[~]`s stay in the specs.
+  Left: nothing open (s234); accepted `[~]`s stay in the specs.
 
 ---
 

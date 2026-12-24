@@ -111,9 +111,8 @@ public sealed partial class P4DungeonScreen
         switch (b.Prompt)
         {
             case P4BattlePrompt.Options when b.AutoCombat:
-                // Q fights to the end without the options menu (_xpopt 0): each key shows the next round.
-                b.ChooseOption(P4EncounterOption.AutoCombat);
-                ResetBattleUi();
+                // Q fights to the end without the options menu (_xpopt 0): RunOn, or a key where no round can be shown.
+                NextAutoRound(b);
                 break;
             case P4BattlePrompt.Options:
                 foreach (var o in OptionOrder)
@@ -339,6 +338,8 @@ public sealed partial class P4DungeonScreen
         }
         switch (b.Prompt)
         {
+            case P4BattlePrompt.Options when b.AutoCombat && AutoRunsOn:
+                break; // the next round starts by itself
             case P4BattlePrompt.Options when b.AutoCombat:
                 lines.Add(new(PadS("p4.battle.auto_continue"), MenuLineStyle.Header));
                 break;
@@ -424,6 +425,7 @@ public sealed partial class P4DungeonScreen
     private string BattleHelp(P4Battle b) => _mode == BattleMode.Speed ? UiText.S("p4.battle.help_speed")
         : RoundHolds ? UiText.S("p4.battle.help_skip_round") : b.Prompt switch
     {
+        P4BattlePrompt.Options when b.AutoCombat && AutoRunsOn => UiText.S("p4.battle.help_skip_round"),
         P4BattlePrompt.Options when b.AutoCombat => UiText.S("p4.battle.help_next_round"), // s193 (E28)
         P4BattlePrompt.Options => UiText.S("p4.battle.help_options"),
         P4BattlePrompt.Order => _mode switch

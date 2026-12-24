@@ -227,6 +227,60 @@ public class P4DungeonScreenTests
         Assert.InRange(start, 321, 375);
         Assert.InRange(t.OrdersList + 2 * t.OrdersMember + start, 787, 854);
         Assert.InRange(t.OrdersList + 6 * t.OrdersMember + start, 966, 1089);
+        Assert.InRange(t.OptionsDraw + 2 * t.OptionsMember, 246, 249); // between Auto combat's rounds
+        Assert.InRange(t.OptionsDraw + 6 * t.OptionsMember, 569, 580);
+    }
+
+    /// <summary>User, s234: Q runs from round to round with no key; a key shows a round's end, Esc's question holds the next.</summary>
+    [OriginalDataFact]
+    public void AutoCombat_RunsFromRoundToRound_ByItself()
+    {
+        var pack = GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P4)).Find("x68000");
+        var longest = 0;
+        for (var seed = 1; seed <= 10; seed++)
+        {
+            var s = new P4DungeonScreen(Synthetic(true, seed, 0x22, 0x23, 0x01, 0x00)) { Assets = new AssetCatalog(null!, pack) };
+            var b = s.Game.Battle!;
+            s.Tick(16);
+            s.HandleKeys([Keys.Q]);
+            var asked = false;
+            for (var i = 0; i < 200_000 && b.Prompt == P4BattlePrompt.Options; i++)
+            {
+                Assert.True(s.RoundHolds);
+                if (b.Round == 1 && !asked)
+                {
+                    asked = true;
+                    s.HandleKeys([Keys.Escape]);
+                    s.Tick(600_000);
+                    s.Tick(600_000);
+                    Assert.Equal(1, b.Round);
+                    Assert.False(s.RoundHolds);
+                    Assert.DoesNotContain(s.BoxLines(), l => l.Text == UiText.S("p4.battle.auto_continue"));
+                    Assert.Equal(UiText.S("p4.battle.help_skip_round"), s.Help);
+                    (s.OriginalSlots, s.SlotSaved) = (true, k => k == 1);
+                    s.HandleKeys([Keys.N, Keys.F9]); // the Load page lies over the fight and holds it too
+                    Assert.Equal(P4SystemPage.Load, s.SystemPage);
+                    s.Tick(600_000);
+                    Assert.Equal(1, b.Round);
+                    s.HandleKeys([Keys.Space]);
+                    Assert.Null(s.SystemPage);
+                    s.Tick(16);
+                    Assert.True(b.Round == 2 || b.Prompt != P4BattlePrompt.Options);
+                    continue;
+                }
+                if (b.Round == 2)
+                {
+                    // A key or a pad button: the round's end, and at once the next round.
+                    s.HandleKeys(seed % 2 == 0 ? [Keys.Space] : s.PadKeys([Buttons.B], [Buttons.B], [], out _));
+                    Assert.True(b.Round == 3 || b.Prompt != P4BattlePrompt.Options);
+                    continue;
+                }
+                s.Tick(16);
+            }
+            Assert.NotEqual(P4BattlePrompt.Options, b.Prompt);
+            longest = Math.Max(longest, b.Round);
+        }
+        Assert.True(longest > 3, $"longest fight: {longest} rounds");
     }
 
     /// <summary>combat.md section 16.11: a fight's steps are shown in their own time; a key only shows their end.</summary>

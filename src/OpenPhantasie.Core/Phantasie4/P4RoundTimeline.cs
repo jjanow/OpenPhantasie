@@ -20,9 +20,12 @@ namespace OpenPhantasie.Core;
 /// <param name="OrdersList"><c>_membermenu</c>'s list, drawn before an automatic round's start, without its rows.</param>
 /// <param name="OrdersMember">What each member adds to it.</param>
 /// <param name="OrdersEnd">The Command window restored after the orders (<c>_paste_buf</c>).</param>
+/// <param name="OptionsDraw"><c>_eoptinit</c> between two rounds of Auto combat, without its rows.</param>
+/// <param name="OptionsMember">What each member adds to it.</param>
 public sealed record P4CombatTiming(double Draw, double PoseHold, double Turn, double StepGap, double FlightCell, double WaveCell,
     double Flash, double SayDraw, double MessageOpen, double MessageClose, double WaitPerSpeed, double DamageLead, double RoundStart,
-    double OrdersList = 0, double OrdersMember = 0, double OrdersEnd = 0);
+    double OrdersList = 0, double OrdersMember = 0, double OrdersEnd = 0,
+    double OptionsDraw = 0, double OptionsMember = 0);
 
 /// <summary>What the field shows from <see cref="At"/> milliseconds on.</summary>
 /// <param name="Balloon"><c>_say</c>'s text and the square of who says it.</param>
@@ -147,6 +150,9 @@ public sealed class P4RoundTimeline
                     t += wait + timing.MessageClose;
                     window = null;
                     Show(After() with { Message = null });
+                    break;
+                case P4BeatKind.OptionsRedrawn:
+                    t += timing.OptionsDraw + timing.OptionsMember * b.Members.Count;
                     break;
                 case P4BeatKind.OrdersList:
                     t += timing.OrdersList + timing.OrdersMember * b.Members.Count;

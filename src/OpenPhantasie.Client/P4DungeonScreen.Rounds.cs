@@ -35,6 +35,32 @@ public sealed partial class P4DungeonScreen
         if (_round is not null)
             _roundMs += milliseconds;
         SyncRound();
+        RunOn();
+    }
+
+    /// <summary>
+    /// Auto combat goes from round to round by itself, as the original's (user, s234). Without <c>combat_timing</c> a round is
+    /// over as soon as it starts, so there a key still asks for the next one, or the whole fight would pass unseen.
+    /// </summary>
+    private bool AutoRunsOn => Assets?.Pack?.CombatTiming is not null;
+
+    /// <summary>Starts Auto combat's next round once the last one has been shown; a question or page over the fight holds it.</summary>
+    private void RunOn()
+    {
+        if (!AutoRunsOn || _round is not null || MainMenuAsked || SystemUp || !Game.LoopBuilt
+            || Game.Battle is not { AutoCombat: true, Prompt: P4BattlePrompt.Options } b)
+            return;
+        NextAutoRound(b);
+        Game.Follow();
+        if (Game.Battle is null)
+            ResetBattleUi();
+        SyncRound();
+    }
+
+    private void NextAutoRound(P4Battle b)
+    {
+        b.ChooseOption(P4EncounterOption.AutoCombat);
+        ResetBattleUi();
     }
 
     /// <summary>Takes the fight's new steps, and ends a round that has been shown.</summary>
@@ -79,12 +105,14 @@ public sealed partial class P4DungeonScreen
         SoundOn && Assets?.Pack?.AdpcmEffects is { } fx && fx.EffectsFor(moment) is [var n, ..]
             ? 2000.0 * (fx.Lengths[n] - 1) / fx.SampleRateHz : 0;
 
-    /// <summary>Shows the round's end at once; true when that is all the key does.</summary>
+    /// <summary>Shows the round's end at once (Auto combat then goes on); true when that is all the key does.</summary>
     public bool SkipRound()
     {
         SyncRound();
         var held = RoundHolds;
         _round = null;
+        if (held)
+            RunOn();
         return held;
     }
 

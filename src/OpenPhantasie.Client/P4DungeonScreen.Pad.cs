@@ -229,6 +229,7 @@ public sealed partial class P4DungeonScreen
             if (Game.Battle is { } b)
                 return b.Prompt switch
                 {
+                    P4BattlePrompt.Options when b.AutoCombat && AutoRunsOn => UiText.S("p4.pad.help_skip_round"),
                     P4BattlePrompt.Options when b.AutoCombat => UiText.S("p4.pad.help_next_round"), // s193 (E28)
                     P4BattlePrompt.Options => UiText.S("p4.pad.help_battle_options"),
                     P4BattlePrompt.Order => _mode switch

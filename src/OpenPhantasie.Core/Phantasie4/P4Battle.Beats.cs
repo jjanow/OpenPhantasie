@@ -40,6 +40,11 @@ public enum P4BeatKind
     Sound,
 
     /// <summary>
+    /// <c>_eoptinit</c> after a round of Auto combat: the option window is drawn again, and the next round goes on with no key.
+    /// </summary>
+    OptionsRedrawn,
+
+    /// <summary>
     /// <c>_membermenu</c> with no key to wait for (an automatic round): the list of the members' actions is drawn in the
     /// Command window, a row each, before the round starts.
     /// </summary>

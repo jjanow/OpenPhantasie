@@ -24,7 +24,7 @@ public sealed class P4X68kPipeline : IImportPipeline
 
     public string ProfileId => "p4-x68000-1.02";
     /// <summary>2 (s163): the remaster's wording for the shared lines IV shows (its Hall's save messages).</summary>
-    public int RecipeVersion => 4; // 4 (s233): an automatic round's start in combat_timing; 3 (s232): 1.4.0's strings and data
+    public int RecipeVersion => 5; // 5 (s234): the time between Auto combat's rounds; 4 (s233): an automatic round's start in combat_timing; 3 (s232): 1.4.0's strings and data
 
     public void Run(ImportContext context)
     {

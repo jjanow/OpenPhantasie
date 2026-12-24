@@ -7,7 +7,7 @@ public class P4RoundTimelineTests
 {
     private static readonly P4CombatTiming Timing = new(Draw: 190, PoseHold: 127, Turn: 2, StepGap: 16, FlightCell: 25,
         WaveCell: 94, Flash: 23, SayDraw: 47, MessageOpen: 415, MessageClose: 322, WaitPerSpeed: 65.6, DamageLead: 42,
-        RoundStart: 70, OrdersList: 410, OrdersMember: 42, OrdersEnd: 275);
+        RoundStart: 70, OrdersList: 410, OrdersMember: 42, OrdersEnd: 275, OptionsDraw: 84, OptionsMember: 82);
 
     private static P4FieldFigure At(int square, int facing = 0, bool step = false) => new(square, null, null, facing, false, step);
 
@@ -42,6 +42,8 @@ public class P4RoundTimelineTests
         Assert.Equal(70, Play(5, 0, start).Length); // the monsters surprise the party: no orders
         Assert.Equal(345, Play(5, 0, end, start).Length); // measured 321-375 from the F key
         Assert.Equal(410 + 2 * 42 + 345, Play(5, 0, list, end, start).Length); // measured 787-854 for two members
+        var again = Beat(P4BeatKind.OptionsRedrawn, figures: At(17)) with { Members = members };
+        Assert.Equal(84 + 2 * 82, Play(0, 0, again).Length); // Auto combat's next round: measured 246-249
         Assert.Equal(Play(5, 0, list, end, start).Length, Play(0, 0, list, end, start).Length); // drawing, not a wait
     }
 

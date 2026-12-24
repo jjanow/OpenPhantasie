@@ -646,7 +646,7 @@ public sealed partial class P4Battle
     /// refusal, Fight, or a flight that leaves members on the field goes on to the members' orders (<see cref="GiveOrders"/>).
     /// Flee runs every able member's automatic turn with the flight flag (an exit square: he leaves; else he walks toward
     /// the nearest open exit). Q / R let the party strategy pick the option (<see cref="PartyStrategy"/>) and give every
-    /// member automatic orders; after Q the client keeps choosing Q while <see cref="AutoCombat"/> holds.
+    /// member automatic orders; after Q the client chooses Q again by itself while <see cref="AutoCombat"/> holds.
     /// </summary>
     public void ChooseOption(P4EncounterOption option)
     {
@@ -659,7 +659,10 @@ public sealed partial class P4Battle
         foreach (var m in Members)
             PrepareMove(m);
         var auto = option is P4EncounterOption.AutoCombat or P4EncounterOption.AutoRound;
+        var runsOn = AutoCombat && option == P4EncounterOption.AutoCombat;
         AutoCombat = option == P4EncounterOption.AutoCombat;
+        if (runsOn)
+            Beat(P4BeatKind.OptionsRedrawn);
         if (auto)
             option = PartyStrategy();
         switch (option)

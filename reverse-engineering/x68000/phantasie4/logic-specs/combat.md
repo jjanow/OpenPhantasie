@@ -998,8 +998,11 @@ Not read on PC-98: `_enc_mons` / `_echkdisp` line by line, `_equip`'s callers.
       window restored (`orders_end`) and 70 to the first actor (`round_start`), 345 after the F key; before them in an
       automatic round 410 + 42 a member (`orders_list`, `orders_member`: 839 with 2 members, 923 with 4,
       1007 with 6). A round in which the monsters surprise the party skips `_enc_opt` (`0x2293E`) and has the 70 only. The
-      beats give the time only: the list is not shown growing in the Command window. Not built: `_eoptinit`'s 246–580
-      between Q's rounds, where the Client waits for a key. `[~]`: the surprised round's 70 (from the code, not timed);
+      beats give the time only: the list is not shown growing in the Command window. Between Q's rounds (s234, user: Q runs on
+      by itself, as here) `_eoptinit` takes 84 + 82 a member (`options_draw`, `options_member`: 248 with 2 members, 576 with
+      6), then the option's message, and the Client starts the round with no key (`RunOn`); a key shows a round's end at once,
+      and a pack without `combat_timing` waits for a key between rounds. `[~]`: the 82 a member once some are down or gone (measured with all standing);
+      the surprised round's 70 (from the code, not timed);
       where a flying picture's centre lies in its square.
     - **Read for it `[C]`:** `_e_drpos` draws on the hidden page and pastes, so a change shows when the draw ends (a walker's
       square is empty for one draw). `_mdamage` / `_pdamage` print the damage line on **every** hit, the killing one too, wait,
