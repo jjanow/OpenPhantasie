@@ -218,6 +218,17 @@ public class P4DungeonScreenTests
         Assert.NotEqual(P4BattlePrompt.Options, s.Game.Battle!.Prompt);
     }
 
+    /// <summary>combat.md section 16.11: the pack's start of a round, by hand (F key) and automatic (the list of orders first).</summary>
+    [OriginalDataFact]
+    public void ThePack_HasBothStartsOfARound()
+    {
+        var t = GraphicsPackCatalog.Load(GameDataRepository.DefaultPathFor(GameId.P4)).Find("x68000")!.CombatTiming!;
+        var start = t.OrdersEnd + t.RoundStart;
+        Assert.InRange(start, 321, 375);
+        Assert.InRange(t.OrdersList + 2 * t.OrdersMember + start, 787, 854);
+        Assert.InRange(t.OrdersList + 6 * t.OrdersMember + start, 966, 1089);
+    }
+
     /// <summary>combat.md section 16.11: a fight's steps are shown in their own time; a key only shows their end.</summary>
     [OriginalDataFact]
     public void ARound_PlaysInItsTime_AndAKeyShowsItsEnd()

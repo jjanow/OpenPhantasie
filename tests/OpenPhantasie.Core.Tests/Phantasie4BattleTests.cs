@@ -191,6 +191,9 @@ public class Phantasie4BattleTests
         var o = P4Battle.Outdoor(Manual, T, B, Party(), new SeededRandomSource(3), new P4OutdoorFight(false, true, false, false, 1), 6);
         Assert.Equal(1, o.Round);
         Assert.Equal(P4BattlePrompt.Options, o.Prompt);
+        var beats = o.TakeBeats().Select(x => x.Kind).ToList(); // no orders, so no Command window to draw (16.11)
+        Assert.Equal(P4BeatKind.RoundStart, beats[0]);
+        Assert.DoesNotContain(P4BeatKind.OrdersEnd, beats);
     }
 
     [OriginalDataFact]

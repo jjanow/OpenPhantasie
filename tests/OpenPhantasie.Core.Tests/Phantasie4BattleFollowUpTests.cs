@@ -254,11 +254,12 @@ public class Phantasie4BattleFollowUpTests
         Assert.Equal(P4BattleEnd.AllKilled, b.End);
         Assert.Equal(
             [
-                P4BeatKind.RoundStart, P4BeatKind.Say, P4BeatKind.Sound, P4BeatKind.Turn, P4BeatKind.Sound, P4BeatKind.Turn,
+                P4BeatKind.OrdersEnd, P4BeatKind.RoundStart, P4BeatKind.Say, P4BeatKind.Sound, P4BeatKind.Turn, P4BeatKind.Sound,
+                P4BeatKind.Turn,
                 P4BeatKind.Swing, P4BeatKind.Flash, P4BeatKind.Swing, P4BeatKind.Sound, P4BeatKind.Open, P4BeatKind.Line,
                 P4BeatKind.Wait,
-            ], beats.Take(13).Select(x => x.Kind));
-        Assert.Contains("damage", beats[11].Text, StringComparison.Ordinal);
+            ], beats.Take(14).Select(x => x.Kind));
+        Assert.Contains("damage", beats[12].Text, StringComparison.Ordinal);
         Assert.Equal([P4BeatKind.Sound, P4BeatKind.Line, P4BeatKind.Close, P4BeatKind.Redraw], beats.TakeLast(4).Select(x => x.Kind));
         Assert.Contains("fell", beats[^3].Text, StringComparison.Ordinal);
         Assert.Contains(beats[^2].Figures, f => f.Monster is not null); // he stands until the window has closed

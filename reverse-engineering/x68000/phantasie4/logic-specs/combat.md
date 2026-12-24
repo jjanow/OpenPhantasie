@@ -957,7 +957,7 @@ Not read on PC-98: `_enc_mons` / `_echkdisp` line by line, `_equip`'s callers.
       | `_say` (action name, Miss!) to the next event | 356 / 375 / 420 |
       | `_msg` with a text to its wait | 406 / 415 / 460 |
       | `_bwait` to the next action | 550 / 650 / 740 |
-      | last pose of a walk to the next actor's `_chrexe` | 820–835 |
+      | last pose of an automatic round's walks to the first `_chrexe` (s233: "The start of a round") | 820–835 |
       | noise (effect 0) after `_b_face` | 0.2 (390–450 apart in a walk) |
       | damage sound (7) after the flash's redraw ends | 37–48, 1 before the damage line |
       | magic sound (8) after the spell name's `_say` | 385–418 |
@@ -965,15 +965,42 @@ Not read on PC-98: `_enc_mons` / `_echkdisp` line by line, `_equip`'s callers.
       No blocked-move sound was heard in a fight. Whole rounds took 7.8 to 19.5 s from the round's first message.
       **s232 (same method) `[C]`:** `_bwait` alone takes 0.1 / 54.4 / 166.4 / 276.0 / 387.0 / 550.5 ms at message speed 0 / 1 /
       3 / 5 / 7 / 10, 55.1 a step, and 271-275 in a fight at 5; `_say` waits by the same law; `_msg(0)` is 549-552 with its
-      `_bwait` at 5. A manual round's first actor comes about 70 ms after the F key (61 and 79), its first pose about 200 later.
+      `_bwait` at 5. A manual round's first actor comes 61 and 79 ms after `_membermenu` returns (not after the F key: see
+      "The start of a round"), its first pose about 200 later.
       The Shock Wave takes 69.0 ms a cell over 36 cells and 65.7 over 30 (`_shoot` called directly; the arrow gave its 25).
+    - **The start of a round, measured (s233, same method, speed 5; 2, 4 and 6 members) `[C]`.** After the orders,
+      `_enc_opt` always calls `_membermenu` (`0x1C4F6`), then `_calmove` for each member; from round 2 on `_reset_act`
+      (`0x22678`) follows; then `_enc_patk(1)`. `_membermenu` clears the Command window, prints a row per member (`_pset`),
+      saves the window (`_cut_buf`) and draws the numbers. In a manual round (`_xpopt` > 1) it then waits for a key; with Q or R it does
+      not. Both ways it ends by restoring the window (`_paste_buf`). There is no `_bwait` and no `_msg` on the way: all of it is
+      drawing, so the message speed does not change it. "First actor" is his first name, turn or picture.
+
+      | Step | ms (min / median / max) |
+      |---|---|
+      | automatic: `_membermenu` up to `_paste_buf` | 2 members 481 / 486 / 495 (23 rounds), 4 members 540 / 549 / 551 (3), 6 members 632 / 636 / 644 (21); 471 with one of two gone |
+      | `_paste_buf`, both kinds | 271–280 |
+      | `_calmove`; `_reset_act` | 9 with 2 members, 19 with 4, 29 with 6; 21 (none in round 1) |
+      | from there to the first actor: a member, a monster | 2 / 24 / 123 (33), 40 / 50 / 108 (23) |
+      | **R, Auto round: orders done (`_membermenu` entered) to the first actor** | 2 members 787, 834, 840; 4 members 835, 886, 887; 6 members 1031, 1088 |
+      | **Q, Auto combat, first round: the same** | 2 members 795, 831; 6 members 1011 |
+      | **Q, the following rounds: the same** | 2 members 795 / 834 / 896 (18), 6 members 966 / 1019 / 1069 (18) |
+      | **manual: F key to the first actor** | 2 members 321 / 354 / 371 (4), 6 members 372 and 375 (a third round had no actor for 15 s: left out) |
+
+      Q's first round has the same path as R's; the later rounds differ only before the orders. There Q runs from the last
+      actor of the round into the next with no key: `_eoptinit` 246–249 (2 members) or 569–580 (6), the option's message
+      (`_msg` and its `_bwait`, 1.0 s), then the orders. After R the options menu is drawn (390 more) and waits. From the
+      message to the first member's first turn takes 67–300 (`_try_cast` and `_b_amove` choosing).
     - **Built (s231):** Core records each step in this order with the field after it (`P4Battle.Beats.cs`, `TakeBeats`);
       `P4RoundTimeline` gives them the pack's lengths (`combat_timing`); the Client plays them (`P4DungeonScreen.Rounds.cs`)
       and any key, click or button shows the end. From the table: draw 190, the loop after the step pose 127, `_bwait` 55.1 a
-      speed step (276 at 5), `_msg(0)` 276 after its own `_bwait`, `_say` 99 + `_bwait`, the Shock Wave's cell 67, 70 before
-      the first actor (s232; s231 had 65.6, 322, 47, 94 and 828). `[~]`: an automatic round's start, not timed by itself (the
-      70 is used there too; the 820-835 above is the gap between two walkers); where a
-      flying picture's centre lies in its square.
+      speed step (276 at 5), `_msg(0)` 276 after its own `_bwait`, `_say` 99 + `_bwait`, the Shock Wave's cell 67
+      (s232; s231 had 65.6, 322, 47 and 94). The start of a round (s233): 275 for the
+      window restored (`orders_end`) and 70 to the first actor (`round_start`), 345 after the F key; before them in an
+      automatic round 410 + 42 a member (`orders_list`, `orders_member`: 839 with 2 members, 923 with 4,
+      1007 with 6). A round in which the monsters surprise the party skips `_enc_opt` (`0x2293E`) and has the 70 only. The
+      beats give the time only: the list is not shown growing in the Command window. Not built: `_eoptinit`'s 246–580
+      between Q's rounds, where the Client waits for a key. `[~]`: the surprised round's 70 (from the code, not timed);
+      where a flying picture's centre lies in its square.
     - **Read for it `[C]`:** `_e_drpos` draws on the hidden page and pastes, so a change shows when the draw ends (a walker's
       square is empty for one draw). `_mdamage` / `_pdamage` print the damage line on **every** hit, the killing one too, wait,
       then the wound line in the same window, then either `_msg(0)` or the second sound, "fell!" and `_msg(0)`; the

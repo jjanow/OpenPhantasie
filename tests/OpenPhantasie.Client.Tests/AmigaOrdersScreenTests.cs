@@ -521,7 +521,7 @@ public partial class AmigaOrdersScreenTests
             ui.OrderLabelFor(s, 1)); // no hook: I's / II's wording
         ui.SpellName = i => P3Data.GetSpell(i).Name;
         Assert.Equal(P3Data.GetSpell(SpellId.FireflashI + 1).Name, ui.OrderLabelFor(s, 1));
-        Assert.Equal(UiText.S("combattext.parry"), ui.OrderLabelFor(s, 3)); // other orders as before
+        Assert.Equal(UiText.S("combattext.thrust"), ui.OrderLabelFor(s, 3)); // other orders as before; his first is Thrust (root 0xd55b)
     }
 
     [OriginalDataFact]
@@ -568,6 +568,82 @@ public partial class AmigaOrdersScreenTests
         ui.HandleKey(s, Keys.Enter); // FIGHT
         Assert.Equal(CombatPhase.Orders, ui.Phase);
         Assert.Equal(CombatAction.CastResurrection(2), ui.PackedOrder(1));
+    }
+
+    [OriginalDataTheory]
+    [InlineData(CharacterStatus.Dead)]
+    [InlineData(CharacterStatus.Sleep)]
+    [InlineData(CharacterStatus.Out)]
+    public void AMemberWhoCannotBeAsked_KeepsHisOrder(CharacterStatus status)
+    {
+        // Root 0x108b1 tests no status before its re-checks; the status only replaces the text of the line.
+        var (s, ui) = AtOrders(amiga: false);
+        s.Party.Members[0].Skills = s.Party.Members[0].Skills with { Attack = 160 }; // Aim needs the skill (D3-013)
+        ui.HandleKey(s, Keys.D1 + CombatPresenter.MenuChoices(s).ToList().IndexOf(CombatChoice.Aim)); // HERO0
+        var aim = ui.PackedOrder(0);
+        Assert.True(P3CombatModule.TryUnpack(aim, out var order));
+        Assert.Equal(P3Action.Aim, order.Action);
+
+        var member = s.Party.Members[0];
+        var hp = member.HpCur;
+        (member.Status, member.HpCur) = (status, status == CharacterStatus.Dead ? 0 : hp);
+        NextRoundOrders(s, ui);
+        Assert.Equal(1, ui.OrderMember); // he is not asked
+        Assert.Equal(aim, ui.PackedOrder(0));
+        Assert.Equal(aim, s.Combat!.Prep[0].PackedAction); // woken or raised this round, he acts on it
+
+        (member.Status, member.HpCur) = (CharacterStatus.Ok, hp);
+        NextRoundOrders(s, ui);
+        Assert.Equal(0, ui.OrderMember);
+        Assert.Equal(aim, ui.PackedOrder(0));
+    }
+
+    [OriginalDataTheory]
+    [InlineData(false, CharacterStatus.Dead)]
+    [InlineData(false, CharacterStatus.Sleep)]
+    [InlineData(true, CharacterStatus.Dead)]
+    [InlineData(true, CharacterStatus.Out)]
+    public void ACasterWhoCannotBeAsked_KeepsHisCast(bool amiga, CharacterStatus status)
+    {
+        var (s, ui) = AtOrders(amiga);
+        Teach(s, SpellId.HealingI);
+        var caster = s.Party.Members[1];
+        var cast = CombatAction.CastHealing(SpellId.HealingI, 2);
+        s.SetPartyAction(1, cast);
+        (caster.Status, caster.HpCur) = (status, status == CharacterStatus.Dead ? 0 : caster.HpCur);
+        NextRoundOrders(s, ui);
+        Assert.Equal(cast, ui.PackedOrder(1));
+        Assert.Equal(cast, s.Combat!.Prep[1].PackedAction);
+        Assert.Equal(UiText.S(status switch
+        {
+            CharacterStatus.Dead => "p3combat.is_dead",
+            CharacterStatus.Sleep => "p3combat.is_asleep",
+            _ => "p3combat.is_out",
+        }), UiOverlays.OrdersMemberLine(caster, ui.PackedOrder(1), P3Data)); // the line shows the status, not the order
+    }
+
+    [OriginalDataFact]
+    public void TheFirstOrder_IsTheSavedOption()
+    {
+        // Root 0xd55b: a new character's record holds Thrust (creation, ovl2 0x255e), not Parry.
+        var (s, ui) = AtOrders();
+        for (var i = 0; i < s.Party.Members.Count; i++)
+        {
+            Assert.True(P3CombatModule.TryUnpack(ui.PackedOrder(i), out var order));
+            Assert.Equal(P3Action.Thrust, order.Action);
+        }
+    }
+
+    private static void NextRoundOrders(GameSession s, CombatPresenter ui)
+    {
+        ui.Start(s);
+        if (ui.Phase == CombatPhase.PartyOptions) // else FIGHT was already taken this round
+        {
+            while (ui.OptionCursor != CombatText.DefaultPartyOptionIndex)
+                ui.HandleKey(s, Keys.Down);
+            ui.HandleKey(s, Keys.Enter); // FIGHT
+        }
+        Assert.Equal(CombatPhase.Orders, ui.Phase);
     }
 
     [Fact]

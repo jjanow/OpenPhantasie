@@ -257,6 +257,8 @@ public sealed partial class P4Battle
         foreach (var mon in Monsters)
             mon.WakeRolled = false;
         _stepPose.Clear();
+        if (!(Round == 0 && _monstersSurprise)) // _enc_opt, and so _membermenu, is skipped then (0x2293E)
+            Beat(P4BeatKind.OrdersEnd);
         Beat(P4BeatKind.RoundStart);
         foreach (var p in new[] { 1, 3, 5 })
         {

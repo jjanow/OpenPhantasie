@@ -100,7 +100,7 @@ RE plan and status: `03b-phantasie2-re.md` (one file for 03b + 04b). Specs and f
 - **Art:** `GameData/phantasie2/graphics/atari-st.json` (default; ST fill patterns as `overworld.pattern.N`, D2-014),
   the ST town screen, defeat scene with the sinking door and ghost row, the ST ending. No map legend: the ST has none.
   Apple II pack `apple2.json` beside it.
-- **Left:** `docs/plan/backlog.md` "T3 II" (one timing).
+- **Left:** nothing open (s232).
 
 ## T4 — Phantasie III (DOS rules, Amiga art; playable since s83)
 
@@ -117,7 +117,7 @@ RE plan and status: `03c-phantasie3-re.md`. Formats: `reverse-engineering/dos/ph
   portraits, town and title pictures, scrolls, and under the AMIGA SCREENS switch the Amiga's combat field, orders
   screen, Bank / Trade / spell / heal windows and menu bar. Also `dos-cga.json` (DOS CGA, never the default;
   `03c-phantasie3-re.md`) and `apple2.json`.
-- **Left:** `docs/plan/backlog.md` "T4 III leftovers", "T4 III art left" and "T4 III RE left".
+- **Left:** nothing open (s233).
 
 ## T5 — One game, four titles
 
@@ -168,7 +168,7 @@ specs in its `logic-specs/`.
   figures (`_hpix`), the window-34 lists (spell list, Transportation, creation), item icons (font 2), `_ewait` / typed
   prompts / `_numin` / shipwright window / hover look, Welcome!, the title's `_disk(0)` panel, `_sklup`'s level-up
   window, the combat spell list (`_getmagic(member, 0)`), the sound effects (`VDATA`, MSM6258 ADPCM, FORMAT 6.13).
-  Left: `[~]`s only (`docs/plan/backlog.md`).
+  Left: nothing open (s233); accepted `[~]`s stay in the specs.
 
 ---
 

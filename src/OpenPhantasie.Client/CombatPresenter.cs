@@ -860,6 +860,7 @@ public sealed partial class CombatPresenter
                 _lastPacked[i] = CombatAction.Cleared;
             _orderOwners[i] = owner;
         }
+        SeedKeptOrders(session);
         _logMark = session.LogSequence;
         _p2PendingSounds.Clear();
         // II ST: the combat screen starts with sound 17 (0x1838e from the set-up 0xfd82, whatever started the fight) when
@@ -1368,6 +1369,7 @@ public sealed partial class CombatPresenter
     /// <summary>
     /// Every listed (status-OK) member gets the repeat order first (chooser mode 0, which re-rolls PARRY and recomputes
     /// SLASH); a member who isn't listed keeps action 4 and so repeats PARRY next time. Then each is asked in turn.
+    /// III (<see cref="KeepsUnlistedOrders"/>): the order of a Dead, Asleep or Out member is re-checked and kept like any other.
     /// </summary>
     private void BeginOrders(GameSession session)
     {
@@ -1376,9 +1378,10 @@ public sealed partial class CombatPresenter
         CastNotice = "";
         var members = session.Party.Members;
         var ranks = LivingRanks(session);
+        var keepsAll = KeepsUnlistedOrders(session);
         for (var i = 0; i < members.Count && i < MaxMembers; i++)
         {
-            if (!IsOrderable(members[i]))
+            if (!keepsAll && !IsOrderable(members[i]))
             {
                 _lastPacked[i] = CombatAction.Cleared;
                 continue;
@@ -1398,6 +1401,29 @@ public sealed partial class CombatPresenter
             return;
         }
         RestartOrderList(session);
+    }
+
+    /// <summary>
+    /// A III fight: the order list (DOS root <c>0x108b1</c>, Amiga <c>0x18c48</c>) re-checks and keeps every member's order
+    /// whatever his status, which only changes the line shown; one raised or woken in the round acts on it.
+    /// </summary>
+    private static bool KeepsUnlistedOrders(GameSession session) =>
+        session.Combat is { } combat && P3Fight.Of(combat) is not null;
+
+    /// <summary>
+    /// A III fight's first orders are the ones Core loaded from each member's record (root <c>0xd55b</c>,
+    /// <see cref="P3CombatModule.LoadSavedOrders"/>), or a restored save's.
+    /// </summary>
+    private void SeedKeptOrders(GameSession session)
+    {
+        if (!KeepsUnlistedOrders(session))
+            return;
+        var prep = session.Combat!.Prep;
+        for (var i = 0; i < prep.Length && i < MaxMembers; i++)
+        {
+            if (P3CombatModule.ActionCode(prep[i].PackedAction) is not null) // no order (a summoned elemental): unchanged
+                _lastPacked[i] = prep[i].PackedAction;
+        }
     }
 
     private void RestartOrderList(GameSession session)

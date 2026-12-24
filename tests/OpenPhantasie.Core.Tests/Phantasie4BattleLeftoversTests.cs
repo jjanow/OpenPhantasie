@@ -348,6 +348,9 @@ public class Phantasie4BattleLeftoversTests
         b.ChooseOption(P4EncounterOption.AutoRound);
         Assert.NotEqual(P4BattlePrompt.Order, b.Prompt);
         Assert.False(b.AutoCombat);
+        var beats = b.TakeBeats().Select(x => x.Kind).ToList(); // the walks, the list of orders, the round (16.11)
+        var list = beats.IndexOf(P4BeatKind.OrdersList);
+        Assert.Equal([P4BeatKind.OrdersList, P4BeatKind.OrdersEnd, P4BeatKind.RoundStart], beats.Skip(list).Take(3));
         Assert.True(b.Done || b.Prompt != P4BattlePrompt.Order);
     }
 

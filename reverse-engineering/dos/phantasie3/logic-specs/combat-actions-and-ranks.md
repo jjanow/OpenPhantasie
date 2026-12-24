@@ -75,9 +75,15 @@ target in `SpellCaster.ApplyHealingSpell`.
 
 The raised member's own order: `0x18b6` does not touch `FAR:0x228`, and the round reads the status when a turn comes
 (`0xd9ec`), so he keeps the order he had before he died and acts in the same round if his turn is still to come `[C]` static.
-Core keeps the order he holds for the round too (`SpellCaster.ApplySpecial`; I and II clear it). **The remaster still
-differs** for a member who was Dead, Asleep or Out when the round's orders were given: `CombatPresenter.BeginOrders` clears
-his order, so he has none that round and starts again on Parry, where DOS keeps his old one.
+Core keeps the order he holds for the round too (`SpellCaster.ApplySpecial`; I and II clear it).
+
+**Dead, Asleep and Out members (s233, static)** `[C]`: the list loop (`0x10a59`…`0x10b7c`) runs the re-checks above for every
+member without testing his status (`+0x2c`); the status only replaces the text of his line ("is dead" `0x109f3`, "is asleep"
+`0x10a0c`, "is out" `0x10a25`). He cannot be picked (`0xfad9`), so he keeps his old order, and one woken or raised in
+the round acts on it. Core / Client: `CombatPresenter.BeginOrders` re-checks and keeps every member's order in a III fight
+(I and II still give an unlisted member no order). A fight's first orders are the ones loaded from the record (`0xd55b`,
+`P3CombatModule.LoadSavedOrders`), which the order screens took over only in s233: before, a new character's first order was
+Parry, not Thrust, and after loading a save everyone started on Parry.
 
 From the party menu (not at round start, `combat-round.md` section 1) `0x10be4` re-checks: Right Arm ≥ Broken → Parry; a
 Fire Bow action with any limb ≥ Broken → Thrust. In the attack itself (`0xc03b`) a Down character's Fire Bow becomes Thrust and Right Arm ≥ Broken → Parry.

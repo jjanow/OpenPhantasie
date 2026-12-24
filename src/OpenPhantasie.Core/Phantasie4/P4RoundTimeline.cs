@@ -16,9 +16,13 @@ namespace OpenPhantasie.Core;
 /// <param name="MessageClose"><c>_msg(0)</c> after its wait.</param>
 /// <param name="WaitPerSpeed"><c>_bwait</c> for each step of the message speed.</param>
 /// <param name="DamageLead">From the last picture to the damage sound.</param>
-/// <param name="RoundStart">From the last order to the first actor of the round.</param>
+/// <param name="RoundStart">From <c>_membermenu</c>'s end to the first actor of the round.</param>
+/// <param name="OrdersList"><c>_membermenu</c>'s list, drawn before an automatic round's start, without its rows.</param>
+/// <param name="OrdersMember">What each member adds to it.</param>
+/// <param name="OrdersEnd">The Command window restored after the orders (<c>_paste_buf</c>).</param>
 public sealed record P4CombatTiming(double Draw, double PoseHold, double Turn, double StepGap, double FlightCell, double WaveCell,
-    double Flash, double SayDraw, double MessageOpen, double MessageClose, double WaitPerSpeed, double DamageLead, double RoundStart);
+    double Flash, double SayDraw, double MessageOpen, double MessageClose, double WaitPerSpeed, double DamageLead, double RoundStart,
+    double OrdersList = 0, double OrdersMember = 0, double OrdersEnd = 0);
 
 /// <summary>What the field shows from <see cref="At"/> milliseconds on.</summary>
 /// <param name="Balloon"><c>_say</c>'s text and the square of who says it.</param>
@@ -143,6 +147,12 @@ public sealed class P4RoundTimeline
                     t += wait + timing.MessageClose;
                     window = null;
                     Show(After() with { Message = null });
+                    break;
+                case P4BeatKind.OrdersList:
+                    t += timing.OrdersList + timing.OrdersMember * b.Members.Count;
+                    break;
+                case P4BeatKind.OrdersEnd:
+                    t += timing.OrdersEnd;
                     break;
                 case P4BeatKind.RoundStart:
                     t += timing.RoundStart;

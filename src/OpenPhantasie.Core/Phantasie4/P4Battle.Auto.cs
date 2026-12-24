@@ -79,7 +79,10 @@ public sealed partial class P4Battle
             AutoTurn(m);
         }
         if (thenRun && End == P4BattleEnd.None)
+        {
+            Beat(P4BeatKind.OrdersList);
             RunRound();
+        }
     }
 
     /// <summary>

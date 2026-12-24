@@ -171,13 +171,15 @@ never read (section 3.1). Manual p. 55 (Levitation, wilds and dungeons): 「パ�
 of the slowest member)." Candidate conflict (duration; and no outdoor effect). The outdoor cast menu offers Levitation
 (`_getmagic(m, 5)`, `spells-noncombat.md`) `[C]`.
 
-## 7. Charon and the pools (corrects `towns.md` §10) `[C]`
+## 7. Charon and the pools (corrects `towns.md` section 10) `[C]`
 
 - **Charon** (`_oboatman` `0x14CAC`, tile type 18): "The boatman Charon says he will take you to <place>. Go?" Yes →
   moved there, free. On **outdoor map 17** (MOUT record 13, the Styx Port map) the destination is hard-coded: outdoor
   map 21 (Netherworld Level 6) at (3, 2), block 2 (`_boatmsg[1]`). Anywhere else it is the record's destination bytes
   (section 1): the only other Charon tile is on map 21 (record 15) → town 14, Astral City (`_boatmsg[0]`). Map 17 is not the
-  Town of Mist (town 17 lies on map 20).
+  Town of Mist (town 17 lies on map 20). The offer's box has two rows, so the original scrolls its first line (the
+  boatman and the place) out before asking (XEiJ s232, the scroll inferred from the shot). The remaster keeps every row on purpose
+  (`P4OutdoorLoop.cs`): the place asked about stays readable.
 - **Pool** (`_opool` `0x14DC2`, type 17): "There is a pool. Step in?" → "The party was teleported by magic." to the
   record's destination: map 1 → outdoor map 23 (20, 8); map 17 → dungeon 9 (the inn) at (16, 29); map 23 → map 1
   (19, 21). (Destination map 1 / 23 / 9 also sets the overview block 0 / 2 / 1.)

@@ -7,7 +7,7 @@ public class P4RoundTimelineTests
 {
     private static readonly P4CombatTiming Timing = new(Draw: 190, PoseHold: 127, Turn: 2, StepGap: 16, FlightCell: 25,
         WaveCell: 94, Flash: 23, SayDraw: 47, MessageOpen: 415, MessageClose: 322, WaitPerSpeed: 65.6, DamageLead: 42,
-        RoundStart: 828);
+        RoundStart: 70, OrdersList: 410, OrdersMember: 42, OrdersEnd: 275);
 
     private static P4FieldFigure At(int square, int facing = 0, bool step = false) => new(square, null, null, facing, false, step);
 
@@ -30,6 +30,19 @@ public class P4RoundTimelineTests
         Assert.Empty(t.At(192).Figures); // the square he left is drawn first
         Assert.Equal(At(17, 1, step: true), t.At(382).Figures.Single());
         Assert.Equal(2 + 190 + 190 + 16, t.Length); // measured 390-450 from noise to noise
+    }
+
+    [Fact]
+    public void AnAutomaticRound_DrawsTheListOfOrders_BeforeItStarts()
+    {
+        var members = Enumerable.Range(0, 2).Select(_ => new P4MemberView(null!, 1, 1, 3, false, 1, default)).ToList();
+        var start = Beat(P4BeatKind.RoundStart, figures: At(17));
+        var list = Beat(P4BeatKind.OrdersList, figures: At(17)) with { Members = members };
+        var end = Beat(P4BeatKind.OrdersEnd, figures: At(17));
+        Assert.Equal(70, Play(5, 0, start).Length); // the monsters surprise the party: no orders
+        Assert.Equal(345, Play(5, 0, end, start).Length); // measured 321-375 from the F key
+        Assert.Equal(410 + 2 * 42 + 345, Play(5, 0, list, end, start).Length); // measured 787-854 for two members
+        Assert.Equal(Play(5, 0, list, end, start).Length, Play(0, 0, list, end, start).Length); // drawing, not a wait
     }
 
     [Fact]

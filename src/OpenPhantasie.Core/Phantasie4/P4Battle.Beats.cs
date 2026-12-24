@@ -39,6 +39,15 @@ public enum P4BeatKind
     /// <summary>A sound moment (<c>Text</c>), the party log's number <c>Sequence</c>.</summary>
     Sound,
 
+    /// <summary>
+    /// <c>_membermenu</c> with no key to wait for (an automatic round): the list of the members' actions is drawn in the
+    /// Command window, a row each, before the round starts.
+    /// </summary>
+    OrdersList,
+
+    /// <summary><c>_membermenu</c>'s end, after F or the automatic list: the Command window is restored.</summary>
+    OrdersEnd,
+
     /// <summary>The members' orders are done; the field is drawn anew before the first actor of the round.</summary>
     RoundStart,
 }
